@@ -1,5 +1,6 @@
 import {ComparisonCanvas} from './compare-canvas.mjs';
 import {NODE_KINDS,frameOf} from './model.mjs';
+import {questionnaireNodeSummary} from './questionnaire-model.mjs';
 import {roots} from './data.mjs';
 import {scopeNodeIds,ideaVersion,endorsementIndex,nodeEndorsements,endorsementHealth,endorseNodes,transferNodes,withdrawEndorsement,derivePodMap,commonEndorsers} from './adoption.mjs';
 const adUI=id=>document.getElementById(id);
@@ -26,6 +27,7 @@ export class ParticipationUI{
   }
   openMap(id,nodeId=null){this.mapId=id;this.nodeId=nodeId;this.history=false;this.renderExplore(true);if(nodeId)this.canvas.fitSelection();}
   renderExplore(fit=false){
+    this.controller.questionnaire?.refresh();
     this.index=endorsementIndex(this.workspace);adUI('discovery-browse').hidden=this.history;adUI('endorsement-history').hidden=!this.history;
     adUI('browse-endorsements').classList.toggle('active',!this.history);adUI('my-endorsements').classList.toggle('active',this.history);
     const pending=this.workspace.endorsements.filter(e=>e.participantId===this.actorId&&e.status==='active'&&endorsementHealth(this.workspace,e).needsReview).length;
@@ -47,7 +49,7 @@ export class ParticipationUI{
     if(query){results.append(adEl('h3','Matching nodes'));let count=0;for(const map of maps)for(const node of map.nodes){if(node.parent===null||!`${node.title} ${node.summary}`.toLowerCase().includes(query)||count>=20)continue;const b=adEl('button','', 'catalog-node');b.type='button';b.append(adEl('strong',node.title),adEl('span',map.name));b.onclick=()=>this.openMap(map.id,node.id);results.append(b);count++;}if(!count)results.append(adEl('p','No matching content nodes.'));}
   }
   names(ids){return [...ids].map(id=>this.personName(id)).join(', ');}
-  wording(host,node){host.append(adEl('span',node.parent===null?'Frame':NODE_KINDS[node.kind].label,'catalog-type'),adEl('h2',node.title),adEl('p',node.summary,'detail-summary'));if(node.details){const d=adEl('details'),s=adEl('summary','Reasoning and context');d.append(s,adEl('p',node.details));host.append(d);}if(node.sourceTitle)host.append(adEl('p',node.sourceTitle,'field-help'));if(node.sourceUrl){const a=adEl('a','Open source ↗');a.href=node.sourceUrl;a.target='_blank';a.rel='noopener noreferrer';host.append(a);}}
+  wording(host,node){host.append(adEl('span',node.parent===null?'Frame':NODE_KINDS[node.kind].label,'catalog-type'),adEl('h2',node.title),adEl('p',questionnaireNodeSummary(node),'detail-summary'));if(node.details){const d=adEl('details'),s=adEl('summary','Reasoning and context');d.append(s,adEl('p',node.details));host.append(d);}if(node.sourceTitle)host.append(adEl('p',node.sourceTitle,'field-help'));if(node.sourceUrl){const a=adEl('a','Open source ↗');a.href=node.sourceUrl;a.target='_blank';a.rel='noopener noreferrer';host.append(a);}}
   renderDetail(){
     const map=this.source(),node=map?.nodes.find(n=>n.id===this.nodeId),host=adUI('reference-detail'),supporters=adUI('reference-supporters');host.replaceChildren();supporters.replaceChildren();adUI('reference-actions').hidden=!node;
     if(!node){host.append(adEl('h2','Find a node to build from'),adEl('p','Expand a frame, then choose a node to read its wording and see who co-signs it.'));supporters.textContent='Choose a content node to see its members.';return;}

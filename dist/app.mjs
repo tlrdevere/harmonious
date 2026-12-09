@@ -2,6 +2,7 @@ import {philosophyTypeLabel} from './definitions.mjs';
 import {PresentationUI} from './presentation-ui.mjs';
 import {presentationRoute} from './presentation-route.mjs';
 import {TopicFocusUI,topicNodeKey,markTopicElement} from './topic-focus-ui.mjs';
+import {questionnaireNodeSummary} from './questionnaire-model.mjs';
 import {WorkspaceController} from './workspace-ui.mjs';
 import {NodeActions} from './node-actions.mjs';
 import {MapConnectionsUI} from './map-connections-ui.mjs';
@@ -71,7 +72,7 @@ function syncCards(){
   for(const [id,p]of result.positions){
     const n=nodeById(id),el=elements.get(id)||makeCard(n),kids=result.children.get(id);
     el.card.dataset.frame=p.frame;el.card.toggleAttribute('data-draft',childDraft?.node.id===id);el.card.classList.toggle('face-editing',faceEditor.nodeId===id);markTopicElement(el.card,[topicNodeKey(workspaceController.activeMapId,id)]);el.card.classList.toggle('root',roots.includes(id));el.card.classList.toggle('selected',selected===id);el.card.classList.toggle('related-node',selected!==id&&neighbors.has(id)&&$('relation-view').value!=='none');
-    el.title.textContent=n.title;el.summary.textContent=n.summary;el.main.setAttribute('aria-label',`Select node: ${n.title}`);el.main.title=n.summary||n.title;
+    el.title.textContent=n.title;el.summary.textContent=questionnaireNodeSummary(n);el.main.setAttribute('aria-label',`Select node: ${n.title}`);el.main.title=el.summary.textContent||n.title;
     el.add.hidden=childDraft?.node.id===id||!workspaceController.canEditMap(workspaceController.activeMap());el.add.setAttribute('aria-label',`Add a child to “${n.title}”`);
     const map=workspaceController.activeMap(),owner=workspaceController.workspace.participants.find(person=>person.id===map?.ownerId)?.name||map?.person||'Author',badge=confidenceBadge(n,owner,workspaceController.canEditMap(map)?()=>showConfidence(n.id):null);el.confidence.replaceChildren(...(badge?[badge]:[]));
     el.sign.textContent=expanded.has(id)?'−':'＋';el.count.textContent=String(kids.length);el.toggle.style.display=kids.length?'flex':'none';
@@ -162,7 +163,7 @@ function refreshKindFields(){
 }
 function renderNodeReading(n){
   const host=$('node-reading');host.replaceChildren();
-  for(const [tag,text]of [['h2',n.title],['p',n.summary],['p',n.details]])if(text){const el=document.createElement(tag);el.textContent=text;host.append(el);}
+  for(const [tag,text]of [['h2',n.title],['p',questionnaireNodeSummary(n)],['p',n.details]])if(text){const el=document.createElement(tag);el.textContent=text;host.append(el);}
   if(n.sourceTitle||n.sourceUrl){const source=document.createElement('p');source.textContent=n.sourceTitle||'Source';if(n.sourceUrl){const link=document.createElement('a');link.href=n.sourceUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open source';source.append(document.createElement('br'),link);}host.append(source);}
   const map=workspaceController.activeMap(),owner=workspaceController.workspace.participants.find(person=>person.id===map?.ownerId)?.name||map?.person||'Author',badge=confidenceBadge(n,owner);if(badge)host.append(badge);
   const definitions=$('node-definition-list');definitions.replaceChildren();
@@ -396,6 +397,7 @@ const workspaceController=new WorkspaceController({
   discardDraft:()=>closeInspector(true),
   updateConfidence:(id,value)=>{const n=nodeById(id);if(!n)return;n.confidence=value;if(selected===id){$('confidence').value=value===null?'':String(value);confidenceScale.sync();}syncCards();draw();},
   flushDraft:()=>{if(childDraft){workspaceController.message('Finish or cancel the child node before saving or downloading the workspace.');$('child-title').focus();return false;}if(connectionDirty)$('connection-form').requestSubmit();if(connectionDirty)return false;if(dirty)$('edit-form').requestSubmit();return !dirty;},
+  revealFirstTier:()=>{expanded=new Set(roots);update({fit:true,instant:true});},
   setMap:map=>{faceEditor.hide();nodeActions.hide();connectionMenu.hide();activeConnectionKey=null;mapRoute.clear();sourceRoutes.clear();selected=null;dirty=false;connectionDirty=false;childDraft=null;activeRelation=null;editingRelation=null;$('inspector').hidden=true;$('connection-form').hidden=true;$('child-form').hidden=true;nodes=map.nodes;relations=map.relations;expanded=new Set();positions=new Map();update({fit:true,instant:true});if(!viewport.clientWidth||!viewport.clientHeight)requestAnimationFrame(()=>{if(viewport.clientWidth&&viewport.clientHeight){camera=fitCamera();draw();}});},
   focusNode:id=>{expanded=revealPath(nodes,id,expanded);selected=id;update({instant:true});loadInspector('edit');showNodeFace($('edit-form'));}
 });
@@ -405,6 +407,7 @@ const connectionMenu=new MapConnectionsUI(viewport,{
 });
 const topicFocus=new TopicFocusUI(document.querySelector('.map-view-options>div'),{maps:()=>[{...workspaceController.activeMap(),id:workspaceController.activeMapId,nodes:renderNodes(),relations}],world:()=>world,resetHost:()=>viewport,beforeOpen:allowLeave});
 const nodeActions=new NodeActions(viewport,{
+  canChangeAnswer:()=>workspaceController.questionnaire.editable(workspaceController.activeMap()),changeAnswer:id=>workspaceController.questionnaire.editAnswer(workspaceController.activeMapId,id),
   canEdit:()=>workspaceController.canEditMap(workspaceController.activeMap()),
   canSetConfidence:()=>workspaceController.canEditMap(workspaceController.activeMap()),confidence:showConfidence,
   draftConfidence:(value,valid)=>{$('confidence').value=value;$('confidence').setCustomValidity(valid?'':'Enter a confidence from 0 to 100.');confidenceScale.sync();dirty=true;$('saved').textContent='Unsaved confidence';},

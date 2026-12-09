@@ -4,6 +4,7 @@ import {createConnectionRouter,createSourceConnectionRouter,labelSourceRoute,cro
 import {roots} from './data.mjs';
 import {FRAME_COLORS,installFramePalette} from './frame-palette.mjs';
 import {NODE_KINDS,revealPath,graphEdges} from './model.mjs';
+import {questionnaireNodeSummary} from './questionnaire-model.mjs';
 import {confidenceBadge} from './confidence-ui.mjs';
 import {SourceConnectionsUI,createSourceConnectionHighlights} from './source-connections-ui.mjs';
 import {groupSourceConnections,visibleNodePairKey,actualNodePairKey} from './conversation-tree.mjs';
@@ -144,7 +145,7 @@ export class ComparisonCanvas{
       for(const [id,p]of view.positions){
         const node=byId.get(id),kids=view.layout.children.get(id),owner=this.ownerName(state.map),card=document.createElement('article');card.className=`node${node.parent===null?' root':''}${state.selected===id?' selected':''}`;card.dataset.frame=p.frame;card.dataset.side=side;card.dataset.nodeId=id;card.dataset.mapId=state.map.id;markTopicElement(card,[topicNodeKey(state.map.id,id)]);card.dataset.identity=this.identity(side);
         const main=document.createElement('button');main.type='button';main.className='node-main';main.setAttribute('aria-label',`Select ${node.title} from ${state.map.name} by ${owner}`);main.setAttribute('aria-pressed',String(state.selected===id));
-        const title=document.createElement('div');title.className='node-title';title.textContent=node.title;const summary=document.createElement('div');summary.className='node-summary';summary.textContent=node.summary;main.append(title,summary);main.onclick=()=>this.onSelect(side,id);
+        const title=document.createElement('div');title.className='node-title';title.textContent=node.title;const summary=document.createElement('div');summary.className='node-summary';summary.textContent=questionnaireNodeSummary(node);main.append(title,summary);main.onclick=()=>this.onSelect(side,id);
         const bottom=document.createElement('div');bottom.className='node-bottom';const meta=document.createElement('span');meta.className='node-meta';meta.textContent=owner;meta.title=`${state.map.name} by ${owner}`;bottom.append(meta);
         const confidence=confidenceBadge(node,owner,this.options.canSetConfidence?.(state.map,node)?()=>this.options.onConfidence?.(side,id):null);if(confidence)bottom.append(confidence);
         if(kids.length){const toggle=document.createElement('button');toggle.className='toggle';toggle.type='button';toggle.textContent=`${state.expanded.has(id)?'−':'＋'} ${kids.length}`;toggle.setAttribute('aria-label',`${state.expanded.has(id)?'Collapse':'Expand'} ${node.title} in map ${side.toUpperCase()}`);toggle.title=`${kids.length} child ${kids.length===1?'node':'nodes'}`;toggle.setAttribute('aria-description',toggle.title);toggle.setAttribute('aria-expanded',String(state.expanded.has(id)));toggle.onclick=()=>{state.expanded.has(id)?state.expanded.delete(id):state.expanded.add(id);this.reflow({anchor:comparisonNodeKey(side,id)});};bottom.append(toggle);}

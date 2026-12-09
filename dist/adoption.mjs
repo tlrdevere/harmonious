@@ -1,6 +1,7 @@
 import {roots,exampleMap} from './data.mjs';
 import {frameOf,validateGraph,NODE_KINDS} from './model.mjs';
 import {stableJSON} from './account-model.mjs';
+import {detachQuestionnaire,validateQuestionnaireMap} from './questionnaire-model.mjs';
 
 const adoptionId=prefix=>`${prefix}-${globalThis.crypto.randomUUID()}`;
 const adoptionClone=value=>JSON.parse(JSON.stringify(value));
@@ -34,6 +35,11 @@ export function createOwnedMap(workspace,{name,ownerId,personName,mapType='perso
   // or a new participant behind. Empty maps still produce a valid frame copy.
   const candidate={...workspace,maps:[...workspace.maps,map],ideas:[...workspace.ideas]};
   if(source){
+    if(source.philosophyNodes){
+      map.philosophyNodes=adoptionClone(source.philosophyNodes);
+      for(const node of map.philosophyNodes)if(node.parent!==null)node.id=adoptionId('node');
+      detachQuestionnaire(map);
+    }
     const nodeIds=source.nodes.filter(n=>n.parent!==null).map(n=>n.id);
     if(nodeIds.length){
       const {mapping}=transferNodes(candidate,{sourceMapId:source.id,targetMapId:map.id,nodeIds,mode:'copy'}),copies=new Map(map.nodes.map(n=>[n.id,n]));
@@ -41,6 +47,7 @@ export function createOwnedMap(workspace,{name,ownerId,personName,mapType='perso
     }
   }
   validateGraph(map.nodes,roots,map.relations);
+  validateQuestionnaireMap(map);
   if(!workspace.participants.some(p=>p.id===person.id))workspace.participants.push(person);workspace.maps.push(map);workspace.ideas.push(...candidate.ideas.slice(workspace.ideas.length));
   return map;
 }
@@ -58,6 +65,7 @@ export function selectionContext(map,nodeIds){
 export function transferNodes(workspace,{sourceMapId,targetMapId,nodeIds,mode='linked',parentId=null,updateExisting=false}){
   const source=workspace.maps.find(m=>m.id===sourceMapId),target=workspace.maps.find(m=>m.id===targetMapId);
   if(!source||!target||source===target)throw Error('Choose a different destination map.');if(!['linked','copy'].includes(mode))throw Error('Choose a reuse action.');
+  if(target.questionnaire?.status==='draft')throw Error('Finish the questionnaire before adding nodes to this map.');
   const ids=new Set(nodeIds);if(!ids.size)throw Error('Select at least one node.');
   const selected=source.nodes.filter(n=>ids.has(n.id));if(selected.length!==ids.size||selected.some(n=>n.parent===null))throw Error('Choose content nodes, not frame headings.');
   const frames=new Set(selected.map(n=>frameOf(source.nodes,n.id))),parent=parentId?target.nodes.find(n=>n.id===parentId):null;
@@ -69,6 +77,7 @@ export function transferNodes(workspace,{sourceMapId,targetMapId,nodeIds,mode='l
     let ancestor=source.nodes.find(p=>p.id===n.parent);while(ancestor&&ancestor.parent!==null&&!mapping.has(ancestor.id))ancestor=source.nodes.find(p=>p.id===ancestor.parent);
     const destination=mapping.get(ancestor?.id)||parent?.id||frameOf(source.nodes,n.id),sameParent=mapping.has(n.parent);
     const copy={...adoptionClone(n),id,parent:destination,structuralType:sameParent?n.structuralType:'nesting',confidence:null,reuseMode:mode==='linked'?'linked':'adapted',copiedFrom:{ideaId:n.ideaId,version:n.ideaVersion,mapId:source.id,nodeId:n.id}};
+    delete copy.questionnaireItem;delete copy.questionnaireRating;
     if(mode==='copy'){delete copy.ideaId;delete copy.ideaVersion;}
     candidate.nodes.push(copy);added.push(id);
   }

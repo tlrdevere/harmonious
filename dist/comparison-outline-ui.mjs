@@ -10,7 +10,8 @@ const coEl=(tag,text='',className='')=>{const el=document.createElement(tag);el.
 const coButton=(label,run,className='')=>{const b=coEl('button',label,className);b.type='button';b.onclick=run;return b;};
 const coFrameNames={status:'Status Quo',action:'Transformative Action',goal:'Goal State'};
 const coTargetKey=target=>target?JSON.stringify(target):'';
-const coText=node=>[node.title,node.summary,node.details,node.sourceTitle].filter(Boolean).join(' ').toLocaleLowerCase();
+import {questionnaireNodeSummary} from './questionnaire-model.mjs';
+const coText=node=>[node.title,questionnaireNodeSummary(node),node.details,node.sourceTitle].filter(Boolean).join(' ').toLocaleLowerCase();
 
 // The outline owns only reading and navigation. All contributions use the same
 // DiscussionUI host, eligibility checks and commands as the canvas.
@@ -101,7 +102,7 @@ export class ComparisonOutlineUI{
   const d=this.d,ws=this.c.workspace,{node,map,mapId,id}=member,target={type:'node',mapId,nodeId:id},card=coEl('article','','outline-node outline-card outline-node-card');card.dataset.mapId=mapId;card.dataset.nodeId=id;card.dataset.identity=member.side==='a'?'one':'two';
   const selected=this.selectedTargets().some(t=>t.mapId===mapId&&t.nodeId===id);card.setAttribute('aria-current',selected?'true':'false');
   card.append(coEl('p',`${d.name(map.ownerId)} · ${map.name}`,'outline-owner'),coEl('h4',node.title),coEl('p',member.ancestors.map(a=>a.title).join(' › ')||'Frame heading','outline-breadcrumb'));
-  for(const text of [node.summary,node.details].filter(Boolean))card.append(coEl('p',text,'outline-full-text'));
+  for(const text of [questionnaireNodeSummary(node),node.details].filter(Boolean))card.append(coEl('p',text,'outline-full-text'));
   if(node.sourceTitle||node.sourceUrl){const source=coEl('p',node.sourceTitle||'Source','field-help');if(node.sourceUrl){const link=coEl('a','Open source');link.href=node.sourceUrl;link.target='_blank';link.rel='noopener noreferrer';source.append(' · ',link);}card.append(source);}
   const actions=coEl('div','','outline-actions'),select=()=>this.run(()=>this.c.selectSource(member.side,id));
   const button=coButton(`Actions for ${node.title}`,select);button.dataset.outlineControl=member.key;actions.append(button);
@@ -153,7 +154,7 @@ export class ComparisonOutlineUI{
   if(!source){this.listHost.append(coEl('p','This source is no longer available.','review-warning'));return;}
   const records=dialogueRecords(this.c.workspace,d.thread()?.id,dialogue.target),rows=outlineDialogue(records),tree=dialogueTree(records),byId=new Map(rows.map(row=>[row.id,row]));
   const claim=coEl('article','','outline-card outline-dialogue-claim');claim.dataset.dialogueEntry='claim';claim.dataset.entryId='claim';claim.append(coEl('h3',source.item.title),coEl('p',`${d.name(source.map.ownerId)} · Original claim`,'outline-owner'));
-  for(const text of [source.item.summary,source.item.details].filter(Boolean))claim.append(coEl('p',text,'outline-full-text'));
+  for(const text of [questionnaireNodeSummary(source.item),source.item.details].filter(Boolean))claim.append(coEl('p',text,'outline-full-text'));
   const claimActions=coEl('div','','outline-actions');claimActions.append(coButton('Claim details',()=>this.run(()=>dialogue.inspect('claim'))));
   if(source.map.ownerId!==d.actor()&&interactionOptions(this.c.workspace,dialogue.target,'dispute').length)claimActions.append(coButton('Dispute reasoning',()=>this.run(()=>{if(!d.canLeave())return;dialogue.selected='claim';d.target={...dialogue.target};d.interactions.compose('dispute');})));
   claimActions.append(coButton('Propose standstill',()=>this.run(()=>d.standstills.choose(dialogue.target))));claim.append(claimActions);this.listHost.append(claim);

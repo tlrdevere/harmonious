@@ -1,5 +1,7 @@
 # Harmonious next-work plan
 
+**Questionnaire preview · December 9, 2026.** The [U.S. questionnaire pilot](questionnaire-pilot.md) is on `feature/questionnaire-compass`, branched from the Worker 72 release. Try creating a map, saving and resuming a draft, editing a rating, and finding a shared map on the compass.
+
 **Current state — October 23, 2026:** [Activity notifications](notifications-plan.md) and [sign-up/sign-in cleanup](auth-cleanup-plan.md) are **live in Worker 72**, after **75/75 local and hosted checks**, the additive database migration and exact live verification. Refresh Harmonious to use Activity and the separate Sign in / Create account paths. Canvas / Outline remains available on desktop and mobile. See [deployment status](deployment-status.md) for evidence.
 
 **Next step:** continue real-user testing using [the checklist](user-testing-checklist.md), including email delivery, Activity received from another browser profile, draft preservation and mobile usability. Notifications begin with new published contributions; existing history remains in its original views. Public/private pods and operational backups/recovery remain deferred at the owner's request; their requirements are in [service-readiness follow-ups](testing-readiness-followups.md).
@@ -96,7 +98,7 @@ The owner's subsequent [code and view-consistency review](code-review-2026-09-27
 ### Deferred work
 
 - **Cross-depth counterpart placement:** explicitly deferred by the owner. Keep the radial solver and current placement policy; retain the [representative study](design/counterpart-depth-study.html) for a later decision based on concrete visual feedback.
-- **Compass design and implementation:** explicitly deferred by the owner, including axis choices, endpoint wording and discovery self-placement. The existing preview remains illustrative; it is not a live feature.
+- **Compass self-placement and questionnaire extensions:** manual adjustments, attaching a questionnaire to an already populated map, and additional questionnaires remain future work. The [pilot feature branch](questionnaire-pilot.md) implements score-based discovery for new maps.
 - **Philosophy mapping mode:** explicitly deferred by the owner. A separate, potentially more free-form canvas for mapping philosophical ideas and their relationships may be explored later. The existing Philosophy bank and node attachments remain available.
 - **Broader return-visit catch-up:** the proposed “What changed since my last visit?” comparison digest and source-wording change summaries remain deferred. The newly requested [activity inbox](notifications-plan.md), its per-item unread state and links to new interactions are now live in Worker 72; they do not activate the broader digest.
 - **Public/private pods and the future pod model:** explicitly deferred October 23. Preserve the requirements for user/facilitator creation, private invite-only groups, server-enforced membership and content isolation, public visibility choices, group convergence and eventual larger scale. The existing derived-pod prototype remains available. Resume product design before implementing a new pod model.

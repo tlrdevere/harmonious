@@ -1,0 +1,39 @@
+#editor-main.questionnaire-draft-active .workspace > :not(.workspace-header):not(.questionnaire-draft-home),
+#editor-main.questionnaire-draft-active > :not(.workspace) { display: none !important; }
+.questionnaire-draft-home { max-width: 48rem; margin: 3rem auto; padding: 0 1rem; }
+.questionnaire-dialog { width: min(43rem, calc(100% - 1.5rem)); max-height: min(90dvh, 60rem); box-sizing: border-box; padding: 0; }
+.questionnaire-dialog[open] { display: flex; flex-direction: column; }
+.questionnaire-header, .questionnaire-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding: .8rem 1.25rem; }
+.questionnaire-header { border-bottom: 1px solid #dbe4eb; }
+.questionnaire-header h2, .questionnaire-map-name { margin: 0; }
+.questionnaire-map-name, .questionnaire-answer small, .questionnaire-row small { color: #52657a; }
+.questionnaire-map-name { font-size: .85rem; overflow-wrap: anywhere; }
+.questionnaire-header > div { min-width: 0; flex: 1; }
+.questionnaire-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .4rem 1.25rem 1rem; }
+.questionnaire-content h3 { margin: 1.2rem 0 .5rem; }
+.questionnaire-content h4 { margin: .45rem 0; font-size: 1rem; }
+.questionnaire-row, .questionnaire-privacy, .questionnaire-answer { min-width: 0; border: 1px solid #d4e0e7; border-radius: .65rem; padding: .85rem 1rem; margin: 1rem 0; }
+.questionnaire-row legend { font-weight: 650; padding: 0 .3rem; color: #25484e; }
+.questionnaire-statement { font-weight: 600; margin: .45rem 0; }
+.questionnaire-row .field-help { margin: .3rem 0 .7rem; }
+.questionnaire-field { display: grid; gap: .25rem; margin: .5rem 0; }
+.questionnaire-field label { font-weight: 600; }
+.questionnaire-field :is(select, textarea, input) { width: 100%; box-sizing: border-box; font: inherit; }
+.questionnaire-row details, .questionnaire-extra { margin: .7rem 0 .2rem; }
+.questionnaire-dialog summary { cursor: pointer; }
+.questionnaire-extra > summary { font-weight: 650; padding: .6rem 0; }
+.questionnaire-privacy { background: #f1f7f6; }
+.questionnaire-privacy h3 { margin-top: 0; }
+.questionnaire-answer p, .questionnaire-statement { overflow-wrap: anywhere; }
+.questionnaire-note { white-space: pre-wrap; }
+.questionnaire-answer button { margin: .2rem .4rem .2rem 0; }
+.questionnaire-actions { justify-content: flex-end; border-top: 1px solid #dbe4eb; }
+.questionnaire-dialog .questionnaire-actions button { width: auto; margin: 0; }
+.questionnaire-actions:empty, .questionnaire-error:empty { display: none; }
+.questionnaire-error { margin: 0; padding: .45rem 1.25rem; color: #84302b; }
+@media (max-width: 40rem) {
+  .questionnaire-header, .questionnaire-actions, .questionnaire-content { padding-left: .8rem; padding-right: .8rem; }
+  .questionnaire-row { padding: .65rem; }
+  .accounts #editor-main .map-switcher:has(#map-questionnaire:not([hidden]), #map-philosophy:not([hidden])) { flex-wrap: wrap; }
+  .reference-heading:has(#source-questionnaire:not([hidden]), #source-philosophy:not([hidden])) { flex-wrap: wrap; }
+}

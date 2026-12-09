@@ -1,4 +1,5 @@
 import {validateFacilitationHistory} from './facilitation.mjs';
+import {validateQuestionnaireMap} from './questionnaire-model.mjs';
 import { roots, exampleMap, exampleRelations } from './data.mjs';
 import { validateGraph, graphEdges } from './model.mjs';
 import {upgradeWorkspace,validateAdoptionData,createOwnedMap} from './adoption.mjs';
@@ -173,6 +174,7 @@ export function validateWorkspace(workspace){
     ids.add(map.id);
     for(const n of map.nodes)if(typeof n.id!=='string'||typeof n.title!=='string'||typeof n.summary!=='string'||typeof n.details!=='string'||(n.parent!==null&&typeof n.parent!=='string')||(n.parent===null&&n.kind!=='frame')||!validConfidence(n.confidence))throw Error('A map contains an invalid node.');
     validateGraph(map.nodes,roots,map.relations);
+    validateQuestionnaireMap(map);
   }
   const comparisons=new Set();
   for(const c of workspace.comparisons){

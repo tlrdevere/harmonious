@@ -1,4 +1,5 @@
 import {FacilitatorUI} from './facilitator-ui.mjs';
+import {detachQuestionnaire} from './questionnaire-model.mjs';
 import {ActivityUI} from './activity-ui.mjs';
 import {comparisonPairKey} from './workspace.mjs';
 import {AccountChallenge} from './account-challenge.mjs';
@@ -55,15 +56,28 @@ export class AccountWorkspace{
     const mark=c.markDirty.bind(c);c.markDirty=()=>{mark();if(c.ready){for(const e of c.workspace.endorsements)if(e.participantId===this.actor?.id&&!this.baseline.has(accountKey('endorsement',e.id)))e.method='authenticated';for(const m of c.workspace.maps)if(m.ownerId===this.actor?.id&&!m.visibility)m.visibility='private';this.schedule();}};
     const load=c.loadMap.bind(c);c.loadMap=id=>{if(this.facilitator?.context&&c.workspaceDirty&&id!==c.activeMapId){c.message('Review this facilitator contribution before opening another map.');return;}const map=c.workspace.maps.find(m=>m.id===id);if(!map||map.unavailable||this.actor&&map.ownerId!==this.actor.id)return;load(id);this.renderAccountName();};
     const populate=c.populateMaps.bind(c);c.populateMaps=()=>{populate();const picker=accountUI('map-select');picker.replaceChildren(accountOption('','Choose a map…'),...c.workspace.maps.filter(m=>m.ownerId===this.actor?.id&&!m.unavailable).map(m=>accountOption(m.id,m.name)));picker.value=c.activeMapId||'';};
-    const show=c.showMapDialog.bind(c);c.showMapDialog=(rename=false,options={})=>{if(this.facilitator?.context&&this.facilitator.pending()){c.message('Review this facilitator contribution before changing maps.');return;}show(rename,options);accountUI('map-owner-input').replaceChildren(accountOption(this.actor.id,this.actor.name));accountUI('map-owner-input').disabled=true;accountUI('map-person-input').value=this.actor.name;accountUI('map-person-input').required=false;accountUI('map-person-group').hidden=true;accountUI('map-owner-input').hidden=true;document.querySelector('label[for="map-owner-input"]').hidden=true;accountUI('map-visibility').value=rename?(c.activeMap().visibility||'private'):'private';};
-    const submit=accountUI('map-dialog-form').onsubmit;accountUI('map-dialog-form').onsubmit=e=>{const visibility=accountUI('map-visibility').value;submit(e);if(!accountUI('map-dialog').open){c.activeMap().visibility=visibility;c.loadMap(c.activeMapId);c.markDirty();}};
+    const sharing=accountUI('map-visibility'),sharingHelp=accountUI('account-sharing').querySelector('.field-help'),ordinaryHelp=sharingHelp.textContent;
+    const setSharingOptions=()=>{
+      const status=c.renameMap?c.activeMap()?.questionnaire?.status:accountUI('map-start-input').value==='questionnaire'?'draft':null;
+      sharing.disabled=status==='draft'||Boolean(status&&this.facilitator?.context);
+      if(status==='draft')sharing.value='private';
+      sharingHelp.textContent=status==='draft'?'Only you can see your draft. After submission, you can choose to share your completed map.':status==='submitted'?'Sharing shows all answers and notes to signed-in beta participants and places this map on the compass when it has enough ratings. Making it private removes its public answers and compass dot. Participants may keep copies they already made.':ordinaryHelp;
+    };
+    accountUI('map-start-input').addEventListener('change',setSharingOptions);
+    const show=c.showMapDialog.bind(c);c.showMapDialog=(rename=false,options={})=>{if(this.facilitator?.context&&this.facilitator.pending()){c.message('Review this facilitator contribution before changing maps.');return;}show(rename,options);accountUI('map-owner-input').replaceChildren(accountOption(this.actor.id,this.actor.name));accountUI('map-owner-input').disabled=true;accountUI('map-person-input').value=this.actor.name;accountUI('map-person-input').required=false;accountUI('map-person-group').hidden=true;accountUI('map-owner-input').hidden=true;document.querySelector('label[for="map-owner-input"]').hidden=true;sharing.value=rename?(c.activeMap().visibility||'private'):'private';setSharingOptions();};
+    const submit=accountUI('map-dialog-form').onsubmit;accountUI('map-dialog-form').onsubmit=e=>{
+      const questionnaireStart=!c.renameMap&&accountUI('map-start-input').value==='questionnaire';
+      const visibility=questionnaireStart||c.renameMap&&c.activeMap()?.questionnaire?.status==='draft'?'private':sharing.value;
+      submit(e);
+      if(!questionnaireStart&&!accountUI('map-dialog').open){c.activeMap().visibility=visibility;c.loadMap(c.activeMapId);c.markDirty();}
+    };
     const action=c.participation.refreshAction.bind(c.participation);c.participation.refreshAction=()=>{action();if(c.participation.pending?.mode!=='copy')accountUI('adoption-meaning').textContent+=' Your display name and co-sign are visible to beta participants who can view this source. A private destination map stays private.';};
     const record=c.record.bind(c);c.record=async()=>{await record();if(accountUI('comparison-error').dataset.state==='success')accountUI('comparison-error').textContent='Judgment recorded. Saving to your account…';};
   }
   async request(path,body,method='POST'){
     const epoch=this.facilitator?.epoch,context=this.facilitator?.context,delegated=context&&(path==='/api/workspace'||path==='/api/comparisons');
     if(context&&path==='/api/workspace'&&body!==undefined)throw Error('Review this contribution before publishing it for the participant.');
-    const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1',...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
+    const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1, questionnaire-v1',...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
     let data;try{data=await response.json();}catch{throw Error('The service could not be reached. Your work is still on this page.');}
     if(delegated&&epoch!==this.facilitator.epoch)throw Error('Participant context changed.');
     if(!response.ok){const error=Error(data.error||'Please try again.');error.status=response.status;error.code=data.code;if(error.code==='CLIENT_UPDATE_REQUIRED'){this.blocked=true;this.controller.message(error.message);this.status('Update needed · Your work is still on this page');}throw error;}return data;
@@ -280,8 +294,9 @@ export class AccountWorkspace{
     }finally{document.body.inert=wasInert;this.loading=false;this.saving=false;this.status();this.activity?.refresh({force:true});}
   }
   async refresh(){
-    const c=this.controller;if(!this.actor||this.saving||this.loading||this.blocked||c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft()||document.querySelector('dialog[open]'))return;
-    this.loading=true;try{const data=await this.request('/api/workspace');if(!c.workspaceDirty&&!c.comparisonDirty&&!c.discussion?.dirty&&!c.argument?.dirty&&!c.editor.hasDraft()&&!document.querySelector('dialog[open]')){this.accept(data);this.status();}}catch(error){if(error.status===401)c.message('Your session ended. Sign in again in a new tab to continue saving.');}finally{this.loading=false;if(c.workspaceDirty&&!this.blocked)this.schedule();}
+    const c=this.controller,editing=()=>c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft()||document.querySelector('dialog[open]:not(#questionnaire-dialog[data-read-only="true"])');
+    if(!this.actor||this.saving||this.loading||this.blocked||editing())return;
+    this.loading=true;try{const data=await this.request('/api/workspace');if(!editing()){this.accept(data);this.status();}}catch(error){if(error.status===401)c.message('Your session ended. Sign in again in a new tab to continue saving.');}finally{this.loading=false;if(c.workspaceDirty&&!this.blocked)this.schedule();}
   }
   async signOut(){
     const c=this.controller;await this.save();if((c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft())&&!confirm('Some work has not been saved. Sign out and discard it?'))return;
@@ -293,7 +308,7 @@ export class AccountWorkspace{
       if(file.size>2_000_000)throw Error('This file exceeds the 2 MB import limit.');const source=validateWorkspace(JSON.parse(await file.text()));
       if(!confirm(`Import ${source.maps.length} maps as private copies owned by you? The original file keeps its participant identities and co-signs; those will not be recorded as authenticated choices.`))return;
       if(!c.editor.beforeLeave())return;c.captureActive();const candidate=accountClone(c.workspace),mapping=new Map();
-      for(const original of source.maps){const map=accountClone(original);map.id=newId('map');mapping.set(original.id,map.id);map.name=map.name.slice(0,88)+' (imported)';map.ownerId=this.actor.id;map.person=this.actor.name;map.visibility='private';delete map.unavailable;map.revision=1;map.updatedAt=new Date().toISOString();for(const n of map.nodes){delete n.ideaId;delete n.ideaVersion;delete n.copiedFrom;delete n.reuseMode;if(original.ownerId!==this.actor.id)n.confidence=null;}candidate.maps.push(map);synchronizeIdeas(candidate,map);}
+      for(const original of source.maps){const map=detachQuestionnaire(accountClone(original));map.id=newId('map');mapping.set(original.id,map.id);map.name=map.name.slice(0,88)+' (imported)';map.ownerId=this.actor.id;map.person=this.actor.name;map.visibility='private';delete map.unavailable;map.revision=1;map.updatedAt=new Date().toISOString();for(const n of map.nodes){delete n.ideaId;delete n.ideaVersion;delete n.copiedFrom;delete n.reuseMode;if(original.ownerId!==this.actor.id)n.confidence=null;}candidate.maps.push(map);synchronizeIdeas(candidate,map);}
       // Historical judgments remain in the original backup. Importing a map
       // does not assert a fresh comparison against possibly changed sources.
       validateWorkspace(candidate);c.workspace=candidate;c.loadMap(mapping.values().next().value);c.populateMaps();c.markDirty();c.message('Private map copies imported. Your original file retains the earlier comparisons, arguments, participant identities, and co-signs.');

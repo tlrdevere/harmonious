@@ -3,6 +3,7 @@ import {makeDiscussion,discussionSource,discussionTargetLabel,discussionSourceSn
 import {conversationAnchor} from './conversation-tree.mjs';
 import {validateWorkspace} from './workspace.mjs';
 import {synchronizeIdeas} from './adoption.mjs';
+import {questionnaireNodeSummary} from './questionnaire-model.mjs';
 import {stableJSON} from './account-model.mjs';
 import {InteractionApplicationUI} from './interaction-application-ui.mjs';
 import {interactionPresentation,conversationThreads} from './interaction-presentation.mjs';
@@ -21,7 +22,7 @@ export class InteractionUI{
     const own=source.map.ownerId===d.actor(),ordinary=target.type==='edge'||source.item.parent!==null;
     d.host.append(interactionEl('p',d.name(source.map.ownerId),'discussion-byline'));
     if(d.mode()==='argument'&&target.type==='node'){if(ordinary&&!d.dialogue?.active)d.host.append(interactionButton('Open argument canvas',()=>d.dialogue.open(target),'primary'));this.argumentLog();}
-    const wording=[source.item.summary,source.item.details,source.item.note].filter(Boolean).join('\n');
+    const wording=[questionnaireNodeSummary(source.item),source.item.details,source.item.note].filter(Boolean).join('\n');
     if(wording)d.host.append(interactionEl('p',wording,'discussion-body source-wording'));
     if(source.item.sourceTitle||source.item.sourceUrl){const citation=interactionEl('p',source.item.sourceTitle||'Source','field-help');if(source.item.sourceUrl){const a=interactionEl('a','Open source');a.href=source.item.sourceUrl;a.target='_blank';a.rel='noopener noreferrer';citation.append(' · ',a);}d.host.append(citation);}
     if(ordinary&&!own){

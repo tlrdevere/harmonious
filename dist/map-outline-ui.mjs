@@ -1,5 +1,6 @@
 import {outlineMap,outlineConnections} from './outline-projection.mjs';
 import {topicNodeKey} from './topic-focus-ui.mjs';
+import {questionnaireNodeSummary} from './questionnaire-model.mjs';
 import {confidenceBadge} from './confidence-ui.mjs';
 
 const mapOutlineEl=(tag,text='',className='')=>{const el=document.createElement(tag);el.textContent=text;el.className=className;return el;};
@@ -42,7 +43,7 @@ export class MapOutlineUI{
   // would grow quadratically on a long branch, even with limited indentation.
   const breadcrumb=row=>{const parts=[];let parent=byId.get(row.parentId);for(let i=0;parent&&i<2;i++){parts.unshift(parent.node.title);parent=byId.get(parent.parentId);}if(parent)parts.unshift((byId.get(row.frameId)?.node.title||row.frameId)+' / …');return parts.join(' / ');};
   if(this.state.branch){const branch=byId.get(this.state.branch);this.list.append(mapOutlineButton('Back to all frames',()=>{this.state.branch=null;this.render(true);}),mapOutlineEl('p',[breadcrumb(branch),branch.node.title].filter(Boolean).join(' / '),'outline-breadcrumb'));}
-  const matches=row=>!query||[row.node.title,row.node.summary,row.node.details].some(t=>(t||'').toLocaleLowerCase().includes(query));
+  const matches=row=>!query||[row.node.title,questionnaireNodeSummary(row.node),row.node.details].some(t=>(t||'').toLocaleLowerCase().includes(query));
   // Pre-order rows let visibility follow the parent in one pass. A selected
   // node remains reachable even after changing focus, search or branch scope.
   const inBranch=new Set(),expandedPath=new Set();
@@ -65,12 +66,13 @@ export class MapOutlineUI{
    const n=row.node,card=mapOutlineEl('article','','outline-card outline-node');card.dataset.outlineNode=n.id;card.dataset.nodeId=n.id;card.dataset.mapId=map.id;card.dataset.frame=row.frameId;card.classList.toggle('selected',n.id===selected);card.classList.toggle('outline-context',!!n.podContext);card.style.setProperty('--outline-depth',Math.min(2,row.depth));
    card.append(mapOutlineEl(n.parent===null?'h2':'h3',n.title));
    if(row.parentId!==null)card.append(mapOutlineEl('p',breadcrumb(row),'outline-breadcrumb'));
-   if(n.summary)card.append(mapOutlineEl('p',n.summary,'outline-wording'));
+   const wording=questionnaireNodeSummary(n);if(wording)card.append(mapOutlineEl('p',wording,'outline-wording'));
    if(n.details||n.sourceTitle||n.sourceUrl){const details=mapOutlineEl('details');details.append(mapOutlineEl('summary','Full context and source'));if(n.details)details.append(mapOutlineEl('p',n.details,'outline-wording'));if(n.sourceTitle)details.append(mapOutlineEl('p',n.sourceTitle));if(n.sourceUrl){try{const url=new URL(n.sourceUrl);if(['http:','https:'].includes(url.protocol)){const link=mapOutlineEl('a','Open source');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';details.append(link);}}catch{}}card.append(details);}
    const owner=this.c.library.name(map);card.append(mapOutlineEl('small',n.podContext?'Context only · Does not meet this threshold':owner));
    const badge=confidenceBadge(n,owner,this.kind==='map'&&this.c.canEditMap(map)?()=>this.open(n.id,'confidence'):null);if(badge)card.append(badge);
    const actions=mapOutlineEl('div','','outline-actions');actions.append(mapOutlineButton('Open node',()=>this.open(n.id)));
    if(this.kind==='map'&&this.c.canEditMap(map))actions.append(mapOutlineButton(n.parent===null?'Edit frame details':'Edit',()=>this.open(n.id,'edit')),mapOutlineButton('Add child node',()=>this.open(n.id,'add')));
+   if(this.kind==='map'&&n.questionnaireItem&&this.c.questionnaire.editable(map))actions.append(mapOutlineButton('Change my answer',()=>this.c.questionnaire.editAnswer(map.id,n.questionnaireItem)));
    if(row.children.length){const expanded=this.state.expanded.has(n.id),toggle=mapOutlineButton(`${expanded?'Collapse':'Expand'} children (${row.children.length})`,()=>{expanded?this.state.expanded.delete(n.id):this.state.expanded.add(n.id);this.render(true);});toggle.dataset.outlineAction='children';toggle.setAttribute('aria-expanded',String(expanded));actions.append(toggle,mapOutlineButton('Open this branch',()=>{this.state.branch=n.id;this.state.expanded.add(n.id);this.render(true);}));}
    card.append(actions);this.list.append(card);
   }

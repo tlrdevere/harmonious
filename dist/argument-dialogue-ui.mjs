@@ -1,3 +1,4 @@
+import {questionnaireNodeSummary} from './questionnaire-model.mjs';
 import {presentationRoute} from './presentation-route.mjs';
 import {frameOf} from './model.mjs';
 import {comparisonNodeKey} from './comparison-layout.mjs';
@@ -77,7 +78,7 @@ export class ArgumentDialogueUI{
    const p=r&&interactionPresentation(this.c.workspace,r),title=r?[(r.action==='dispute'?'Dispute':p.label),...p.choices.filter(choice=>choice!==p.label)].filter(Boolean).join(' · '):source.item.title;
    const main=dialogueButton(title,()=>this.inspect(id));main.className='dialogue-main';main.setAttribute('aria-label','Read '+title);card.append(main,dialogueEl('small',this.d.name(r?.authorId||source.map.ownerId)+(r?' · '+new Date(r.createdAt).toLocaleString():' · Original claim · '+({status:'Status Quo',action:'Transformative Action',goal:'Goal State'}[frameOf(source.map.nodes,source.item.id)]||'')),'dialogue-author'));
    if(r?.status==='withdrawn')card.append(dialogueEl('strong','Withdrawn','dialogue-withdrawn'));
-   const text=r?[r.body,r.interaction.otherText].filter(Boolean).join('\n\n'):[source.item.summary,source.item.details].filter(Boolean).join('\n\n');
+   const text=r?[r.body,r.interaction.otherText].filter(Boolean).join('\n\n'):[questionnaireNodeSummary(source.item),source.item.details].filter(Boolean).join('\n\n');
    const body=dialogueEl('p',text||'No additional explanation.','dialogue-text');if(id!=='claim'&&!this.state.expanded.has(id))body.classList.add('dialogue-preview');card.append(body);
    if(text.length>180&&id!=='claim')card.append(dialogueButton(this.state.expanded.has(id)?'Less text':'Full text',()=>{this.selected=id;this.state.expanded.has(id)?this.state.expanded.delete(id):this.state.expanded.add(id);this.refresh(true);}));
    if(r?.interaction.version===6)card.append(dialogueEl('small','Earlier response — no specific reply target recorded','dialogue-history-note'));

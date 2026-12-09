@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createServer} from 'node:http';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {handleAccountAPI} from '../worker/account-api.mjs';
+import {PILOT_ITEMS} from '../dist/questionnaire-model.mjs';
+import {alice,bob,memoryStore,seedActor,view} from './accounts.test.mjs';
+
+const {chromium}=await import(pathToFileURL(process.env.HARMONIOUS_PLAYWRIGHT||resolve('node_modules/playwright/index.mjs')).href);
+const store=memoryStore(),errors=[],failures=[];
+for(const actor of [alice,bob])await seedActor(store,actor);
+const env={SUPABASE_URL:'https://test.supabase.co',SUPABASE_PUBLISHABLE_KEY:'test-public',SUPABASE_SECRET_KEY:'test-server',SIGNUP_MODE:'public'};
+const auth={env,identify:async request=>({actor:request.headers.get('cookie')?.includes('test-actor=bob')?bob:alice,cookies:[]})};
+const server=createServer(async(req,res)=>{
+  try{
+    const url=new URL(req.url,env.APP_ORIGIN||'http://localhost');
+    if(url.pathname.startsWith('/api/')){
+      const chunks=[];for await(const chunk of req)chunks.push(chunk);
+      const incoming=new Request(url,{method:req.method,headers:req.headers,body:chunks.length?Buffer.concat(chunks):undefined});
+      const response=await handleAccountAPI(incoming,env,{store,auth}),text=await response.text();
+      if(response.status>=400)failures.push([url.pathname,response.status,text.slice(0,220)]);
+      res.writeHead(response.status,Object.fromEntries(response.headers));res.end(text);return;
+    }
+    const name=url.pathname==='/'?'index.html':url.pathname.slice(1);
+    if(!/^[a-z0-9.-]+$/.test(name)){res.writeHead(404);res.end();return;}
+    let content=await readFile(resolve('dist',name));
+    if(name==='index.html')content=content.toString().replace('src="./app.mjs"','src="./beta-boot.mjs"').replace('</head>','<link rel="stylesheet" href="./accounts.css"></head>');
+    res.setHeader('content-type',name.endsWith('.html')?'text/html':name.endsWith('.css')?'text/css':name.endsWith('.mjs')?'text/javascript':'application/octet-stream');
+    res.end(content);
+  }catch(error){res.writeHead(500);res.end(error.message);}
+});
+await new Promise(done=>server.listen(0,'127.0.0.1',done));
+const origin='http://127.0.0.1:'+server.address().port;
+env.APP_ORIGIN=origin;
+const browser=await chromium.launch({headless:true,channel:process.env.HARMONIOUS_BROWSER||(process.platform==='win32'?'msedge':'chromium')});
+const pages=[];
+async function session(actor){
+  const context=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+  await context.addCookies([{name:'test-actor',value:actor,url:origin}]);
+  const page=await context.newPage();pages.push(page);page.setDefaultTimeout(12000);
+  page.on('pageerror',error=>errors.push(error.message));
+  return page;
+}
+async function visit(page,hash){
+  if(page.url().startsWith(origin)){
+    await page.evaluate(value=>history.replaceState(null,'','/#'+value),hash);
+    await page.reload();
+  }else await page.goto(origin+'/#'+hash);
+}
+async function createPilot(page,name){
+  await visit(page,'library=maps');
+  await page.locator('#library-create').getByRole('button',{name:'Create map',exact:true}).click();
+  await page.locator('#map-name-input').fill(name);
+  await page.locator('#map-start-input').selectOption('questionnaire');
+  await page.getByRole('button',{name:'Continue to questionnaire'}).click();
+  await page.getByRole('heading',{name:'Worldview questionnaire',exact:true}).waitFor();
+}
+async function fillRatings(page,entries){
+  for(const [id,rating] of Object.entries(entries))await page.locator('#questionnaire-rating-'+id).selectOption(String(rating));
+}
+async function submit(page){
+  await page.locator('#questionnaire-submit').click();
+  await page.getByRole('heading',{name:'Questionnaire results',exact:true}).waitFor();
+}
+async function share(page){
+  await page.getByRole('button',{name:'Share map and questionnaire answers',exact:true}).click();
+  await page.getByRole('button',{name:'Make map and answers private',exact:true}).waitFor();
+}
+async function compass(page){
+  await visit(page,'library=comparisons&browse=compass');
+  await page.getByRole('heading',{name:'Plotted maps',exact:true}).waitFor();
+}
+try{
+  const a=await session('alice'),b=await session('bob'),name='Alice survey map',note='Night shifts are different in my town.';
+  await createPilot(a,name);
+  await fillRatings(a,{1:3,4:5,9:3,5:3,6:3});
+  const item=a.locator('fieldset').filter({has:a.locator('#questionnaire-rating-1')});
+  await item.locator('summary').click();await item.locator('textarea').fill(note);
+  const unrated=a.locator('fieldset').filter({has:a.locator('#questionnaire-rating-12')});
+  await unrated.locator('summary').click();await unrated.locator('textarea').fill('I would need a local example.');
+  await a.locator('#questionnaire-save-draft').click();
+  await a.locator('#questionnaire-dialog').waitFor({state:'hidden'});
+  const find=async(owner,title)=>(await view(store,owner)).workspace.maps.find(map=>map.name===title);
+  const draft=await find(alice,name);assert.equal(draft.questionnaire.status,'draft');
+  assert.equal(await find(bob,name),undefined);
+  await a.reload();await a.getByRole('button',{name:'Resume questionnaire',exact:true}).first().click();
+  assert.equal(await a.locator('#questionnaire-rating-1').inputValue(),'3');
+  assert.equal(await a.locator('#questionnaire-note-1').inputValue(),note);
+  await submit(a);
+  assert.match(await a.locator('#questionnaire-dialog').innerText(),/Economic -5 \(2\/3\) · Social 0 \(2\/3\)/);
+  const ready=await find(alice,name);
+  const nodes=[...ready.nodes,...ready.philosophyNodes];
+  assert.deepEqual(nodes.filter(n=>n.parent===null).map(n=>[n.id,n.summary,n.details]),['status','action','goal','philosophy'].map(id=>[id,'','']));
+  for(const node of nodes.filter(n=>n.parent!==null))assert.equal(node.parent,PILOT_ITEMS.find(item=>item.id===node.questionnaireItem).frame);
+  assert.equal(nodes.filter(n=>n.parent!==null).length,6);
+  assert.equal(nodes.find(n=>n.questionnaireItem===1).questionnaireRating,3);
+  assert.equal(nodes.find(n=>n.questionnaireItem===12).summary,'No rating');
+  await compass(b);assert.equal(await b.locator('.compass-point').count(),0);
+  const card=a.locator('.questionnaire-answer').filter({hasText:PILOT_ITEMS[3].statement});
+  await card.getByRole('button',{name:'Change my answer'}).click();
+  await fillRatings(a,{4:3});await a.locator('#questionnaire-edit-save').click();
+  await a.getByText('Economic 0 (2/3) · Social 0 (2/3)',{exact:true}).waitFor();
+  await share(a);assert.equal((await find(bob,name))?.visibility,'shared','Bob receives the published map from the account projection');await compass(b);
+  await b.getByRole('button',{name:/Alice survey map .*at economic 0.0, social 0.0/}).click();
+  await b.locator('.compass-answers summary').click();await b.getByText(note,{exact:true}).waitFor();
+  await b.getByText('I would need a local example.',{exact:true}).waitFor();
+  await b.getByRole('button',{name:'Open worldview map'}).click();
+  await b.locator('#reference-title').filter({hasText:name}).waitFor();
+  await b.locator('#source-philosophy').click();await b.locator('[data-philosophy-node="philosophy"]').waitFor();
+  assert.equal(await b.locator('#questionnaire-dialog').getByRole('button',{name:'Edit wording'}).count(),0);
+  await b.locator('#questionnaire-dismiss').click();
+
+  // The account's original empty starter can also start the pilot.
+  const bobStarter=(await view(store,bob)).workspace.maps.find(m=>m.ownerId===bob.id);
+  await visit(b,'map='+bobStarter.id);await b.locator('#map-questionnaire').click();
+  await fillRatings(b,{4:3,5:3,6:3,9:3});await submit(b);await share(b);
+  await b.locator('#questionnaire-dismiss').click();
+  for(const id of [4,5,9])await b.locator('#cards .node:not(.root)').getByText(PILOT_ITEMS[id-1].statement,{exact:true}).waitFor();
+  await compass(b);
+  await b.getByRole('button',{name:'2 maps at economic 0.0, social 0.0'}).click();
+  await b.getByRole('heading',{name:'Maps at this point'}).waitFor();
+  assert.equal(await b.locator('.compass-map-choice').count(),2);
+  await b.getByRole('button',{name:/^Alice survey map/}).click();
+  await b.locator('.compass-detail h3').filter({hasText:name}).waitFor();
+  await a.getByRole('button',{name:'Make map and answers private'}).click();
+  await a.getByRole('button',{name:'Share map and questionnaire answers'}).waitFor();
+  await compass(b);assert.equal(await b.locator('.compass-map-choice').filter({hasText:name}).count(),0);
+  assert(!(await b.locator('#library-results').innerText()).includes(note));assert.equal(await find(bob,name),undefined);
+  await a.locator('#questionnaire-dismiss').click();
+
+  await createPilot(a,'Just one axis');await fillRatings(a,{4:3,9:2});await submit(a);
+  await a.getByText('Economic -2.5 (2/3) · Social Insufficient answers (0/3)',{exact:true}).waitFor();
+  await share(a);await compass(b);
+  assert.equal(await b.locator('.compass-map-choice').filter({hasText:'Just one axis'}).count(),0);
+  await b.locator('#discovery-list').click();await b.locator('#library-results').getByText('Just one axis',{exact:true}).waitFor();
+  assert.deepEqual(errors,[]);assert.deepEqual(failures,[]);
+  console.log('Questionnaire browser: two-account draft/resume, blank frames, Philosophy, score edits, published notes, coincident points, retraction and partial coverage passed.');
+}catch(error){
+  const states=await Promise.all(pages.map(async page=>({url:page.url(),dialog:(await page.locator('dialog[open]').allTextContents()).map(s=>s.slice(-500)),status:await page.locator('#storage-status').allTextContents(),library:(await page.locator('#library-results').allTextContents()).map(s=>s.slice(0,500)),points:await page.locator('.compass-point').evaluateAll(marks=>marks.map(mark=>mark.title))})));
+  console.error(JSON.stringify({states,errors,failures},null,2));throw error;
+}finally{await browser.close();await new Promise(done=>server.close(done));}

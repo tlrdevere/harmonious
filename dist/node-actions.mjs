@@ -18,7 +18,8 @@ export class NodeActions{
     }
     const canEdit=this.actions.canEdit?.()!==false;
     if(canEdit){
-      this.group('Edit node').append(this.button(n.parent===null?'Edit frame details':'Edit',()=>this.actions.edit()));
+      const edit=this.group('Edit node');edit.append(this.button(n.parent===null?'Edit frame details':'Edit',()=>this.actions.edit()));
+      if(n.questionnaireItem&&this.actions.canChangeAnswer?.())edit.append(this.button('Change my answer',()=>this.actions.changeAnswer(n.questionnaireItem)));
     }
     const main=this.group('Add or inspect');if(canEdit){const add=this.button('Add child node',()=>this.actions.addChild());add.className='primary';main.append(add);}main.append(this.button('Inspect details',()=>this.actions.inspect()));
     if(this.actions.canFocusBranch?.())main.append(this.button('Focus this branch',()=>this.actions.focusBranch()));

@@ -5,6 +5,8 @@ import {initialWorkspace,validateWorkspace,startComparisonThread,comparisonHealt
 import {stableJSON} from './account-model.mjs';
 import {ComparisonCanvas} from './compare-canvas.mjs';
 import {synchronizeIdeas,createOwnedMap} from './adoption.mjs';
+import {QuestionnaireUI} from './questionnaire-ui.mjs';
+import {startQuestionnaire} from './questionnaire-model.mjs';
 import {ParticipationUI} from './participation-ui.mjs';
 import {AccountWorkspace} from './account-ui.mjs';
 import {ArgumentUI} from './argument-ui.mjs';
@@ -22,6 +24,7 @@ export class WorkspaceController{
     this.argument=new ArgumentUI(this);
     this.library=new LibraryUI(this);
     this.discussion=new DiscussionUI(this);
+    this.questionnaire=new QuestionnaireUI(this);
     this.activeMapId=null;this.mode='library';
     this.bind();
     if(globalThis.HARMONIOUS_ACCOUNTS===true){this.accountMode=true;this.account=new AccountWorkspace(this);}
@@ -31,7 +34,7 @@ export class WorkspaceController{
   activeMap(){return this.workspace.maps.find(m=>m.id===this.activeMapId);}
   captureActive(){
     if(!this.ready||this.loadingMap||!this.canEditMap(this.activeMap()))return;const content=this.editor.getMapData(),serialized=JSON.stringify(content);
-    if(serialized!==this.baseline){const map=this.activeMap();map.nodes=content.nodes;map.relations=content.relations;synchronizeIdeas(this.workspace,map);map.revision++;map.updatedAt=new Date().toISOString();this.baseline=JSON.stringify({nodes:map.nodes,relations:map.relations});this.markDirty();}
+    if(serialized!==this.baseline){const map=this.activeMap();map.nodes=content.nodes;map.relations=content.relations;synchronizeIdeas(this.workspace,map);map.revision++;map.updatedAt=new Date().toISOString();this.baseline=JSON.stringify({nodes:map.nodes,relations:map.relations});this.markDirty();this.questionnaire?.refresh();}
   }
   markDirty(){this.workspaceDirty=true;this.status();}
   status(message=null){ui('storage-status').textContent=message||(this.fileMode?(this.workspaceDirty?'File workspace · Download to keep changes':'File workspace · Open or download a JSON file'):(this.workspaceDirty?'Unsaved workspace changes':'Workspace saved'));ui('storage-status').dataset.state=this.workspaceDirty?'dirty':'saved';ui('save-workspace').textContent=this.fileMode?'Save workspace file':'Save workspace';ui('reload-workspace').hidden=this.fileMode;}
@@ -45,20 +48,20 @@ export class WorkspaceController{
   }
   loadMap(id){
     const map=this.workspace.maps.find(m=>m.id===id);if(!map)return;this.loadingMap=true;this.activeMapId=id;this.editor.setMap(map);this.baseline=JSON.stringify({nodes:map.nodes,relations:map.relations});this.loadingMap=false;
-    ui('map-select').value=id;ui('map-heading').textContent=map.name;ui('map-person').textContent=`${this.workspace.participants.find(p=>p.id===map.ownerId)?.name||map.person} · ${map.mapType==='reference'?'Authored reference map':'Personal worldview'}`;
+    this.questionnaire?.refresh();ui('map-select').value=id;ui('map-heading').textContent=map.name;ui('map-person').textContent=`${this.workspace.participants.find(p=>p.id===map.ownerId)?.name||map.person} · ${map.mapType==='reference'?'Authored reference map':'Personal worldview'}`;
   }
   populateMaps(){
     for(const id of ['map-select','compare-map-a','compare-map-b']){const select=ui(id);select.replaceChildren(wsOption('','Choose a map…'));for(const map of this.workspace.maps.filter(m=>!m.unavailable))select.append(wsOption(map.id,`${map.mapType==='reference'?'Reference: ':''}${map.name} · ${this.library.name(map)}`+(map.visibility==='shared'?' · Shared':'')));}
     ui('map-select').value=this.activeMapId;
     for(const side of ['a','b']){if(!this.workspace.maps.some(m=>m.id===this.sides[side].mapId))this.sides[side]={mapId:null,nodeId:null};ui(`compare-map-${side}`).value=this.sides[side].mapId||'';}
-    this.library?.render();
+    this.library?.render();this.questionnaire?.refresh();
   }
   updateNavigation(){
     const mode=this.mode;
     document.querySelector('.map-switcher').hidden=mode!=='individual'||!this.activeMap();
     ui('workspace-nav').hidden=!!this.accountMode&&document.querySelector('.map-switcher').hidden;
     for(const [name,section]of [['library','library-workspace'],['individual','editor-main'],['compare','comparison-workspace'],['argument','argument-workspace'],['discover','discover-workspace'],['pods','pods-workspace']])ui(section).hidden=mode!==name;
-    this.updateTopNavigation();
+    this.updateTopNavigation();this.questionnaire?.refresh();
     ui('comparison-context').hidden=!['compare','argument'].includes(mode);
     if(['compare','argument'].includes(mode)){this.discussion?.setMode(mode);this.library.context();}
   }
@@ -254,7 +257,7 @@ export class WorkspaceController{
     ui('map-dialog-title').textContent=rename?'Rename map':source?'Copy a map':'Create a map';ui('map-name-input').value=rename?map.name:source?source.name.slice(0,93)+' (copy)':'';ui('map-type-input').value=rename?map.mapType:source?.mapType||type;ui('map-type-input').disabled=rename;
     ui('map-owner-input').replaceChildren(...this.workspace.participants.map(p=>wsOption(p.id,p.name)),wsOption('new','＋ New participant'));ui('map-owner-input').value=rename?map.ownerId:newPerson?'new':this.participation.actorId;ui('map-owner-input').disabled=rename;
     ui('map-person-input').value=rename?(this.workspace.participants.find(p=>p.id===map.ownerId)?.name||map.person):'';ui('map-person-group').hidden=!rename&&ui('map-owner-input').value!=='new';ui('map-person-input').required=rename||ui('map-owner-input').value==='new';
-    ui('map-start-group').hidden=rename;ui('map-start-input').replaceChildren(wsOption('','Three empty frames'),...this.workspace.maps.filter(m=>!m.unavailable).map(m=>wsOption(m.id,`Copy ${m.name} · ${this.workspace.participants.find(p=>p.id===m.ownerId)?.name||m.person||'Participant'}`)));ui('map-start-input').value=source?.id||'';ui('map-dialog-error').textContent='';ui('confirm-map').textContent=rename?'Save name':'Create map';ui('map-dialog').showModal();ui('map-name-input').focus();if(source)ui('map-name-input').select();
+    ui('map-start-group').hidden=rename;ui('map-start-input').replaceChildren(wsOption('','Three empty frames'),wsOption('questionnaire','Worldview questionnaire (U.S. pilot)'),...this.workspace.maps.filter(m=>!m.unavailable&&m.questionnaire?.status!=='draft').map(m=>wsOption(m.id,`Copy ${m.name} · ${this.workspace.participants.find(p=>p.id===m.ownerId)?.name||m.person||'Participant'}`)));ui('map-start-input').value=source?.id||'';ui('map-dialog-error').textContent='';ui('confirm-map').textContent=rename?'Save name':'Create map';this.questionnaire.configureCreate();ui('map-dialog').showModal();ui('map-name-input').focus();if(source)ui('map-name-input').select();
   }
   sharedNodeNote(node){
     if(!node?.ideaId)return '';const idea=this.workspace.ideas.find(i=>i.id===node.ideaId);if(!idea)return '';
@@ -270,11 +273,15 @@ export class WorkspaceController{
     ui('map-select').onchange=()=>{const id=ui('map-select').value;if(id)this.library.openMap(id);else this.library.open('maps');};
     ui('new-map').onclick=()=>this.showMapDialog();ui('map-settings').onclick=()=>this.showMapDialog(true);ui('close-map-dialog').onclick=()=>ui('map-dialog').close();
     ui('map-owner-input').onchange=()=>{const fresh=ui('map-owner-input').value==='new';ui('map-person-group').hidden=!fresh;ui('map-person-input').required=fresh;};
+    for(const id of ['map-start-input','map-type-input'])ui(id).addEventListener('change',()=>this.questionnaire.configureCreate());
     ui('map-dialog-form').onsubmit=e=>{
       e.preventDefault();try{const name=ui('map-name-input').value.trim(),person=ui('map-person-input').value.trim();if(!name)throw Error('Enter a map name.');this.captureActive();let map;
+        const pilot=!this.renameMap&&ui('map-start-input').value==='questionnaire';
+        if(pilot&&(ui('map-type-input').value!=='personal'||this.account?.facilitator?.context))throw Error('Choose a personal map to start the questionnaire.');
         if(this.renameMap){map=this.activeMap();map.name=name;const owner=this.workspace.participants.find(p=>p.id===map.ownerId);if(!person)throw Error('Enter the person’s name.');owner.name=person;for(const m of this.workspace.maps)if(m.ownerId===owner.id){m.person=person;m.revision++;}}
-        else map=createOwnedMap(this.workspace,{name,ownerId:ui('map-owner-input').value,personName:person,mapType:ui('map-type-input').value,fromMapId:ui('map-start-input').value||null});
-        this.comparisonDirty=false;this.participation.actorId=map.ownerId;this.loadMap(map.id);this.showMode('individual');this.populateMaps();this.library.route({map:map.id});this.markDirty();ui('map-dialog').close();
+        else map=createOwnedMap(this.workspace,{name,ownerId:ui('map-owner-input').value,personName:person,mapType:ui('map-type-input').value,fromMapId:pilot?null:ui('map-start-input').value||null});
+        if(pilot)startQuestionnaire(map);
+        this.comparisonDirty=false;this.participation.actorId=map.ownerId;this.loadMap(map.id);this.showMode('individual');this.populateMaps();this.library.route({map:map.id});this.markDirty();ui('map-dialog').close();if(pilot)this.questionnaire.open(map.id);
       }catch(error){ui('map-dialog-error').textContent=error.message;}
     };
     ui('map-name-input').oninput=()=>ui('map-name-input').setCustomValidity('');
