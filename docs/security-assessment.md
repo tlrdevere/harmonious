@@ -85,7 +85,24 @@ For release planning, first rehearse the [four Phase 1C changes](selective-loadi
 
 The lockfile matches the [October 21 review](dependency-review.md) at `04f600e`. All 160 package entries across 105 unique names are marked as development dependencies, reference the npm registry and carry SHA-512 integrity metadata. These properties describe the lockfile. Build tools still run during development and release. The October review reported zero known advisories after maintenance. That result is specific to its date.
 
-**Current advisory status remains unverified.** The public OSV and GitHub advisory feeds returned HTTP 403. No package inventory was sent. Before the release review, refresh the evidence using a current offline source or an approved npm check limited to public package names and exact versions. Record the date, lockfile revision, relevant maintenance decisions and subsequent test results. Keep automatic uploads disabled.
+**December 15, 2026 — npm returned nine advisories, five high and four moderate.** The owner approved a one-time [npm bulk advisory check](https://docs.npmjs.com/cli/v11/commands/npm-audit/#audit-endpoints). At 20:53 UTC, npm received only the 105 public package names and their exact locked versions (133 distinct name/version pairs). No project name, dependency tree, source, credentials or participant data was included. The endpoint returned HTTP 200. No fallback service or automatic audit was used.
+
+| Locked development dependency | High | Moderate | First version above the reported affected ranges in the same major |
+| --- | ---: | ---: | --- |
+| `undici` 7.29.1 | 4 | 4 | 7.30.1 |
+| `ws` 8.21.0 | 1 | 0 | 8.23.0 |
+
+Both packages are pinned by Miniflare 5.20261019.1-beta under Wrangler 4.151.3. The affected versions were confirmed against each returned range. Severity describes the upstream advisories. The direct maintenance concern for Harmonious is the development and build environment.
+
+- High for `undici` — [response decoding](https://github.com/advisories/GHSA-xjj6-f33q-929c), [redirect handling](https://github.com/advisories/GHSA-4w7w-5xrc-9h26), [TLS options](https://github.com/advisories/GHSA-2m5v-pch6-74hx) and [TLS renegotiation](https://github.com/advisories/GHSA-qrxm-fqhp-jwvm).
+- Moderate for `undici` — [EventSource](https://github.com/advisories/GHSA-4qv8-2p9j-2685), [resource integrity](https://github.com/advisories/GHSA-f72v-6w45-q472), [WebSocket buffering](https://github.com/advisories/GHSA-9fm3-97px-rjf6) and [decompression](https://github.com/advisories/GHSA-55wc-3pg8-jfw6).
+- High for `ws` — [WebSocket buffering](https://github.com/advisories/GHSA-37g9-w4hg-h9qr).
+
+**Application scope.** The Phase 1F build at `2fe09bb` reproduced the local Worker digest below. Its esbuild input list contained no npm modules, and none of its 78 allowed client files imported either package. The same checks passed for a local build of the Worker 73 source at `e0c9edb`. That build's digest (`9ecc3242…` with LF line endings) differed from the [recorded deployment](deployment-status.md) (`2fcffe8c…`). The cause is unconfirmed. The live artifact was not inspected. Reconcile the original release artifact and build settings at release review.
+
+**Recommended maintenance.** Prioritize a compatible Wrangler update that resolves both Miniflare pins outside these ranges. Verify the resulting lockfile, repeat the advisory review and rerun the tooling, Worker and full release checks. No dependency was updated in this assessment. The earlier 96 checks covered the unchanged dependency set.
+
+The checked lockfile SHA-256 was `3fa60fc72999b96c166ffd68935b09db58b281caaf1d0334d0acb2b4d31cc7f2`. The local response is in the ignored file `build/phase1f-npm-2026-12-15T20-53-14.100Z.json`.
 
 ## Reproduce the local evidence
 
