@@ -1,4 +1,4 @@
-import {stableJSON} from './account-model.mjs';
+import {exceedsGroupLimit,stableJSON} from './account-model.mjs';
 import {comparisonProposalVersions,comparisonParticipants,comparisonHealth} from './workspace.mjs';
 
 export const ARGUMENT_KINDS={ground:'Ground',evidence:'Evidence',value:'Value'};
@@ -66,7 +66,8 @@ function validateArgumentEdge(workspace,value){
 }
 export function validateArguments(workspace){
   workspace.argumentNodes??=[];workspace.argumentEdges??=[];
-  if(!Array.isArray(workspace.argumentNodes)||!Array.isArray(workspace.argumentEdges)||workspace.argumentNodes.length>2000||workspace.argumentEdges.length>5000)throw Error('Invalid argument map.');
+  if(!Array.isArray(workspace.argumentNodes)||!Array.isArray(workspace.argumentEdges)||
+    exceedsGroupLimit(workspace.argumentNodes,2000,n=>n?.comparisonId)||exceedsGroupLimit(workspace.argumentEdges,5000,e=>e?.comparisonId))throw Error('Invalid argument map.');
   for(const [collection,type]of [[workspace.argumentNodes,'node'],[workspace.argumentEdges,'edge']]){
     const ids=new Set();
     for(const record of collection){

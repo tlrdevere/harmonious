@@ -1,6 +1,7 @@
 // Account storage is separate from the facilitator-operated file format.
 export const LARGE_LIBRARY_CAPABILITY='large-library-v1';
 export const LARGE_ROSTER_CAPABILITY='large-roster-v1';
+export const SCOPED_RECORDS_CAPABILITY='scoped-records-v1';
 export const accountKey=(kind,id)=>JSON.stringify([kind,id]);
 export const accountClone=value=>JSON.parse(JSON.stringify(value));
 export function stableJSON(value){
@@ -26,4 +27,14 @@ export function ownedAccountRecords(workspace,actorId,ownedKeys=[]){
 export function accountChanges(records,baseline,revisions){
   return records.filter(r=>stableJSON(r.value)!==stableJSON(baseline.get(accountKey(r.kind,r.id))))
     .map(r=>({...r,expectedRevision:revisions[accountKey(r.kind,r.id)]||0}));
+}
+export function exceedsGroupLimit(records,limit,group){
+  if(records.length<=limit)return false;
+  const counts=new Map();
+  for(const record of records){
+    const key=group(record),count=(counts.get(key)||0)+1;
+    if(count>limit)return true;
+    counts.set(key,count);
+  }
+  return false;
 }

@@ -1,4 +1,4 @@
-import {AccountError,projectAccountWorkspace} from './account-policy.mjs';
+import {AccountError,projectAccountWorkspace,visibleDiscussions} from './account-policy.mjs';
 import {discussionSource,DISCUSSION_LABELS} from '../dist/discussion.mjs';
 import {stableJSON} from '../dist/account-model.mjs';
 
@@ -8,8 +8,8 @@ const validId=id=>typeof id==='string'&&/^[1-9][0-9]{0,19}$/.test(id);
 const compareIds=(a,b)=>BigInt(a)<BigInt(b)?-1:BigInt(a)>BigInt(b)?1:0;
 const fingerprint=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(stableJSON(value))))).map(b=>b.toString(16).padStart(2,'0')).join('');
 const tokenFor=(actorId,ids)=>fingerprint([actorId,[...ids].sort(compareIds)]);
-function sourceFor(workspace,record){
- const byId=new Map(workspace.discussions.map(r=>[r.id,r])),seen=new Set();let r=record,dispute=null;
+function sourceFor(workspace,record,byId){
+ const seen=new Set();let r=record,dispute=null;
  while(r&&!seen.has(r.id)){
   seen.add(r.id);if(r.kind==='interaction'&&r.action==='dispute')dispute=r.id;if(r.standstill?.disputeId)dispute=r.standstill.disputeId;
   if(['node','edge'].includes(r.target?.type)){const source=discussionSource(workspace,r.target);return source?{source,target:r.target,dispute:record.standstill?.disputeId||dispute}:null;}
@@ -17,17 +17,37 @@ function sourceFor(workspace,record){
  }
  return null;
 }
+// Poll snapshots hold labels and thread dependencies only. They can never be
+// used as a client workspace. Reapply current visibility in the Worker before
+// computing unread counts, groups or page boundaries.
+function inboxView(full,actorId){
+ const hidden=new Set(full.maps.filter(m=>m.questionnaireStatus&&m.ownerId!==actorId&&
+  (m.deletedAt||m.visibility!=='shared'||m.questionnaireStatus==='draft')).map(m=>m.id));
+ const maps=full.maps.filter(m=>m.nodes&&!m.deletedAt&&!hidden.has(m.id)&&(m.ownerId===actorId||m.visibility==='shared'));
+ const visible=new Set(maps.map(m=>m.id)),shared=new Set(maps.filter(m=>m.visibility==='shared').map(m=>m.id));
+ const endorsements=full.endorsements.filter(e=>!hidden.has(e.sourceMapId)&&(e.participantId===actorId||shared.has(e.sourceMapId)));
+ const discussions=visibleDiscussions(full,actorId,full.comparisonThreads,visible,hidden);
+ return {maps,endorsements,discussions,participants:full.participants,comparisonThreads:full.comparisonThreads};
+}
 export function projectActivity(snapshot,actorId){
- const envelope=projectAccountWorkspace(snapshot,actorId),ws=envelope.workspace;
- const name=id=>ws.participants.find(p=>p.id===id)?.name||'Participant';
+ if(snapshot.inbox||snapshot.actorId!==undefined)fail(snapshot.actorId===actorId);
+ const envelope=snapshot.inbox?null:projectAccountWorkspace(snapshot,actorId);
+ const ws=envelope?envelope.workspace:inboxView(snapshot.inbox,actorId);
+ const index=values=>new Map(values.map(value=>[value.id,value]));
+ const people=index(ws.participants),name=id=>people.get(id)?.name||'Participant';
+ const discussions=index(ws.discussions),endorsements=index(ws.endorsements);
+ const maps=index(ws.maps.filter(m=>!m.unavailable)),threads=index(ws.comparisonThreads);
+ const available=id=>{
+  const thread=threads.get(id);
+  return thread?.participants.includes(actorId)&&maps.has(thread.aMapId)&&maps.has(thread.bMapId);
+ };
  const items=[];
  for(const event of snapshot.events||[]){
   if(event.recipientId&&event.recipientId!==actorId||!validId(String(event.id))||!labels[event.eventType])continue;
   let record,source,route,target,groupKey,comparisonId=event.comparisonId||null,contextLabel;
   if(event.recordKind==='discussion'){
-   record=ws.discussions.find(r=>r.id===event.recordId);if(!record)continue;
-   const thread=ws.comparisonThreads.find(t=>t.id===record.comparisonId);if(!thread?.participants.includes(actorId)||![thread.aMapId,thread.bMapId].every(id=>ws.maps.some(m=>m.id===id&&!m.unavailable)))continue;
-   const resolved=sourceFor(ws,record);if(!resolved)continue;
+   record=discussions.get(event.recordId);if(!record||!available(record.comparisonId))continue;
+   const resolved=sourceFor(ws,record,discussions);if(!resolved)continue;
    if(record.other&&['node','edge'].includes(record.other.type)&&!discussionSource(ws,record.other))continue;
    source=resolved.source;target=record.target;comparisonId=record.comparisonId;
    const mode=record.interaction?.mode||(record.kind==='standstill'?'argument':record.kind==='counterpart'?'compare':'compare');
@@ -36,8 +56,8 @@ export function projectActivity(snapshot,actorId){
    groupKey=JSON.stringify([comparisonId,resolved.dispute||resolved.target]);
    contextLabel=`${source.map.name} · ${source.label}`;
   }else if(event.recordKind==='endorsement'){
-   record=ws.endorsements.find(r=>r.id===event.recordId);if(!record)continue;
-   const map=ws.maps.find(m=>m.id===record.sourceMapId&&!m.unavailable);if(!map||map.ownerId!==actorId)continue;
+   record=endorsements.get(event.recordId);if(!record)continue;
+   const map=maps.get(record.sourceMapId);if(!map||map.ownerId!==actorId)continue;
    const nodeId=record.anchorId||record.entries.find(e=>map.nodes.some(n=>n.id===e.sourceNodeId))?.sourceNodeId;
    source=nodeId?discussionSource(ws,{type:'node',mapId:map.id,nodeId}):{map,label:map.name};if(!source)continue;
    target={type:'node',mapId:map.id,...(nodeId?{nodeId}:{})};route={source:map.id,...(nodeId?{node:nodeId}:{})};
@@ -47,7 +67,7 @@ export function projectActivity(snapshot,actorId){
  }
  items.sort((a,b)=>compareIds(b.id,a.id));
  const groupCounts=new Map();for(const item of items)groupCounts.set(item.groupKey,(groupCounts.get(item.groupKey)||0)+1);for(const item of items)item.groupCount=groupCounts.get(item.groupKey);
- return {items,envelope:{...envelope,actor:{id:actorId,name:name(actorId)}},mutedComparisons:(snapshot.mutes||[]).filter(id=>ws.comparisonThreads.some(t=>t.id===id&&t.participants.includes(actorId)&&[t.aMapId,t.bMapId].every(mid=>ws.maps.some(m=>m.id===mid&&!m.unavailable))))};
+ return {items,envelope:envelope&&{...envelope,actor:{id:actorId,name:name(actorId)}},mutedComparisons:(snapshot.mutes||[]).filter(available)};
 }
 function cursorValue(cursor,actorId,filter){
  if(!cursor)return null;
@@ -57,7 +77,10 @@ export async function handleActivity(store,actor,command,input={}){
  fail(input!==null&&typeof input==='object'&&!Array.isArray(input),'Invalid activity request.',400);
  fail(typeof store.activity==='function','Activity is temporarily unavailable.',503);
  for(let attempt=0;attempt<4;attempt++){
-  const snapshot=await store.activity(actor.id,'snapshot',{}),view=projectActivity(snapshot,actor.id),byId=new Map(view.items.map(item=>[item.id,item]));
+  const workspaceNeeded=command==='open'||command==='mute';
+  const snapshot=store.activitySnapshot?await store.activitySnapshot(actor.id,workspaceNeeded):await store.activity(actor.id,'snapshot',{});
+  if(workspaceNeeded)fail(!snapshot.inbox&&!snapshot.next,'The workspace could not be loaded completely.',503);
+  const view=projectActivity(snapshot,actor.id);
   if(command==='list'){
    const filter=input.filter||'all';fail(['all','unread'].includes(filter),'Choose All or Unread activity.',400);
    fail(!input.cursor||typeof input.cursor==='string'&&input.cursor.length<=2000,'Invalid activity page.',400);
@@ -65,11 +88,12 @@ export async function handleActivity(store,actor,command,input={}){
    return {actorId:actor.id,items,unreadCount:view.items.filter(item=>!item.read&&!item.suppressed).length,nextCursor:filtered.length>items.length?btoa(JSON.stringify({actorId:actor.id,filter,before:items.at(-1).id})):null,snapshotToken:await tokenFor(actor.id,items.map(item=>item.id)),mutedComparisons:view.mutedComparisons};
   }
   if(command==='open'){
-   const item=byId.get(input.id);fail(item);return {actorId:actor.id,item,workspaceEnvelope:view.envelope};
+   const item=view.items.find(e=>e.id===input.id);fail(item);return {actorId:actor.id,item,workspaceEnvelope:view.envelope};
   }
   if(command==='read'){
    fail(Array.isArray(input.ids)&&input.ids.length>0&&input.ids.length<=200&&new Set(input.ids).size===input.ids.length&&input.ids.every(validId)&&typeof input.read==='boolean','Choose activity to mark.',400);
-   fail(input.ids.every(id=>byId.has(id)));
+   const accessible=new Set(view.items.map(e=>e.id));
+   fail(input.ids.every(id=>accessible.has(id)));
    // An explicit item action can omit the list token. A bulk action binds to
    // the exact IDs shown, never a sequence range that consumes later commits.
    if(input.ids.length>1)fail(input.snapshotToken===await tokenFor(actor.id,input.ids),'Refresh this activity list before marking it.',409);

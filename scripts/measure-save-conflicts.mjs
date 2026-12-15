@@ -26,14 +26,16 @@ try{
         catch(error){if(error.snapshotChanged)retries++;throw error;}
       }
     };
-    const results=await Promise.allSettled(inputs.map(change=>{
+    const starts=await Promise.all(inputs.map(change=>store.accountSnapshot(change.value.ownerId,[change])));
+    const results=await Promise.allSettled(inputs.map((change,i)=>{
       let first=true;
-      const snapshot=async()=>{
-        if(!first)return store.snapshot();
+      const accountSnapshot=async(...args)=>{
+        if(!first)return store.accountSnapshot(...args);
         first=false;
-        return structuredClone(initial);
+        assert.equal(starts[i].revision,initial.revision);
+        return starts[i];
       };
-      return saveAccountChanges({...overlapping,snapshot},change.value.ownerId,[change]);
+      return saveAccountChanges({...overlapping,accountSnapshot},change.value.ownerId,[change]);
     }));
     const final=await store.snapshot();
     const committed=final.revision-initial.revision;

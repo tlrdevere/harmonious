@@ -1,11 +1,11 @@
-import {stableJSON} from './account-model.mjs';
+import {exceedsGroupLimit,stableJSON} from './account-model.mjs';
 
 export const PHILOSOPHY_TYPES={definition:'Definition',standard:'Standard',principle:'Principle',belief:'Belief',other:'Other'};
 export const philosophyTypeLabel=type=>PHILOSOPHY_TYPES[type]||'Other';
 
 export function validateDefinitions(ws){
   ws.definitions??=[];
-  if(!Array.isArray(ws.definitions)||ws.definitions.length>2000)throw Error('Invalid definitions library.');
+  if(!Array.isArray(ws.definitions)||exceedsGroupLimit(ws.definitions,2000,d=>d?.authorId))throw Error('Invalid definitions library.');
   const ids=new Set();
   for(const d of ws.definitions){
     if(!d||typeof d.id!=='string'||!d.id||d.id.length>200||ids.has(d.id)||!ws.participants.some(p=>p.id===d.authorId)||!['definition','standard','principle','belief','other'].includes(d.type)||!['active','archived'].includes(d.status)||!Array.isArray(d.versions)||!d.versions.length||d.versions.length>1000)throw Error('Invalid library entry.');

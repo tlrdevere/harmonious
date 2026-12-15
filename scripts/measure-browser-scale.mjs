@@ -110,9 +110,8 @@ async function report(store,dataset,count=0){
   console.log(JSON.stringify(dataset));
 }
 try{
-  // The full snapshot fails locally at 100,000 maps. Never substitute synthetic
-  // browser timings for a failed account open.
-  for(const [participants,maps] of levels.slice(0,3)){
+  // All private-library sizes go through the scoped account RPCs.
+  for(const [participants,maps] of levels){
     const {db,store}=await scaleFixture(participants,maps);
     try{await report(store,{participants,maps});}finally{await db.close();}
   }

@@ -31,7 +31,7 @@ const challenge=new AccountChallenge({},()=>{});await challenge.mount({siteKey:'
 console.log('Explicit email sign-in/signup payloads, no registration fallback, generic unknown-account responses, operational errors, validation and dormant challenge component passed.');
 const originalFetch=globalThis.fetch;
 try{
-  globalThis.fetch=function(){assert(this===undefined||this===globalThis,'Runtime fetch must not receive a class instance as its receiver');return Promise.resolve(Response.json({}));};
+  globalThis.fetch=function(){assert(this===undefined||this===globalThis,'Runtime fetch must not receive a class instance as its receiver');return Promise.resolve(Response.json({records:[],revision:1,next:null}));};
   await new AccountAuth(env).call('user');
-  await new SupabaseStore(env).snapshot();
+  await new SupabaseStore(env).accountSnapshot(user.id);
 }finally{globalThis.fetch=originalFetch;}

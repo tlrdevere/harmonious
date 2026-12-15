@@ -167,8 +167,8 @@ export function recordComparison(workspace,input,existing=null,actorId=null){
   return {...nextBase,comparisonId:thread.id,createdBy,participants,judgments,proposalVersions:versions,aMapId:a.id,bMapId:b.id,...comparisonJudgmentValue(nextBase,primary),aSnapshot:nextBase.aSnapshot,bSnapshot:nextBase.bSnapshot,history:primary.history,createdAt:nextBase.createdAt||now,updatedAt:now};
 }
 export function validateWorkspace(workspace){
-  // Account saves also validate the combined installation. A map count here
-  // would let one person's private library block another person's first save.
+  // A workspace can include maps from many owners. Validate each map so
+  // sharing another one cannot push everyone over a combined count.
   if(![1,2,3,4,5,6,7].includes(workspace?.schemaVersion)||!Array.isArray(workspace.maps)||!Array.isArray(workspace.comparisons))throw Error('This is not a supported Harmonious workspace.');
   const ids=new Set();
   for(const map of workspace.maps){

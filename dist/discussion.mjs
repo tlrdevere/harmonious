@@ -2,7 +2,7 @@ import {validateDialogueTargets} from './argument-dialogue.mjs';
 import {counterpartResponseActions,counterpartRecords,counterpartLinks,counterpartLinkProblem,sameCounterpartPair,sameCounterpartSource} from './counterparts.mjs';
 import {validateDefinitionReferences,canInvokeDefinitions} from './definitions.mjs';
 import {graphEdges} from './model.mjs';
-import {stableJSON} from './account-model.mjs';
+import {exceedsGroupLimit,stableJSON} from './account-model.mjs';
 import {validateAdoptionRecord,isAdoptionReceipt} from './adoption-fulfillment.mjs';
 import {premiseHealth,validatePremises,validatePremiseEdit} from './premise.mjs';
 import {validateReflections,validateReflectionEdit} from './reflection.mjs';
@@ -81,7 +81,9 @@ export function discussionHealth(ws,r){
 }
 function validReference(url){if(!url)return true;try{return typeof url==='string'&&url.length<=2000&&['http:','https:'].includes(new URL(url).protocol);}catch{return false;}}
 export function validateDiscussions(ws){
-  ws.discussions??=[];if(!Array.isArray(ws.discussions)||ws.discussions.length>10000)throw Error('Invalid comparison conversations.');
+  ws.discussions??=[];
+  if(!Array.isArray(ws.discussions)||exceedsGroupLimit(ws.discussions,10000,
+    r=>r?.kind==='context'?'map:'+r.target?.mapId:'comparison:'+r?.comparisonId))throw Error('Invalid comparison conversations.');
   const ids=new Set();
   for(const r of ws.discussions){
     if(!r||typeof r.id!=='string'||!r.id||r.id.length>200||ids.has(r.id)||!discussionKinds[r.kind]?.includes(r.action)||!ws.participants.some(p=>p.id===r.authorId)||!discussionTargetValid(r.target)||typeof r.body!=='string'||r.body.length>10000||typeof r.targetLabel!=='string'||r.targetLabel.length>2000||!['active','withdrawn'].includes(r.status)||!Number.isFinite(Date.parse(r.createdAt))||!Number.isFinite(Date.parse(r.updatedAt))||!Array.isArray(r.history)||r.version!==r.history.length+1)throw Error('Invalid comparison contribution.');

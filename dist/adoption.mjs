@@ -1,6 +1,6 @@
 import {roots,exampleMap} from './data.mjs';
 import {frameOf,validateGraph,NODE_KINDS} from './model.mjs';
-import {stableJSON} from './account-model.mjs';
+import {exceedsGroupLimit,stableJSON} from './account-model.mjs';
 import {detachQuestionnaire,validateQuestionnaireMap} from './questionnaire-model.mjs';
 
 const adoptionId=prefix=>`${prefix}-${globalThis.crypto.randomUUID()}`;
@@ -127,7 +127,8 @@ export function derivePodMap(workspace,mapId,participantIds,minimum){
 }
 export function validateAdoptionData(workspace){
   // Account validation also sees profiles from unrelated private libraries.
-  if(!Array.isArray(workspace.participants)||!Array.isArray(workspace.ideas)||!Array.isArray(workspace.endorsements)||workspace.ideas.length>15000||workspace.endorsements.length>10000)throw Error('Invalid shared-node workspace.');
+  if(!Array.isArray(workspace.participants)||!Array.isArray(workspace.ideas)||!Array.isArray(workspace.endorsements)||
+    exceedsGroupLimit(workspace.ideas,15000,i=>i?.originMapId)||exceedsGroupLimit(workspace.endorsements,10000,e=>e?.participantId))throw Error('Invalid shared-node workspace.');
   const people=new Set(),ideas=new Map(),records=new Set();
   for(const p of workspace.participants){if(typeof p.id!=='string'||people.has(p.id)||typeof p.name!=='string'||!p.name.trim())throw Error('Invalid or duplicate participant.');people.add(p.id);}
   for(const idea of workspace.ideas){

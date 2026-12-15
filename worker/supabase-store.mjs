@@ -1,4 +1,32 @@
 import {AccountError} from './account-policy.mjs';
+// A page is internally consistent. If a commit lands between pages restart
+// from the beginning, never combining records from different generations.
+export async function readAccountSnapshot(readPage,actorId,changes=[],limit=1000){
+  const incomplete=()=>new AccountError('Could not load the complete workspace.',503);
+  for(let attempt=0;attempt<4;attempt++){
+    const cursors=new Set();
+    let result,after=null;
+    for(;;){
+      // Edits are only used for first-page conflict and reference metadata.
+      const {next,...page}=await readPage({p_actor:actorId,p_changes:after?[]:changes,p_after:after,p_limit:limit})??{};
+      if(!Array.isArray(page.records)||page.records.length>limit||!Number.isSafeInteger(page.revision))throw incomplete();
+      if(!result)result=page;
+      else if(page.revision!==result.revision)break;
+      else result.records.push(...page.records);
+      // The final page has an explicit null cursor. A missing cursor must
+      // never turn a partial library into the basis for a save or export.
+      if(next===null)return result;
+      const last=page.records.at(-1);
+      if(!last||typeof next?.kind!=='string'||typeof next.id!=='string'||next.kind!==last.kind||next.id!==last.id)throw incomplete();
+      const key=JSON.stringify([next.kind,next.id]);
+      if(cursors.has(key))throw incomplete();
+      cursors.add(key);
+      after=next;
+    }
+  }
+  throw new AccountError('The workspace changed during loading. Please try again.',409);
+}
+
 export class SupabaseStore{
   constructor(env,fetcher=(...args)=>fetch(...args)){this.env=env;this.fetcher=fetcher;}
   async rpc(name,input={}){
@@ -8,7 +36,16 @@ export class SupabaseStore{
     return result;
   }
   facilitate(operator,manager,generation,command,input){return this.rpc('harmonious_facilitate',{p_operator:operator,p_manager:manager,p_generation:generation,p_command:command,p_input:input});}
-  snapshot(){return this.rpc('harmonious_snapshot');}
+  accountSnapshot(actorId,changes=[]){
+    return readAccountSnapshot(input=>this.rpc('harmonious_account_snapshot',input),actorId,changes);
+  }
+  activitySnapshot(actorId,open=false){
+    return this.rpc('harmonious_activity_snapshot',{p_actor:actorId,p_open:open});
+  }
+  facilitationSnapshot(actorId,manager,command='list',input={}){
+    return this.rpc('harmonious_facilitation_snapshot',{p_actor:actorId,p_manager:manager,p_command:command,p_input:input});
+  }
+  profileNames(ids){return this.rpc('harmonious_profile_names',{p_ids:ids});}
   activity(actorId,command,input={}){return this.rpc('harmonious_activity',{p_actor:actorId,p_command:command,p_input:input});}
   commit(actorId,generation,changes){return this.rpc('harmonious_commit',{p_actor:actorId,p_generation:generation,p_changes:changes});}
 }

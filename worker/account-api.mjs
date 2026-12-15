@@ -5,9 +5,12 @@ import {AccountAuth,accountConfiguration,accountSignupConfiguration,requireAccou
 import {SupabaseStore} from './supabase-store.mjs';
 import {TestAccounts,canManageTestAccounts} from './test-accounts.mjs';
 import {startComparisonThread,comparisonPairKey} from '../dist/workspace.mjs';
-import {LARGE_LIBRARY_CAPABILITY,LARGE_ROSTER_CAPABILITY,accountKey,stableJSON} from '../dist/account-model.mjs';
+import {LARGE_LIBRARY_CAPABILITY,LARGE_ROSTER_CAPABILITY,SCOPED_RECORDS_CAPABILITY,accountKey,stableJSON} from '../dist/account-model.mjs';
 import {adoptionFulfillmentId,isAdoptionReceipt} from '../dist/adoption-fulfillment.mjs';
 const accountResponse=(data,status=200,cookies=[])=>{const headers=new Headers({'cache-control':'no-store','x-content-type-options':'nosniff'});for(const cookie of cookies)headers.append('set-cookie',cookie);return Response.json(data,{status,headers});};
+// Legacy in-memory test doubles expose snapshot(). The production store
+// provides only the scoped RPC and never retries a failure with a wider read.
+const accountSnapshot=(store,id,changes=[])=>store.accountSnapshot?store.accountSnapshot(id,changes):store.snapshot();
 export const QUESTIONNAIRE_CAPABILITY='questionnaire-v1';
 export const PHILOSOPHY_CAPABILITY='philosophy-v1';
 export function requiresPhilosophyCapability(workspace){
@@ -16,15 +19,15 @@ export function requiresPhilosophyCapability(workspace){
 }
 export const REASONING_CAPABILITY='comparison-reasoning-v1';
 export const MAP_DELETION_CAPABILITY='map-deletion-v1';
-export async function deleteAccountMap(store,actor,input,{largeLibraryCapable=true,largeRosterCapable=true}={}){
+export async function deleteAccountMap(store,actor,input,{largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true}={}){
   if(typeof input?.id!=='string'||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1)throw new AccountError('Choose a saved map to delete.');
   for(let attempt=0;attempt<4;attempt++){
-    const snapshot=await store.snapshot(),record=snapshot.records.find(r=>r.kind==='map'&&r.id===input.id);
+    const snapshot=await accountSnapshot(store,actor.id),record=snapshot.records.find(r=>r.kind==='map'&&r.id===input.id);
     if(!record||record.ownerId!==actor.id)throw new AccountError('You can only delete your own maps.',403);
-    if(record.value.deletedAt)return accountWorkspace(store,actor,{largeLibraryCapable,largeRosterCapable});
+    if(record.value.deletedAt)return accountWorkspace(store,actor,{largeLibraryCapable,largeRosterCapable,scopedRecordsCapable});
     if(record.revision!==input.expectedRevision)throw new AccountError('This map changed in another session. Cancel, refresh maps and review it before deleting.',409);
-    const changes=validateAccountChanges(snapshot,actor.id,[{kind:'map',id:record.id,expectedRevision:record.revision,value:{...record.value,visibility:'private',deletedAt:new Date().toISOString()}}],{allowMapDeletion:true,largeLibraryCapable,largeRosterCapable});
-    try{await store.commit(actor.id,snapshot.revision,changes);return accountWorkspace(store,actor,{largeLibraryCapable,largeRosterCapable});}catch(error){if(error.snapshotChanged)continue;throw error;}
+    const changes=validateAccountChanges(snapshot,actor.id,[{kind:'map',id:record.id,expectedRevision:record.revision,value:{...record.value,visibility:'private',deletedAt:new Date().toISOString()}}],{allowMapDeletion:true,largeLibraryCapable,largeRosterCapable,scopedRecordsCapable});
+    try{await store.commit(actor.id,snapshot.revision,changes);return accountWorkspace(store,actor,{largeLibraryCapable,largeRosterCapable,scopedRecordsCapable});}catch(error){if(error.snapshotChanged)continue;throw error;}
   }
   throw new AccountError('Changes arrived while deleting. Please try again.',409);
 }
@@ -53,9 +56,9 @@ function requireCompatibleWorkspace(workspace,{
   reasoningCapable=true,adoptionCapable=true,premiseCapable=true,reflectionCapable=true,
   interactionCapable=true,counterpartCapable=true,argumentCapable=true,repliesCapable=true,
   dialogueCapable=true,placementCapable=true,standstillCapable=true,facilitationCapable=true,
-  philosophyCapable=true,questionnaireCapable=true,largeLibraryCapable=true,largeRosterCapable=true
+  philosophyCapable=true,questionnaireCapable=true,largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true
 },changes=[]){
-  checkLegacyCapacity(workspace,{largeLibraryCapable,largeRosterCapable},Array.isArray(changes)?changes:[]);
+  checkLegacyCapacity(workspace,{largeLibraryCapable,largeRosterCapable,scopedRecordsCapable},Array.isArray(changes)?changes:[]);
   const incoming={discussions:Array.isArray(changes)?changes.filter(c=>c?.kind==='discussion'&&c.value).map(c=>c.value):[],definitions:Array.isArray(changes)?changes.filter(c=>c?.kind==='definition'&&c.value).map(c=>c.value):[]};
   const usesQuestionnaire=workspace.maps.some(m=>m.questionnaire||m.philosophyNodes)||Array.isArray(changes)&&changes.some(c=>c?.kind==='map'&&(c.value?.questionnaire||c.value?.philosophyNodes));
   const missing=!questionnaireCapable&&usesQuestionnaire?QUESTIONNAIRE_CAPABILITY:!placementCapable&&(requiresPlacementCapability(workspace.discussions)||requiresPlacementCapability(incoming.discussions))?PLACEMENT_CAPABILITY:!facilitationCapable&&workspace.facilitationHistory?.length?'facilitation-v1':!standstillCapable&&(requiresStandstillCapability(workspace.discussions)||requiresStandstillCapability(incoming.discussions))?STANDSTILL_CAPABILITY:!dialogueCapable&&(requiresDialogueCapability(workspace.discussions)||requiresDialogueCapability(incoming.discussions))?DIALOGUE_CAPABILITY:!counterpartCapable&&(requiresCounterpartCapability(workspace.discussions)||requiresCounterpartCapability(incoming.discussions))?COUNTERPART_CAPABILITY:!interactionCapable&&(requiresInteractionCapability(workspace.discussions)||requiresInteractionCapability(incoming.discussions))?INTERACTION_CAPABILITY:!argumentCapable&&(requiresArgumentCapability(workspace.discussions)||requiresArgumentCapability(incoming.discussions)||incoming.discussions.some(r=>r?.kind==='interaction'&&r.action==='dispute'))?ARGUMENT_CAPABILITY:!repliesCapable&&(requiresRepliesCapability(workspace.discussions)||requiresRepliesCapability(incoming.discussions))?REPLIES_CAPABILITY:!reflectionCapable&&(requiresReflectionCapability(workspace.discussions)||requiresReflectionCapability(incoming.discussions))?REFLECTION_CAPABILITY:!premiseCapable&&(requiresPremiseCapability(workspace.discussions)||requiresPremiseCapability(incoming.discussions))?PREMISE_CAPABILITY:!adoptionCapable&&(requiresAdoptionCapability(workspace)||requiresAdoptionCapability(incoming))?ADOPTION_CAPABILITY:!reasoningCapable&&(requiresReasoningCapability(workspace.discussions)||requiresReasoningCapability(incoming.discussions))?REASONING_CAPABILITY:!philosophyCapable&&(requiresPhilosophyCapability(workspace)||requiresPhilosophyCapability(incoming))?PHILOSOPHY_CAPABILITY:null;
@@ -65,7 +68,7 @@ function requireCompatibleWorkspace(workspace,{
 }
 export async function accountWorkspace(store,actor,capabilities={}){
   for(let attempt=0;attempt<4;attempt++){
-    const snapshot=await store.snapshot();
+    const snapshot=await accountSnapshot(store,actor.id);
     if(snapshot.records.some(r=>r.kind==='profile'&&r.id===actor.id)){
       const result=projectAccountWorkspace(snapshot,actor.id);requireCompatibleWorkspace(result.workspace,capabilities);
       // An unaffected older client still receives the envelope it understands.
@@ -75,27 +78,28 @@ export async function accountWorkspace(store,actor,capabilities={}){
       else if(!reflectionCapable)result.workspace.schemaVersion=5;
       return {...result,actor:{id:actor.id,name:snapshot.records.find(r=>r.kind==='profile'&&r.id===actor.id).value.name}};
     }
-    const changes=initialAccountChanges(actor);validateAccountChanges(snapshot,actor.id,changes,{largeLibraryCapable:capabilities.largeLibraryCapable,largeRosterCapable:capabilities.largeRosterCapable});
+    const changes=initialAccountChanges(actor);validateAccountChanges(snapshot,actor.id,changes,{largeLibraryCapable:capabilities.largeLibraryCapable,largeRosterCapable:capabilities.largeRosterCapable,scopedRecordsCapable:capabilities.scopedRecordsCapable});
     try{await store.commit(actor.id,snapshot.revision,changes);}catch(error){if(error.snapshotChanged)continue;throw error;}
   }
   throw new AccountError('Your account is being opened in another session. Please try again.',409);
 }
 export async function saveAccountChanges(store,actorId,changes,capabilities={}){
-  if(Array.isArray(changes))for(const change of changes)if(change?.kind==='discussion'&&isAdoptionReceipt(change.value)&&change.id!==await adoptionFulfillmentId(change.value.target?.entryId,actorId))throw new AccountError('Invalid adoption fulfillment identity.');
+  if(!Array.isArray(changes)||changes.length>500)throw new AccountError('Choose between 1 and 500 changes.');
+  for(const change of changes)if(change?.kind==='discussion'&&isAdoptionReceipt(change.value)&&change.id!==await adoptionFulfillmentId(change.value.target?.entryId,actorId))throw new AccountError('Invalid adoption fulfillment identity.');
   for(let attempt=0;attempt<4;attempt++){
-    const snapshot=await store.snapshot();requireCompatibleWorkspace(projectAccountWorkspace(snapshot,actorId).workspace,capabilities,changes);
+    const snapshot=await accountSnapshot(store,actorId,changes);requireCompatibleWorkspace(projectAccountWorkspace(snapshot,actorId).workspace,capabilities,changes);
     // A lost response may be retried with the exact staged batch. Acknowledging
     // it is safe only while every submitted value still equals its saved row.
-    if(Array.isArray(changes)&&changes.length>0&&changes.length<=500&&new Set(changes.map(c=>accountKey(c?.kind,c?.id))).size===changes.length&&changes.every(c=>Number.isSafeInteger(c?.expectedRevision)&&c.expectedRevision>=0&&snapshot.records.some(r=>r.kind===c.kind&&r.id===c.id&&r.ownerId===actorId&&stableJSON(r.value)===stableJSON(c.value))))return {revision:snapshot.revision,revisions:Object.fromEntries(changes.map(c=>[accountKey(c.kind,c.id),snapshot.records.find(r=>r.kind===c.kind&&r.id===c.id).revision])),replayed:true,...(snapshot.facilitationHistory?.length?{facilitationHistory:projectAccountWorkspace(snapshot,actorId).workspace.facilitationHistory||[]}: {})};
+    if(changes.length&&new Set(changes.map(c=>accountKey(c?.kind,c?.id))).size===changes.length&&changes.every(c=>Number.isSafeInteger(c?.expectedRevision)&&c.expectedRevision>=0&&snapshot.records.some(r=>r.kind===c.kind&&r.id===c.id&&r.ownerId===actorId&&stableJSON(r.value)===stableJSON(c.value))))return {revision:snapshot.revision,revisions:Object.fromEntries(changes.map(c=>[accountKey(c.kind,c.id),snapshot.records.find(r=>r.kind===c.kind&&r.id===c.id).revision])),replayed:true,...(snapshot.facilitationHistory?.length?{facilitationHistory:projectAccountWorkspace(snapshot,actorId).workspace.facilitationHistory||[]}: {})};
     const accepted=validateAccountChanges(snapshot,actorId,changes);
-    try{const result=await store.commit(actorId,snapshot.revision,accepted);if(snapshot.facilitationHistory?.length)result.facilitationHistory=projectAccountWorkspace(await store.snapshot(),actorId).workspace.facilitationHistory||[];return result;}catch(error){if(error.snapshotChanged)continue;throw error;}
+    try{const result=await store.commit(actorId,snapshot.revision,accepted);if(snapshot.facilitationHistory?.length)result.facilitationHistory=projectAccountWorkspace(await accountSnapshot(store,actorId),actorId).workspace.facilitationHistory||[];return result;}catch(error){if(error.snapshotChanged)continue;throw error;}
   }
   throw new AccountError('Several changes arrived at once. Please try saving again.',409);
 }
 export async function startAccountComparison(store,actorId,input,capabilities={}){
   if(typeof input?.aMapId!=='string'||typeof input?.bMapId!=='string')throw new AccountError('Choose two maps.');
   for(let attempt=0;attempt<4;attempt++){
-    const snapshot=await store.snapshot(),view=projectAccountWorkspace(snapshot,actorId),sources=[input.aMapId,input.bMapId].map(id=>view.workspace.maps.find(map=>map.id===id&&!map.unavailable));
+    const snapshot=await accountSnapshot(store,actorId),view=projectAccountWorkspace(snapshot,actorId),sources=[input.aMapId,input.bMapId].map(id=>view.workspace.maps.find(map=>map.id===id&&!map.unavailable));
     requireCompatibleWorkspace(view.workspace,capabilities);
     if(!sources.every(Boolean)||sources[0].id===sources[1].id||!sources.some(map=>map.ownerId===actorId))throw new AccountError('Choose one of your maps and another visible map.',403);
     const existing=snapshot.records.find(record=>record.kind==='comparison_thread'&&comparisonPairKey(record.value)===comparisonPairKey(input));
@@ -107,7 +111,9 @@ export async function startAccountComparison(store,actorId,input,capabilities={}
   throw new AccountError('This comparison is being opened in another session. Try again.',409);
 }
 async function currentTestAccountNames(store,result){
-  const profiles=new Map((await store.snapshot()).records.filter(r=>r.kind==='profile').map(r=>[r.id,r.value.name]));
+  const ids=(result.accounts||[result.account]).filter(Boolean).map(a=>a.id);
+  const names=store.profileNames?await store.profileNames(ids):(await store.snapshot()).records.filter(r=>r.kind==='profile').map(r=>r.value);
+  const profiles=new Map(names.map(p=>[p.id,p.name]));
   const current=account=>({...account,name:profiles.get(account.id)||account.name});
   return {...result,...(result.accounts?{accounts:result.accounts.map(current)}:{}),...(result.account?{account:current(result.account)}:{})};
 }
@@ -117,6 +123,7 @@ export async function handleAccountAPI(request,env,dependencies={}){
   const capabilities={
     largeLibraryCapable:declared.includes(LARGE_LIBRARY_CAPABILITY),
     largeRosterCapable:declared.includes(LARGE_ROSTER_CAPABILITY),
+    scopedRecordsCapable:declared.includes(SCOPED_RECORDS_CAPABILITY),
     questionnaireCapable:declared.includes(QUESTIONNAIRE_CAPABILITY),
     philosophyCapable:declared.includes(PHILOSOPHY_CAPABILITY),
     reasoningCapable:declared.includes(REASONING_CAPABILITY),

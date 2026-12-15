@@ -3,7 +3,7 @@ import {validateDiscussionEdit} from '../dist/discussion.mjs';
 import {roots,exampleMap} from '../dist/data.mjs';
 import {validateWorkspace,sourceSnapshot,newId,comparisonParticipants,comparisonJudgments,comparisonJudgmentRevision,validateComparisonInput,comparisonPairKey,comparisonProposalVersions,comparisonResponseSet} from '../dist/workspace.mjs';
 import {nodeWording,selectionContext,scopeNodeIds,endorsementEntryHealth} from '../dist/adoption.mjs';
-import {accountKey,accountClone,stableJSON,LARGE_LIBRARY_CAPABILITY,LARGE_ROSTER_CAPABILITY} from '../dist/account-model.mjs';
+import {accountKey,accountClone,stableJSON,LARGE_LIBRARY_CAPABILITY,LARGE_ROSTER_CAPABILITY,SCOPED_RECORDS_CAPABILITY} from '../dist/account-model.mjs';
 import {validateArgumentEdit} from '../dist/argument.mjs';
 import {validateAdoptionBatch} from '../dist/adoption-fulfillment.mjs';
 import {validateReflections,isReflectionOutcome} from '../dist/reflection.mjs';
@@ -12,7 +12,7 @@ import {PILOT_ITEMS,questionnaireRatingLabel,canStartQuestionnaire,validateQuest
 export class AccountError extends Error{constructor(message,status=400){super(message);this.status=status;}}
 // Older readers count every map in their view (including placeholders) and
 // every participant. Check new records before committing even on first login.
-export function checkLegacyCapacity(workspace,{largeLibraryCapable=true,largeRosterCapable=true}={},changes=[]){
+export function checkLegacyCapacity(workspace,{largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true}={},changes=[]){
   function exceeds(values,kind,limit){
     const ids=new Set(values.map(value=>value.id));
     for(const change of changes)if(change?.kind===kind&&change.expectedRevision===0)ids.add(change.id);
@@ -21,6 +21,11 @@ export function checkLegacyCapacity(workspace,{largeLibraryCapable=true,largeRos
   let missing;
   if(!largeLibraryCapable&&exceeds(workspace.maps,'map',100))missing=LARGE_LIBRARY_CAPABILITY;
   else if(!largeRosterCapable&&exceeds(workspace.participants,'profile',500))missing=LARGE_ROSTER_CAPABILITY;
+  else if(!scopedRecordsCapable&&(
+    exceeds(workspace.ideas,'idea',15000)||exceeds(workspace.endorsements,'endorsement',10000)||
+    exceeds(workspace.discussions,'discussion',10000)||exceeds(workspace.definitions,'definition',2000)||
+    exceeds(workspace.argumentNodes,'argument_node',2000)||exceeds(workspace.argumentEdges,'argument_edge',5000)
+  ))missing=SCOPED_RECORDS_CAPABILITY;
   if(!missing)return;
   const error=new AccountError('This library needs a newer version of Harmonious. Keep this tab open to download unsaved work, then open Harmonious in a new tab.',409);
   error.code='CLIENT_UPDATE_REQUIRED';error.requiredCapability=missing;
@@ -28,9 +33,13 @@ export function checkLegacyCapacity(workspace,{largeLibraryCapable=true,largeRos
 }
 const check=(condition,message,status=400)=>{if(!condition)throw new AccountError(message,status);};
 const equal=(a,b)=>stableJSON(a)===stableJSON(b);
+function unavailableMap({id,ownerId,mapType}){
+  return {id,ownerId,mapType,name:'Unavailable source map',person:'',visibility:'private',unavailable:true,
+    revision:1,nodes:exampleMap().filter(n=>n.parent===null),relations:[]};
+}
 export function fullAccountWorkspace(snapshot){
   const get=kind=>snapshot.records.filter(r=>r.kind===kind).map(r=>accountClone(r.value));
-  return {schemaVersion:6,participants:get('profile'),maps:get('map'),ideas:get('idea'),endorsements:get('endorsement'),comparisons:get('comparison'),comparisonThreads:get('comparison_thread'),argumentNodes:get('argument_node'),argumentEdges:get('argument_edge'),discussions:get('discussion'),definitions:get('definition')};
+  return {schemaVersion:6,participants:get('profile'),maps:[...get('map'),...(snapshot.unavailableMaps||[]).map(unavailableMap)],ideas:get('idea'),endorsements:get('endorsement'),comparisons:get('comparison'),comparisonThreads:get('comparison_thread'),argumentNodes:get('argument_node'),argumentEdges:get('argument_edge'),discussions:get('discussion'),definitions:get('definition')};
 }
 export function initialAccountChanges(actor){
   const now=new Date().toISOString(),map={id:newId('map'),name:'My worldview',person:actor.name,ownerId:actor.id,mapType:'personal',visibility:'private',revision:1,nodes:exampleMap().filter(n=>n.parent===null),relations:[],updatedAt:now};
@@ -45,12 +54,16 @@ function visibleVersionIndex(workspace,actorId){
   const ownMaps=new Set(maps.filter(m=>m.ownerId===actorId).map(m=>m.id));for(const idea of workspace.ideas)if(ownMaps.has(idea.originMapId))include(idea.id,idea.versions.at(-1).version);
   return result;
 }
-function accountEntryIssue(workspace,record,entry,index){
+function accountEntryIssue(workspace,record,entry,index,state){
+  if(state?.target&&!workspace.maps.some(m=>m.id===entry.targetMapId&&!m.unavailable)){
+    // Only the node's identity and version are needed to check a private placement.
+    workspace={...workspace,maps:[{id:entry.targetMapId,nodes:[state.target]},...workspace.maps]};
+  }
   const source=workspace.maps.find(m=>m.id===record.sourceMapId);
   if(source&&source.ownerId!==record.participantId&&source.visibility!=='shared')return 'Source is no longer shared';
   // A later private draft must not invalidate someone else's co-sign of a
   // still-visible shared version, or make that private draft discoverable.
-  const idea=workspace.ideas.find(i=>i.id===entry.ideaId),latest=index.get(entry.ideaId)||0;
+  const idea=workspace.ideas.find(i=>i.id===entry.ideaId),latest=Math.max(index.get(entry.ideaId)||0,state?.latest||0);
   if(idea&&latest&&latest<idea.versions.length)return endorsementEntryHealth({...workspace,ideas:workspace.ideas.map(i=>i.id===idea.id?{...i,versions:i.versions.slice(0,latest)}:i)},record,entry);
   return endorsementEntryHealth(workspace,record,entry);
 }
@@ -65,20 +78,32 @@ function accountComparisonValue(workspace,record,ownerId){
 export function projectAccountWorkspace(snapshot,actorId,{facilitated=false}={}){
   const full=fullAccountWorkspace(snapshot);
   const hiddenQuestionnaires=new Set(full.maps.filter(m=>m.questionnaire&&(m.deletedAt||m.visibility!=='shared'||m.questionnaire.status==='draft')&&(facilitated||m.ownerId!==actorId)).map(m=>m.id));
+  for(const id of snapshot.hiddenQuestionnaireIds||[])hiddenQuestionnaires.add(id);
   const canReadPair=c=>!hiddenQuestionnaires.has(c.aMapId)&&!hiddenQuestionnaires.has(c.bMapId);
   const owned=snapshot.records.filter(r=>r.ownerId===actorId&&!hiddenQuestionnaires.has(r.id)&&!hiddenQuestionnaires.has(r.value.originMapId)),ownKeys=new Set(owned.map(r=>accountKey(r.kind,r.id)));
   const maps=full.maps.filter(m=>!m.deletedAt&&!hiddenQuestionnaires.has(m.id)&&(m.ownerId===actorId||m.visibility==='shared')),visibleIds=new Set(maps.map(m=>m.id));
   const comparisonRecords=snapshot.records.filter(r=>r.kind==='comparison'&&canReadPair(r.value)),comparisons=comparisonRecords.map(r=>accountComparisonValue(full,r.value,r.ownerId)).filter(c=>ownKeys.has(accountKey('comparison',c.id))||(comparisonParticipants(full,c).includes(actorId)&&visibleIds.has(c.aMapId)&&visibleIds.has(c.bMapId)));
   const healthIndexes=new Map();
+  const signerState=new Map((snapshot.signerState||[]).map(s=>[accountKey(s.id,s.sourceNodeId),s.state]));
   const endorsements=full.endorsements.filter(e=>!hiddenQuestionnaires.has(e.sourceMapId)&&(e.participantId===actorId||visibleIds.has(e.sourceMapId)&&full.maps.find(m=>m.id===e.sourceMapId)?.visibility==='shared')).map(e=>{
-    const copy=accountClone(e);if(e.participantId!==actorId){if(!healthIndexes.has(e.participantId))healthIndexes.set(e.participantId,visibleVersionIndex(full,e.participantId));for(const entry of copy.entries){entry.serverIssue=accountEntryIssue(full,e,entry,healthIndexes.get(e.participantId));entry.targetMapId=null;entry.targetNodeId=null;}}
+    const copy=accountClone(e);
+    if(e.participantId!==actorId){
+      // Scoped SQL supplies private version checks separately. Shared wording
+      // only needs indexing once even for maps with many different co-signers.
+      const key=snapshot.signerState?null:e.participantId;
+      if(!healthIndexes.has(key))healthIndexes.set(key,visibleVersionIndex(full,key));
+      for(const entry of copy.entries){
+        entry.serverIssue=accountEntryIssue(full,e,entry,healthIndexes.get(key),signerState.get(accountKey(e.id,entry.sourceNodeId)));
+        entry.targetMapId=null;entry.targetNodeId=null;
+      }
+    }
     return copy;
   });
   // Personal comparison history survives a source becoming private, without
   // exposing that source's current title, nodes, or later edits.
   const comparisonThreads=full.comparisonThreads.filter(thread=>canReadPair(thread)&&(ownKeys.has(accountKey('comparison_thread',thread.id))||comparisons.some(proposal=>proposal.comparisonId===thread.id)||(thread.participants.includes(actorId)&&visibleIds.has(thread.aMapId)&&visibleIds.has(thread.bMapId))));
   const missing=new Set([...comparisons,...comparisonThreads].flatMap(c=>[c.aMapId,c.bMapId]).filter(id=>!visibleIds.has(id)));
-  for(const id of missing){const previous=full.maps.find(m=>m.id===id);if(previous)maps.push({id,name:'Unavailable source map',person:'',ownerId:previous.ownerId,mapType:previous.mapType,visibility:'private',unavailable:true,revision:1,nodes:exampleMap().filter(n=>n.parent===null),relations:[]});}
+  for(const id of missing){const previous=full.maps.find(m=>m.id===id);if(previous)maps.push(unavailableMap(previous));}
   const allowed=new Map(),required=new Map();
   const include=(id,version,readable=true)=>{required.set(id,Math.max(required.get(id)||0,version));if(!allowed.has(id))allowed.set(id,new Set());if(readable)allowed.get(id).add(version);};
   for(const m of maps)for(const n of m.nodes){if(n.ideaId)include(n.ideaId,n.ideaVersion);if(n.copiedFrom)include(n.copiedFrom.ideaId,n.copiedFrom.version,!hiddenQuestionnaires.has(n.copiedFrom.mapId));}
@@ -89,6 +114,15 @@ export function projectAccountWorkspace(snapshot,actorId,{facilitated=false}={})
     return {...i,versions:i.versions.slice(0,maximum).map(v=>versions.has(v.version)?v:{version:v.version,redacted:true,content:{kind:'explainer',title:'Private wording version',summary:'',details:'',timeScope:'present',sourceTitle:'',sourceUrl:'',frame:roots[0]}})};
   });
   const visibleProposals=new Set(comparisons.map(p=>p.id)),argumentNodes=full.argumentNodes.filter(n=>visibleProposals.has(n.proposalId)),argumentEdges=full.argumentEdges.filter(e=>visibleProposals.has(e.proposalId));
+  const discussions=visibleDiscussions(full,actorId,comparisonThreads,visibleIds,hiddenQuestionnaires);
+  const workspace={schemaVersion:6,participants:full.participants,maps,ideas,endorsements,comparisons,comparisonThreads,argumentNodes,argumentEdges,discussions,definitions:full.definitions.filter(d=>d.authorId===actorId)};
+  if(maps.length)validateWorkspace(workspace);
+  const accessibleRevisions=snapshot.records.filter(r=>r.kind==='comparison'&&comparisons.some(c=>c.id===r.id)||r.kind==='comparison_thread'&&comparisonThreads.some(c=>c.id===r.id));
+  const history=(snapshot.facilitationHistory||[]).filter(r=>r.kind==='map'?maps.some(m=>m.id===r.recordId&&!m.unavailable):discussions.some(d=>d.id===r.recordId));
+  if(history.length){workspace.facilitationHistory=history;workspace.schemaVersion=7;}
+  return {workspace,ownedKeys:[...ownKeys],revisions:Object.fromEntries([...owned,...accessibleRevisions].map(r=>[accountKey(r.kind,r.id),r.revision]))};
+}
+export function visibleDiscussions(full,actorId,comparisonThreads,visibleIds,hiddenQuestionnaires){
   const sharedThreads=new Set(comparisonThreads.filter(t=>t.participants.includes(actorId)&&[t.aMapId,t.bMapId].every(id=>visibleIds.has(id))).map(t=>t.id));
   let discussions=full.discussions.filter(r=>r.kind==='context'?visibleIds.has(r.target.mapId):sharedThreads.has(r.comparisonId));
   // References may point beyond the comparison. If a cited map stops being
@@ -125,13 +159,7 @@ export function projectAccountWorkspace(snapshot,actorId,{facilitated=false}={})
     for(const r of discussions)if(!hidden.has(r.id)&&references(r).some(id=>hidden.has(id)||r.kind==='standstill'&&!available.has(id))){hidden.add(r.id);changed=true;}
     for(const records of families.values())if(records.some(r=>hidden.has(r.id)))for(const r of records)if(!hidden.has(r.id)){hidden.add(r.id);changed=true;}
   }
-  discussions=discussions.filter(r=>!hidden.has(r.id));
-  const workspace={schemaVersion:6,participants:full.participants,maps,ideas,endorsements,comparisons,comparisonThreads,argumentNodes,argumentEdges,discussions,definitions:full.definitions.filter(d=>d.authorId===actorId)};
-  if(maps.length)validateWorkspace(workspace);
-  const accessibleRevisions=snapshot.records.filter(r=>r.kind==='comparison'&&comparisons.some(c=>c.id===r.id)||r.kind==='comparison_thread'&&comparisonThreads.some(c=>c.id===r.id));
-  const history=(snapshot.facilitationHistory||[]).filter(r=>r.kind==='map'?maps.some(m=>m.id===r.recordId&&!m.unavailable):discussions.some(d=>d.id===r.recordId));
-  if(history.length){workspace.facilitationHistory=history;workspace.schemaVersion=7;}
-  return {workspace,ownedKeys:[...ownKeys],revisions:Object.fromEntries([...owned,...accessibleRevisions].map(r=>[accountKey(r.kind,r.id),r.revision]))};
+  return discussions.filter(r=>!hidden.has(r.id));
 }
 function validateEndorsement(candidate,old,value,actorId,latestVersions){
   check(value.participantId===actorId&&value.method==='authenticated','A co-sign must belong to the signed-in person.',403);
@@ -177,18 +205,19 @@ function validateQuestionnaireChange(previous,map){
     check(!map.relations.length&&map.philosophyNodes.filter(n=>n.parent===null).every(n=>!n.summary&&!n.details),'Leave the questionnaire frame descriptions and connections empty at submission.');
   }
 }
-export function validateAccountChanges(snapshot,actorId,input,{allowMapDeletion=false,facilitated=false,largeLibraryCapable=true,largeRosterCapable=true}={}){
+export function validateAccountChanges(snapshot,actorId,input,{allowMapDeletion=false,facilitated=false,largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true}={}){
   check(Array.isArray(input)&&input.length>0&&input.length<=500,'Choose between 1 and 500 changes.');
+  const conflicts=new Set((snapshot.conflicts||[]).map(r=>accountKey(r.kind,r.id)));
   const records=new Map(snapshot.records.map(r=>[accountKey(r.kind,r.id),accountClone(r)])),seen=new Set(),fullBefore=fullAccountWorkspace(snapshot);
   const before=projectAccountWorkspace(snapshot,actorId,{facilitated}).workspace,visibleMaps=new Set(before.maps.filter(m=>!m.unavailable).map(m=>m.id));
-  checkLegacyCapacity(before,{largeLibraryCapable,largeRosterCapable},input);
+  checkLegacyCapacity(before,{largeLibraryCapable,largeRosterCapable,scopedRecordsCapable},input);
   const visibleVersions=new Set(before.ideas.flatMap(i=>i.versions.filter(v=>!v.redacted).map(v=>accountKey(i.id,v.version))));
   for(const change of input){
     const {kind,id,value,expectedRevision}=change,key=accountKey(kind,id),existing=records.get(key);
     check(['profile','map','idea','endorsement','comparison','comparison_thread','argument_node','argument_edge','discussion','definition'].includes(kind)&&typeof id==='string'&&id.length>0&&id.length<=200&&!seen.has(key)&&value?.id===id,'Invalid or duplicate record.');seen.add(key);
     check(Number.isSafeInteger(expectedRevision)&&expectedRevision>=0,'Missing record revision.');
     const sharedComparisonMember=kind==='comparison'&&existing&&comparisonParticipants(fullBefore,existing.value).includes(actorId);
-    check(!existing||existing.ownerId===actorId||sharedComparisonMember,'You can only change your own maps and choices.',403);
+    check(existing?existing.ownerId===actorId||sharedComparisonMember:!conflicts.has(key),'You can only change your own maps and choices.',403);
     check((existing?.revision||0)===expectedRevision,'This item changed in another session. Download your work, then reopen saved before continuing.',409);
     if(kind==='profile')check(id===actorId&&typeof value.name==='string'&&value.name.trim().length>0&&value.name.length<=100&&Object.keys(value).every(k=>['id','name'].includes(k)),'Invalid display name.');
     if(kind==='map'){
@@ -201,8 +230,9 @@ export function validateAccountChanges(snapshot,actorId,input,{allowMapDeletion=
     if(kind==='idea'&&existing){const old=existing.value;check(value.originMapId===old.originMapId&&value.originNodeId===old.originNodeId&&value.versions.length>=old.versions.length&&equal(value.versions.slice(0,old.versions.length),old.versions),'Earlier wording versions must remain unchanged.');}
     records.set(key,{kind,id,ownerId:existing?.ownerId||actorId,revision:(existing?.revision||0)+1,value:accountClone(value)});
   }
-  const candidate=fullAccountWorkspace({records:[...records.values()]});
+  const candidate=fullAccountWorkspace({records:[...records.values()],unavailableMaps:snapshot.unavailableMaps});
   const deletedIds=new Set(candidate.maps.filter(m=>m.deletedAt).map(m=>m.id));
+  for(const id of snapshot.deletedMapIds||[])deletedIds.add(id);
   const referencesDeleted=value=>value&&typeof value==='object'&&Object.entries(value).some(([key,child])=>(['mapId','aMapId','bMapId','originMapId','sourceMapId','targetMapId'].includes(key)&&deletedIds.has(child))||referencesDeleted(child));
   for(const {kind,value} of input){
     if(kind==='map'||kind==='profile'||kind==='definition')continue;

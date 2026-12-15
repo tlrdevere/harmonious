@@ -5,6 +5,7 @@ import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
 import {convertV4MiniflareOptions,Miniflare} from 'miniflare';
 import {scaleFixture,levels} from '../tests/scale-fixture.mjs';
+import {snapshotPages} from './measure-snapshot-pages.mjs';
 import {bob} from '../tests/facilitation-fixture.mjs';
 
 const config=JSON.parse(await readFile('wrangler.jsonc','utf8'));
@@ -33,22 +34,33 @@ async function inspector(mf){
   return {heap,close:()=>socket.close()};
 }
 
-async function sample(store,participants,maps){
+async function sample(db,store,participants,maps){
   // Prepare compact JSON once so the request time includes parsing in
   // workerd and the local bridge, excluding database query execution.
-  const snapshot=await store.snapshot(),workspace=JSON.stringify(snapshot);
-  const activity=JSON.stringify(await store.activity(bob.id,'snapshot'));
+  const {snapshot,pages}=await snapshotPages(db,bob.id);
+  const activity=JSON.stringify(await store.activitySnapshot(bob.id,false));
   const own=snapshot.records.find(r=>r.kind==='map'&&r.ownerId===bob.id);
   const changes=[{kind:'map',id:own.id,expectedRevision:own.revision,value:{...own.value,name:'Private notes'}}];
-  const stats={participants,maps};
+  const save=await snapshotPages(db,bob.id,changes);
+  const stats={participants,maps,openPages:pages.length,savePages:save.pages.length};
+  const expected=[...pages,...save.pages];
   let probe;
   async function outboundService(request){
     const url=new URL(request.url);
     assert.equal(url.origin,backend);
     switch(url.pathname){
       case '/auth/v1/user':return Response.json({id:bob.id,email:'bob@example.invalid',email_confirmed_at:own.value.updatedAt,user_metadata:{display_name:bob.name}});
-      case '/rest/v1/rpc/harmonious_snapshot':return new Response(workspace);
-      case '/rest/v1/rpc/harmonious_activity':return new Response(activity);
+      case '/rest/v1/rpc/harmonious_account_snapshot':{
+        const next=expected.shift();
+        assert.deepEqual(await request.json(),next.input);
+        return new Response(next.body);
+      }
+      case '/rest/v1/rpc/harmonious_activity_snapshot':{
+        const input=await request.json();
+        assert.equal(input.p_actor,bob.id);
+        assert.equal(input.p_open,false);
+        return new Response(activity);
+      }
       case '/rest/v1/rpc/harmonious_commit':{
         stats.beforeCommitHeap=await probe.heap();
         const input=await request.json();
@@ -64,7 +76,7 @@ async function sample(store,participants,maps){
     await mf.ready;
     probe=await inspector(mf);
     const headers={origin,cookie:'__Host-harmonious-access=fictional','content-type':'application/json',
-      'X-Harmonious-Capabilities':'large-library-v1,large-roster-v1'};
+      'X-Harmonious-Capabilities':'large-library-v1,large-roster-v1,scoped-records-v1'};
     stats.startHeap=await probe.heap();
     for(const [name,path,method] of [['open','workspace','GET'],['activity','activity','GET'],['save','workspace','PUT']]){
       const start=performance.now();
@@ -77,6 +89,7 @@ async function sample(store,participants,maps){
       if(name==='activity')assert.equal(data.items.length,0);
       if(name==='save')assert.deepEqual(Object.values(data.revisions),[own.revision+1]);
     }
+    assert.equal(expected.length,0);
     console.log(JSON.stringify(stats));
   }finally{
     probe?.close();
@@ -84,7 +97,7 @@ async function sample(store,participants,maps){
   }
 }
 
-for(const [participants,maps] of levels.slice(0,3)){
+for(const [participants,maps] of levels){
   const {db,store}=await scaleFixture(participants,maps);
-  try{await sample(store,participants,maps);}finally{await db.close();}
+  try{await sample(db,store,participants,maps);}finally{await db.close();}
 }

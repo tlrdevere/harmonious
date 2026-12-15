@@ -1,3 +1,4 @@
+import {readAccountSnapshot} from '../worker/supabase-store.mjs';
 import {PGlite} from '@electric-sql/pglite';
 import {readFile,readdir} from 'node:fs/promises';
 import {alice,bob,seedActor} from './accounts.test.mjs';
@@ -15,7 +16,13 @@ export async function fixture(){
  for(const f of (await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')).sort())await db.exec(await readFile('supabase/migrations/'+f,'utf8'));
  await db.exec('set role service_role');
  const call=async(sql,args=[])=>{try{return(await db.query(sql,args)).rows[0].data;}catch(e){const error=new AccountError(e.message,e.code==='PT403'?403:e.code==='PT409'?409:400);error.snapshotChanged=e.message==='snapshot_changed';throw error;}};
- const store={snapshot:()=>call('select harmonious_snapshot() data'),commit:(a,g,c)=>call('select harmonious_commit($1,$2,$3) data',[a,g,JSON.stringify(c)]),facilitate:(a,m,g,c,i)=>call('select harmonious_facilitate($1,$2,$3,$4,$5) data',[a,m,g,c,JSON.stringify(i)]),activity:(a,c,i={})=>call('select harmonious_activity($1,$2,$3) data',[a,c,JSON.stringify(i)])};
+ const store={
+   accountSnapshot:(actor,changes=[])=>readAccountSnapshot(
+     ({p_actor,p_changes,p_after,p_limit})=>call('select harmonious_account_snapshot($1,$2,$3,$4) data',[p_actor,JSON.stringify(p_changes),p_after&&JSON.stringify(p_after),p_limit]),actor,changes),
+   activitySnapshot:(actor,open=false)=>call('select harmonious_activity_snapshot($1,$2) data',[actor,open]),
+   facilitationSnapshot:(actor,manager,command='list',input={})=>call('select harmonious_facilitation_snapshot($1,$2,$3,$4) data',[actor,manager,command,JSON.stringify(input)]),
+   profileNames:ids=>call('select harmonious_profile_names($1::text[]) data',[ids]),
+   snapshot:()=>call('select harmonious_snapshot() data'),commit:(a,g,c)=>call('select harmonious_commit($1,$2,$3) data',[a,g,JSON.stringify(c)]),facilitate:(a,m,g,c,i)=>call('select harmonious_facilitate($1,$2,$3,$4,$5) data',[a,m,g,c,JSON.stringify(i)]),activity:(a,c,i={})=>call('select harmonious_activity($1,$2,$3) data',[a,c,JSON.stringify(i)])};
  for(const a of [alice,bob,organizer,outsider])await seedActor(store,a);
  const users=[alice,bob].map(a=>({id:a.id,email:a.name.toLowerCase()+'@test-accounts.harmonious.invalid',app_metadata:{harmonious_test_account:true,test_username:a.name.toLowerCase(),created_by:organizer.id},user_metadata:{display_name:a.name},created_at:new Date().toISOString()}));
  const auth=actor=>({env,identify:async()=>({actor,cookies:[]}),fetcher:async url=>{const id=new URL(url).pathname.split('/').at(-1);return Response.json(id==='users'?{users}:users.find(u=>u.id===id)||{id});}});

@@ -28,14 +28,18 @@ try{
     }
     if(added.length)await db.query(`insert into public.harmonious_records(kind,id,owner_id,revision,content)
       select 'endorsement',e->>'id',(e->>'participantId')::uuid,1,e from jsonb_array_elements($1::jsonb) e`,[JSON.stringify(added)]);
-    const snapshot=await store.activity(bob.id,'snapshot');
+    const snapshot=await store.activitySnapshot(bob.id,false);
+    const full=await store.activity(bob.id,'snapshot');
+    const legacy={activity:store.activity,activitySnapshot:async()=>full};
     assert.equal(snapshot.events.length,events);
     const poll=()=>handleActivity(store,bob,'list');
     const page=await poll(),times=[];
+    assert.deepEqual(page,await handleActivity(legacy,bob,'list'));
     assert.equal(page.items.length,Math.min(events,50));
     assert.equal(page.unreadCount,events);
     if(events>50){
       const next=await handleActivity(store,bob,'list',{cursor:page.nextCursor});
+      assert.deepEqual(next,await handleActivity(legacy,bob,'list',{cursor:page.nextCursor}));
       assert.equal(new Set([...page.items,...next.items].map(e=>e.id)).size,100);
     }else assert.equal(page.nextCursor,null);
     for(let i=0;i<3;i++){
@@ -43,7 +47,7 @@ try{
       await poll();
       times.push(performance.now()-start);
     }
-    console.log(JSON.stringify({events,returned:page.items.length,snapshotBytes:bytes(snapshot),
+    console.log(JSON.stringify({events,returned:page.items.length,snapshotBytes:bytes(snapshot),legacyBytes:bytes(full),
       replyBytes:bytes(page),pollMs:Number(times.sort((a,b)=>a-b)[1].toFixed(1))}));
   }
 }finally{

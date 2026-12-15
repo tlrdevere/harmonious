@@ -30,8 +30,7 @@ export async function scaleFixture(participants,maps){
       rows.push({kind:'profile',owner:person.id,content:person});
       if(rows.length===500)await flush();
     }
-    // Insert wording before its maps so the deletion check during seeding
-    // doesn't repeatedly scan the growing map table. All triggers stay on.
+    // Keep the same insertion order as the baseline. All triggers stay on.
     const owner=n=>people[(n-5)%people.length],started=new Map();
     for(let n=10;n<=maps;n+=10){
       const actor=owner(n),map=initialAccountChanges(actor)[1].value,ws={ideas:[]};
