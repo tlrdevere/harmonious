@@ -12,7 +12,7 @@ The [U.S. questionnaire pilot and compass](questionnaire-pilot.md) shipped in Wo
 
 ### Proposed next phases
 
-The owner approved Phase 1A and baseline measurements for 1B. See [map capacity and measurements](map-capacity.md) for the development branch, limits and next decision. The remaining sequence is open for discussion.
+The owner approved [Phase 1A](map-capacity.md) and [Phase 1B](scalability-assessment.md). Both are complete locally on `feature/phase-1-scalability` through implementation `18ed067`. All 83 local release checks passed. The branch removes the installation-wide 100-map and 500-participant checks. Other people’s private maps still slow down an individual save. The next decision is whether to approve Phase 1C for selective loading. The live release remains unchanged.
 
 1. Address the installation-wide 100-map limit, load only the records each view needs, and review permissions, recovery and security.
 2. Improve mobile map building in Outline. Explore a conversation view with direct replies, linked source claims and a page for ongoing exchanges.
