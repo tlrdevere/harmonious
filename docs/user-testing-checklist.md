@@ -1,5 +1,16 @@
 # Harmonious: what to check on your next visit
 
+## Phase 2D · Finding a conversation and returning from a node (development branch)
+
+Use [the bus example](phase-2d-conversations.md) with disposable accounts. Start in Outline on a phone.
+
+- [ ] Ask a question and dispute the same claim. Reopen the comparison in Compare and choose **Conversations**. Both exchanges should be together under the author's node. Try the same title in a different map or branch and check the labels.
+- [ ] Select the conversation count on a node and then on a connection. Check that each shows only its own exchanges. **All conversations** should show the current comparison. Close and check which control receives focus.
+- [ ] Search for wording in a reply. Filter to Inquiry. Open that answer, choose **Show referenced node**, then **Back to conversation**. Check the exact answer and question. **Back to conversations** should restore the search, filter and selected result.
+- [ ] Repeat with an older response in a long thread and a reply to a reply in Argument. Try browser Back, a reload on the cited node, and an interrupted connection. A rejected request to discard an edit must keep the draft.
+- [ ] With a third disposable account, make a cited map private and refresh. Check that the inaccessible exchange disappears from the list, search and counts. Verify that browsing leaves Activity read and mute settings alone.
+- [ ] On iPhone Safari and Android, try enlarged text, typing with the keyboard open and returning from a deep node. Check that the question or reply is in view. On desktop, repeat with the keyboard in Canvas.
+
 ## Phase 2C · Questions and replies in Outline (development branch)
 
 Use disposable accounts and the [fictional bus example](phase-2c-responses.md). Try the steps on Android and in iPhone Safari with enlarged text and the keyboard open.

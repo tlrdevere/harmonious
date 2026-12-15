@@ -45,7 +45,11 @@ All 97 local release checks passed. The updated Outline suite covered saved-chil
 
 All 98 local release checks passed. Focused checks also passed after the final retry safeguard. Physical phone keyboards and Safari still need a walkthrough. The live beta is unchanged.
 
-**Next decision — Phase 2D approval.** Let people follow a citation and return to the exact response. Make questions and disputes discoverable together by original worldview node within the authorized comparison, regardless of the last mode. Open each exchange in its own workflow and preserve Activity read and mute behavior.
+**Phase 2D complete, December 15.** The [conversation walkthrough](phase-2d-conversations.md) covers `486aa0f` on `feature/phase-2-mobile-conversations`. Conversations opens across modes within the selected comparison. Outline offers shortcuts on nodes and connections. Following a citation and returning restores the exact contribution. The search and selected result can be recovered during the same visit. Activity read and mute behavior remains unchanged.
+
+All 99 local release checks passed, including citation access, conversation discovery, Activity integration and the Worker build. The standalone questionnaire, compass and citation walkthrough passed separately. The live beta is unchanged.
+
+**Next decision — Phase 2 walkthrough.** Review [the phone checklist](user-testing-checklist.md) on actual iOS and Android devices before moving on to the visual direction and discovery work in Phase 3. Keep a live beta release separate.
 
 Future group discussions may happen within pods, among followers or publicly. Keep each discussion tied to its source node and scope it to its own audience. Separate permission to read, reply and receive notifications. Sharing a node more widely must never make earlier conversations public. Audience rules and implementation remain open for a later phase.
 
