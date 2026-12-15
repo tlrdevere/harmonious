@@ -10,7 +10,7 @@ Start at the repository root. Check `git status -sb` and the task's branch befor
 
 ## Run and verify
 
-Use Node 24 and Python 3. For a fresh Linux cloud environment, run `bash scripts/setup-cloud.sh` once during installation. Reuse its dependencies in later tasks. See [development](README.md#development) for other platforms and preview instructions.
+Use Node 24 and Python 3. Reuse installed dependencies. For a fresh workspace, follow [development](README.md#development). The private Codex Cloud environment uses system Chromium and `HARMONIOUS_PREVIEW_TRANSPORT=http`. GitHub Actions and desktop verification keep direct file coverage.
 
 - Check the prepared environment with `node scripts/verify.mjs --preflight`.
 - Rebuild the standalone demos with `python3 scripts/export-standalone.py` after UI changes. Open `review/Harmonious-questionnaire.html` for the sample map and compass. The two-account test in `tests/questionnaire-browser.test.mjs` uses the Worker API with an in-memory store.

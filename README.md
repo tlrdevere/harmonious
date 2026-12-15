@@ -22,13 +22,16 @@ Run commands from the repository root with **Node.js 24**, npm and **Python 3**.
 
 ### Codex Cloud
 
-In **Work in → Cloud**, create a reusable environment with `tlrdevere/harmonious`. Choose Node 24 and Python 3. Use this install command from the repository root on Linux.
+Choose **Work in → Cloud → Harmonious** for the prepared private workspace. To recreate it, select `tlrdevere/harmonious` on `main`, Node 24 and Python 3. On cloud machines with preinstalled Chromium and restricted access to local files, save these non-secret settings in the environment and run the setup from the checkout.
 
 ```sh
-bash scripts/setup-cloud.sh
+export PLAYWRIGHT_BROWSERS_PATH=0 HARMONIOUS_BROWSER=chromium
+export HARMONIOUS_PREVIEW_TRANSPORT=http WRANGLER_SEND_METRICS=false
+export XDG_CONFIG_HOME="$PWD/.wrangler/config"
+bash scripts/setup-cloud.sh --system-chromium
 ```
 
-The script installs the locked packages, Playwright's Chromium and its Linux dependencies, checks the runtimes and builds the sample previews. Installation needs access to npm, the browser downloads and system packages. Review the setup result, save and publish the environment for your account. See [Cloud environments](https://learn.chatgpt.com/docs/environments/cloud-environments).
+The setup installs locked packages, checks the runtimes and builds the sample previews. The cloud browser reads each standalone example over loopback. GitHub Actions uses `bash scripts/setup-cloud.sh` without flags to install Playwright's pinned Chromium and Linux dependencies, then tests opening the files directly. Review the setup result, save and publish the environment for your account. See [Cloud environments](https://learn.chatgpt.com/docs/environments/cloud-environments).
 
 Reopen a cloud chat to continue with its working files. For a new chat, supply the GitHub branch or pull request and start with [AGENTS.md](AGENTS.md). Push changes you want to carry between workspaces.
 

@@ -1,3 +1,4 @@
+import {openPortable} from './open-portable.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
@@ -104,7 +105,7 @@ try{
     await node.locator('.node-confidence').focus();await page.keyboard.press('Enter');const confidence=pop.locator('input[type="number"]');await confidence.fill('73');page.once('dialog',dialog=>dialog.dismiss());await tapBlank(shared.surface);assert(await pop.isVisible());assert.equal(await confidence.inputValue(),'73',mode+' keeps a declined confidence draft');assert(await confidence.evaluate(el=>el===document.activeElement));page.once('dialog',dialog=>dialog.accept());await tapBlank(shared.surface);assert(await pop.isHidden(),mode+' closes only after accepting discard');
   }
   assert.equal(JSON.stringify((await view(store,alice)).workspace),beforeShared,'Canvas navigation does not write shared map or conversation data');
-  await page.goto(pathToFileURL(resolve('review/Harmonious-radial.html')).href);await page.locator('#library-results .library-card').first().waitFor();await page.getByRole('button',{name:'Open map',exact:true}).first().click();await page.locator('#all').click();await drag({...editor,name:'Portable map'},'outside');
+  await openPortable(page,'Harmonious-radial.html');await page.locator('#library-results .library-card').first().waitFor();await page.getByRole('button',{name:'Open map',exact:true}).first().click();await page.locator('#all').click();await drag({...editor,name:'Portable map'},'outside');
   assert.deepEqual(errors,[]);
   console.log('Canvas pan browser checks passed: genuine mouse drags, native-selection prevention, outside release and interruption cleanup, keyboard/zoom controls, textarea editing, touch pinch, blank-click dismissal with preserved drags and guarded drafts, all five canvas views, and portable export.');
 }catch(error){for(const context of browser.contexts())for(const page of context.pages())await page.screenshot({path:'build/design-review/canvas-pan-failure.png',fullPage:true});throw error;}finally{await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}

@@ -1,3 +1,4 @@
+import {openPortable} from './open-portable.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
@@ -105,7 +106,7 @@ try{
   for(const r of await touch.locator('.agreement-marker:visible button').evaluateAll(els=>els.map(el=>({w:el.getBoundingClientRect().width,h:el.getBoundingClientRect().height}))))assert(r.w>=44&&r.h>=44,'Touch targets remain usable in overview');
   await touch.screenshot({path:'build/design-review/agreement-overview-touch.png',fullPage:true});
   assert.equal(JSON.stringify((await view(store,alice)).workspace.maps),sourceBefore,'Overview, modes, filtering and navigation never modify original wording, confidence or source connections');
-  const portable=await browser.newPage({viewport:{width:1200,height:900}});portable.on('pageerror',e=>errors.push(e.message));await portable.goto(pathToFileURL(resolve('review/Harmonious-radial.html')).href);
+  const portable=await browser.newPage({viewport:{width:1200,height:900}});portable.on('pageerror',e=>errors.push(e.message));await openPortable(portable,'Harmonious-radial.html');
   await portable.locator('#workspace-file').setInputFiles({name:'agreement-overview.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify((await view(store,alice)).workspace))});
   await portable.waitForFunction(()=>document.getElementById('storage-status').textContent.includes('Workspace file opened'));
   await portable.evaluate(id=>location.hash='comparison='+id,thread.id);

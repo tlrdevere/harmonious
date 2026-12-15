@@ -1,3 +1,4 @@
+import {openPortable} from './open-portable.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
@@ -70,7 +71,7 @@ try{
  await click(a,'Open argument canvas');await a.getByRole('button',{name:'Back to comparison',exact:true}).click();assert.equal(await a.locator('#compare-canvas .comparison-world').evaluate(e=>e.style.transform),compareCamera);
  await click(a,'Open argument canvas');await a.goBack();await a.locator('.argument-dialogue').waitFor({state:'hidden'});await a.goForward();await a.locator('.argument-dialogue').waitFor({state:'visible'});
  // Portable authoring uses the same modules and reply-target validation.
- const portable=await browser.newPage();portable.on('pageerror',e=>errors.push(e.message));await portable.goto(pathToFileURL(resolve('review/Harmonious-interactions-preview.html')).href);
+ const portable=await browser.newPage();portable.on('pageerror',e=>errors.push(e.message));await openPortable(portable,'Harmonious-interactions-preview.html');
  await portable.locator('#reasoning-inquiry-mode[aria-pressed="true"]').waitFor();await portable.locator('#reasoning-argument-mode').click();
  const sourceButton=portable.locator('#compare-canvas .node-main').filter({has:portable.getByText('Daytime meetings work for many members',{exact:true})}).first();await focusClick(sourceButton);await click(portable,'Open argument canvas');
  await card(portable,'claim').getByRole('button',{name:'Dispute reasoning',exact:true}).click();await portable.locator('input[value="feasibility"]').check();await click(portable,'Send dispute');await pop(portable).getByRole('button',{name:'Edit',exact:true}).waitFor();await click(portable,'Reply');await portable.locator('#interaction-comment').fill('Portable targeted follow-up');await click(portable,'Send reply');await pop(portable).getByRole('button',{name:'Edit',exact:true}).waitFor();assert.match(await portable.locator('.argument-dialogue').innerText(),/Portable targeted follow-up/);

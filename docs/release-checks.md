@@ -12,7 +12,7 @@ The runner uses installed runtimes directly; npm is not needed to run it. It nev
 
 1. Every `node tests/…` command registered in the package `test` script.
 2. Every command in `test:accounts`, including the disposable PostgreSQL engine and database authorization/atomicity checks.
-3. The Python portable exporter, including its embedded JavaScript syntax check.
+3. The Python portable exporter, including its embedded JavaScript syntax check. Tests normally open exported files directly. Set `HARMONIOUS_PREVIEW_TRANSPORT=http` in a browser environment that disallows file URLs. The same HTML and assertions run with a temporary loopback server serving just one export for the lifetime of its browser page. GitHub Actions retains direct file coverage.
 4. Every registered browser walkthrough. Additional `tests/*-browser.test.mjs` files are discovered automatically, so a new adoption walkthrough cannot silently fall outside the release runner. Navigation checks reopen the newly generated portable file.
 5. The independent production build and `tests/account-build.test.mjs`, covering built asset/module routing and security behavior.
 
