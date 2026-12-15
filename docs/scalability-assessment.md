@@ -2,7 +2,9 @@
 
 December 15, 2026 · `feature/phase-1-scalability` · implementation `18ed067` on [Phase 1A](map-capacity.md) and `main` at `f8d42ae`. [Worker 73](deployment-status.md) remains live.
 
-**The scalability goal is still unmet.** With ten participants, the same person received exactly 2,098 bytes and saw just one private map at both 101 and 10,000 maps. Opening the workspace rose from 5.9 to 476 ms. Renaming that map rose from 10.9 to 821 ms. The browser saw none of the other maps. The Worker still retrieved and processed them all.
+This page records the Phase 1B baseline. See [Phase 1C](selective-loading.md) for subsequent changes to the queries, limits and measurement scripts. Use `18ed067` to reproduce the original assessment.
+
+**Phase 1B finding.** With ten participants, the same person received exactly 2,098 bytes and saw just one private map at both 101 and 10,000 maps. Opening the workspace rose from 5.9 to 476 ms. Renaming that map rose from 10.9 to 821 ms. The browser saw none of the other maps. The Worker still retrieved and processed them all.
 
 **Participant 501 can now start an account.** The shared validator still checks unique participant IDs, names, map owners and references. The Worker still enforces ownership and visibility. Current clients send `large-roster-v1` alongside `large-library-v1`. Older tabs that would read or create a roster above 500 receive `409 CLIENT_UPDATE_REQUIRED` with guidance to preserve unsaved work. The compatibility check happens before saving a starter. Names still populate the existing chooser and Pods. There was no schema, stack or user workflow change.
 
@@ -151,4 +153,4 @@ SQL, account and inbox timings are medians of three trials after a warm-up. The 
 
 All 83 local release checks passed on December 15, 2026 with Node 24.22.3, Python 3.12.14, Playwright 1.62.1 and system Chromium over loopback. The ignored local report is `build/verification/2026-12-15T18-45-37-535Z-17292/summary.json`. The standalone questionnaire starter and both example compass points also passed a separate browser check. Hosted CI, migration and deployment were outside this assessment.
 
-**Next decision.** Approve Phase 1C on `feature/phase-1-scalability` before changing the data access paths. Compare the authorized workspace and Activity results with these fixtures, including private and unavailable sources. Repeat the ten-person control, report rows read and bytes transferred, and verify that unrelated libraries no longer dominate one person's open or save. Prepare a compatible fallback before any live rollout. Reverting to Worker 73 after crossing either old limit risks blocking users.
+**Follow-up.** [Phase 1C](selective-loading.md) repeats the ten-person control, checks private and unavailable sources and reports database visits and bytes transferred. Prepare a compatible fallback before any live rollout. Reverting to Worker 73 after crossing either old limit risks blocking users.

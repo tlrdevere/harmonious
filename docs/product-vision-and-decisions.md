@@ -68,4 +68,4 @@ At the [pre-Phase 1 revision](https://github.com/tlrdevere/harmonious/tree/f8d42
 
 Someone should be able to open and save their own map reliably as others join. Useful checks include testing thousands of fictional accounts, measuring what each view loads and checking whether the compass can show points before loading full maps.
 
-Phase 1 development began on `feature/phase-1-scalability`. If your checkout includes that work, use its capacity tests and `docs/scalability-assessment.md` for the updated results.
+Phase 1 development began on `feature/phase-1-scalability`. See the [scalability assessment](scalability-assessment.md) and [selective loading results](selective-loading.md) for the private and shared library tests. The compass still loads complete eligible maps before showing the points.
