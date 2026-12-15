@@ -19,11 +19,16 @@ Live in Worker 72 on October 23, 2026, after 75 local and 75 hosted checks passe
 
 - Refresh and open a map. Choose **Outline** on desktop and **Canvas** again; check your selected node and camera. A new phone visit defaults to Outline, while an explicit choice stays selected through resize/reload.
 - In Outline, expand a branch, search, use Open this branch / Back to all frames and Clear focus. Full descriptions, owner names, confidence and source context should be readable without sideways panning.
+- In phone Outline, center a node in a long list and choose **Add child node**. Check the parent title and the new title field together. Type a draft and cancel. The same button should regain focus in the same spot. Refresh and check that the draft is absent.
+- Add three children under one node using **Add another under…**. Mark only the first as a reason. Try a blank title, correct it, then finish with **Done**. Check the last child is in view. Reload and check each child appears once under the intended parent with only the first reason link.
+- Try **Parent**, **Go to frame** and **Show in Outline** on a connection. Each should bring its destination into view. On a map with over 120 visible nodes, check that the last frame opens with its children. Search for a title, rename it, and check that your search stays in place.
+- With a disposable test account, interrupt a save. Confirm that the edit remains visible. Reconnect and use **Retry save** once. Check for one saved child after reload.
 - Edit a node, switch presentations before saving, and check the same wording and cursor. Add a child, cancel one draft and save another once. Refresh a selected node: it should reopen for reading, without unexpectedly starting an edit.
 - Try confidence (blank, 0 and 100), Philosophy, connection inspection, map copy/settings and deletion on a disposable map. These should follow the same ownership and confirmation rules as Canvas.
 - In a comparison, check linked pairs, unmatched nodes, personal and mutual assessment states, frame/topic filters and exact target search. Link/unlink an eligible pair and check the other account after refresh.
 - In Argument Outline, open a node's dialogue, read its disputes and reply to a specific contribution. Check the actual reply target, Placement in canvas, repeated replies, standstill and return to the outer comparison. Switch to Canvas to inspect the same records.
 - Read a shared source and the existing derived-pod view. Read-only source actions and context-only threshold labels should remain correct. A private, deleted or unavailable source must not appear through search or a direct link.
+- At 320 and 390 px wide, check that the map picker is readable and **Compare this map** fits on screen. Open the phone keyboard while entering a description, then reach Add and Cancel without sideways scrolling.
 - In an enabled facilitator session, check approved contribution attribution in both views. Private drafts remain unpublished and participant switching still respects pending work.
 - On a real phone, try long text with the keyboard open, enlarged text, scrolling to Save/Cancel, and switching views. On desktop, try keyboard-only branch expansion and returning to an unfinished form. Report any clipping or lost focus.
 
