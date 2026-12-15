@@ -2,7 +2,11 @@
 
 December 15, 2026 · `feature/phase-1-scalability` · checks at `6ca5025` · Phase 1E handoff `aafec3c` · includes `main` at `87b3129`
 
-**Recommendation — keep Worker 73 in place while preparing a separate release review.** The local permission and session checks passed. The highest priority is a demonstrated recovery point for the beta before applying any of the five migrations. The [beta notes](independent-beta.md) record public signup. With that setting, someone joining today can already see previously shared maps. Confirm now that this matches what participants understand.
+**Recommendation — keep Worker 73 in place while preparing a separate release review.** The local permission and session checks passed. The highest priority is a demonstrated recovery point for the beta before applying any pending migration. The [beta notes](independent-beta.md) record public signup. With that setting, someone joining today can already see previously shared maps. Confirm now that this matches what participants understand.
+
+**Readiness follow-up at `724a2a8`.** The [read-only hosted review](production-readiness.md#read-only-checks-on-the-beta) found broader permissions on two ID counters than the original local fixture granted. A sixth migration now corrects those permissions in rehearsal. It has not been applied to the beta. The original assessment below predates the hosted review.
+
+The owner deferred backup activation for the current pilot. The recovery criteria below apply to a future release review.
 
 This assessment covers the account-backed Cloudflare Worker, its allowed frontend files, Supabase Auth and application database contracts, personal downloads, the fictional preview, recovery tooling and deployment workflow. The evidence comes from repository configuration, existing project records and disposable local tests. No hosted participant access, external attack simulation, production migration, new service, upgrade or deployment was part of this assessment. The security work changed tests and documentation only. It preserves the existing technology stack, sign-in options and user experience.
 
@@ -60,6 +64,7 @@ The new [database permissions suite](../tests/security-database.test.mjs) applie
 | Scoped Activity | 25 | 44 | Passed |
 | Scoped facilitation | 26 | 47 | Passed |
 | Independent saves | 27 | 48 | Passed |
+| Sequence permissions, readiness follow-up | 28 | 48 | Passed |
 
 At every step the same nine application tables had row security enabled. The anonymous and authenticated roles had no direct table, column, sequence or function access to these application objects in the fixture. Application functions were configured for caller privileges and a fixed empty search path. The service role could execute them and use the two identity sequences.
 
@@ -77,9 +82,9 @@ The [page consistency tests](../tests/account-pages.test.mjs) check that a priva
 
 [Release checks](../.github/workflows/checks.yml) use pinned actions, a locked install and read-only repository permissions. The separate [promotion workflow](../.github/workflows/deploy-beta.yml) requires the owner on `main` and defaults to checking readiness. The [promotion tests](../tests/promote-beta.test.mjs) cover revision, digest and configuration checks with simulated services. Confirm the actual protected environment and token permissions in the operator review.
 
-The reviewed Worker 73 migration tree starts with `716ae06`. The branch migration tree starts with `de408eb`. The existing [release guard](../scripts/promote-beta.mjs) therefore correctly blocks promotion of this tree. Do not advance its baseline until the database work has been separately reviewed, applied and verified under the [release procedure](cloud-deployment.md).
+The reviewed Worker 73 migration tree starts with `716ae06`. The Phase 1F tree was `de408eb`. The [readiness follow-up](production-readiness.md#conditions-for-a-release) brings the branch to `755032f`. The existing [release guard](../scripts/promote-beta.mjs) correctly blocks promotion of this tree. Do not advance its baseline until the database work has been separately reviewed, applied and verified under the [release procedure](cloud-deployment.md).
 
-For release planning, first rehearse the [four Phase 1C changes](selective-loading.md#verification-and-release-notes) followed by [independent saves](simultaneous-saves.md). Check effective permissions and unchanged data after each step. Prepare a compatible fallback Worker and rehearse a return to it before production changes. Returning to Worker 73 after growth can reintroduce the installation-wide 100-map and 500-participant limits. Retain the compatible database functions and recheck first sign-in, saves from older tabs, sharing withdrawal, facilitation and Activity.
+The [local rehearsal](production-readiness.md#local-evidence-with-fictional-data) covered the [four Phase 1C changes](selective-loading.md#verification-and-release-notes), [independent saves](simultaneous-saves.md), the sequence correction and a compatible fallback Worker. Repeat the checks in an approved representative environment before production changes. Returning to Worker 73 after growth can reintroduce the installation-wide 100-map and 500-participant limits. Retain the compatible database functions and recheck first sign-in, saves from older tabs, sharing withdrawal, facilitation and Activity.
 
 ### Dependency evidence
 

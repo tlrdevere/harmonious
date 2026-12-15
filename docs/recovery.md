@@ -2,6 +2,8 @@
 
 **December 15, 2026. Local drill passed. Live recovery remains unverified.** The tools in this branch run outside the Worker. No production copy was taken, scheduler installed, paid service enabled or restore attempted. A workspace download omits account and permission state. Keep using it for personal copies only.
 
+**Owner decision — defer backup activation and stay on Free.** No manual or automatic backup routine is in effect from this work. The proposals below are for future consideration. See the [readiness record](production-readiness.md) for the rehearsal through all 28 migrations.
+
 ## What is known about the beta
 
 A read-only review of the Harmonious beta project found a Free organization, PostgreSQL 17.11.0.003, nine application tables and 22 migrations through questionnaire consent. The connected tools do not list successful backups. The latest usable recovery point, effective retention, independent storage, alert delivery and time to restore the hosted service are unknown.
@@ -91,7 +93,7 @@ node scripts/backup.mjs retention
 
 ## Schedule, alerts and retention
 
-For the proposed pilot, configure the following jobs only after approval. Use UTC and a trusted scheduler with timeouts, overlap prevention and an independent missed-run alarm. Keep job definitions and access outside the repository.
+If the owner chooses the automated pilot proposal, configure the following jobs only after approval. Use UTC and a trusted scheduler with timeouts, overlap prevention and an independent missed-run alarm. The [optional systemd templates](../ops/backup/README.md#optional-scheduled-capture-and-monitoring) contain no site settings. Keep all credentials, actual environment files and notification destinations outside the repository.
 
 | Schedule | Job | Alert condition |
 | --- | --- | --- |
