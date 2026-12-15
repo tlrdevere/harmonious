@@ -215,8 +215,13 @@ try{
   assert(siblings.every(n=>n.parent===at.nodeId));assert.equal(siblings[0].summary,'Updated before starting the second child.');
   assert.deepEqual(result.relations.filter(e=>siblings.some(n=>n.id===e.from)).map(e=>[e.type,e.from,e.to]),[['reason',siblings[0].id,at.nodeId]]);
   await focused(mapCard(m,siblings[2].id));await onScreen(mapCard(m,siblings[2].id).locator('h3'));
+  assert.equal(new URLSearchParams(new URL(m.url()).hash.slice(1)).get('node'),siblings[2].id);
+  await m.reload();await mapCard(m,siblings[2].id).locator('[data-outline-action=add]').waitFor();
+  assert.equal(await m.locator('#node-face-editor').isVisible(),false,'Reload opens the saved child for reading.');
   await m.setViewportSize({width:320,height:640});
-  const search=outline(m).getByRole('searchbox');await search.fill(titles[2]);
+  const search=outline(m).getByRole('searchbox');await search.fill(titles[1]);
+  assert.match(await outline(m).locator(':scope > [role=status]').innerText(),/^1 node matching/,'The pinned selection is not counted as a search match.');
+  await search.fill(titles[2]);
   await mapCard(m,siblings[2].id).locator('[data-outline-action=add]').tap();
   await onScreen(m.locator('#child-title'));await onScreen(m.locator('#cancel-child'));await noOverflow(m);
   await m.locator('#cancel-child').tap();assert.equal(await search.inputValue(),titles[2]);

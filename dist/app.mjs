@@ -216,6 +216,9 @@ function selectNode(id){
   if(workspaceController.account?.facilitator?.context&&workspaceController.workspaceDirty){workspaceController.message('Review this facilitator contribution before selecting another node.');return;}
   connectionMenu.hide();activeConnectionKey=null;
   const panelOpen=!$('inspector').hidden;selected=id;activeRelation=null;loadInspector();$('inspector').hidden=!panelOpen;nodeActions.show(nodeById(id));syncCards();draw();
+  rememberMapNode(id);
+}
+function rememberMapNode(id){
   if(workspaceController.ready&&workspaceController.mode==='individual'){const route=presentationRoute({map:workspaceController.activeMapId,node:id});history.replaceState(null,'',location.pathname+location.search+'#'+route);}
 }
 function showConfidence(id){
@@ -348,6 +351,7 @@ $('child-form').addEventListener('submit',event=>{
     Object.assign(node,{title,summary:$('child-summary').value.trim(),details:$('child-details').value.trim(),sourceTitle:$('child-source-title').value.trim(),sourceUrl:$('child-source-url').value.trim(),confidence:$('child-confidence').value===''?null:Number($('child-confidence').value)});
     const nextNodes=[...nodes,node],nextRelations=relation?[...relations,relation]:relations;validateGraph(nextNodes,roots,nextRelations);
     faceEditor.hide();nodes=nextNodes;relations=nextRelations;childDraft=null;dirty=false;expanded.add(parent);selected=node.id;nodeActions.hide();update({instant:true});loadInspector('edit');showNodeFace($('edit-form'));$('saved').textContent='Node added.';workspaceController.status();
+    if(workspaceController.presentation?.outline&&!workspaceController.account?.facilitator?.context)rememberMapNode(node.id);
   }catch(error){
     $('child-error').textContent=error.message;
     if(workspaceController.presentation?.outline){

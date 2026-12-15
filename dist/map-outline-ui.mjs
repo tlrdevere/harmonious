@@ -151,7 +151,8 @@ export class MapOutlineUI{
    if(query)return matches(row);
    return pathOpen;
   });
-  this.status.textContent=`${visible.length} nodes in this outline${query?' matching your search':''}${topic?.active?' · Other topic branches are excluded by focus.':''}`;
+  const count=visible.length-(query&&chosen&&!matches(chosen)?1:0);
+  this.status.textContent=`${count} ${count===1?'node':'nodes'} ${query?'matching your search':'in this outline'}${topic?.active?' · Other topic branches are excluded by focus.':''}`;
   if(topic?.active)this.list.append(mapOutlineButton('Clear focus',()=>{this.revealed=null;topic.set([]);this.render(true);}));
   if(chosen&&query&&!matches(chosen))this.list.append(mapOutlineButton('Show selected node (clear search)',()=>{this.search.value=this.state.query='';this.render(true);}));
   if(chosen&&this.state.branch&&!inBranch.has(selected))this.list.append(mapOutlineButton('Show selected node in all frames',()=>{this.state.branch=null;this.render(true);}));
