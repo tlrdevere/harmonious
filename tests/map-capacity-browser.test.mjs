@@ -12,6 +12,12 @@ const assets=await clientAssets(),store=memoryStore(),errors=[];
 const env={APP_ORIGIN:'https://harmonious.example',SUPABASE_URL:'https://test.supabase.co',SUPABASE_PUBLISHABLE_KEY:'test-public',SUPABASE_SECRET_KEY:'test-server',SIGNUP_MODE:'public'};
 const auth={identify:async()=>({actor:bob,cookies:[]})};
 await seedActor(store,alice);
+// Make Bob participant 501 as well as the owner of map 101. These profiles
+// represent people who have emptied their libraries.
+for(let i=0;i<499;i++){
+  const person={id:crypto.randomUUID(),name:'Reader '+i};
+  await store.commit(person.id,i+1,[initialAccountChanges(person)[0]]);
+}
 await saveAccountChanges(store,alice.id,Array.from({length:99},(_,i)=>{
   const change=initialAccountChanges(alice)[1];
   Object.assign(change.value,{name:'Shared map '+i,visibility:'shared'});
@@ -48,6 +54,7 @@ try{
   await page.locator('#map-heading').filter({hasText:'Private questionnaire'}).waitFor();
   const saved=(await view(store,bob)).workspace;
   assert.equal(saved.maps.length,101);
+  assert.equal(saved.participants.length,501);
   assert.equal(saved.maps.find(m=>m.questionnaire)?.questionnaire.status,'draft');
   assert.equal((await view(store,alice)).workspace.maps.length,100);
 
@@ -57,10 +64,16 @@ try{
   const download=await pending,buffer=await readFile(await download.path());
   await download.delete();
   assert.deepEqual(JSON.parse(buffer).maps,saved.maps);
-  const file={name:'library.json',mimeType:'application/json',buffer};
+  // Pad valid JSON with whitespace to exercise the exact byte boundary in both readers.
+  const file={name:'library.json',mimeType:'application/json',buffer:Buffer.concat([buffer,Buffer.alloc(2_000_000-buffer.length,32)])};
+  const oversized={...file,buffer:Buffer.concat([file.buffer,Buffer.from(' ')])};
   const portable=await browser.newPage();
   portable.on('pageerror',e=>errors.push(e.message));
   await openPortable(portable,'Harmonious-radial.html');
+  for(const reader of [portable,page]){
+    await reader.locator('#workspace-file').setInputFiles(oversized);
+    await reader.locator('#workspace-message').filter({hasText:'2 MB'}).waitFor({state:'attached'});
+  }
   await portable.locator('#workspace-file').setInputFiles(file);
   await portable.locator('#storage-status').filter({hasText:'Workspace file opened'}).waitFor();
   assert.equal(await portable.locator('#map-select option:not([value=""])').count(),101);

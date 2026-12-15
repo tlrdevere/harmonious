@@ -3,21 +3,27 @@ import {validateDiscussionEdit} from '../dist/discussion.mjs';
 import {roots,exampleMap} from '../dist/data.mjs';
 import {validateWorkspace,sourceSnapshot,newId,comparisonParticipants,comparisonJudgments,comparisonJudgmentRevision,validateComparisonInput,comparisonPairKey,comparisonProposalVersions,comparisonResponseSet} from '../dist/workspace.mjs';
 import {nodeWording,selectionContext,scopeNodeIds,endorsementEntryHealth} from '../dist/adoption.mjs';
-import {accountKey,accountClone,stableJSON,LARGE_LIBRARY_CAPABILITY} from '../dist/account-model.mjs';
+import {accountKey,accountClone,stableJSON,LARGE_LIBRARY_CAPABILITY,LARGE_ROSTER_CAPABILITY} from '../dist/account-model.mjs';
 import {validateArgumentEdit} from '../dist/argument.mjs';
 import {validateAdoptionBatch} from '../dist/adoption-fulfillment.mjs';
 import {validateReflections,isReflectionOutcome} from '../dist/reflection.mjs';
 import {PILOT_ITEMS,questionnaireRatingLabel,canStartQuestionnaire,validateQuestionnaireMap} from '../dist/questionnaire-model.mjs';
 
 export class AccountError extends Error{constructor(message,status=400){super(message);this.status=status;}}
-// Older readers validate every map in their projection, including unavailable
-// comparison placeholders. Never use the installation's count for this check.
-export function checkLegacyMapCount(workspace,changes=[]){
-  const ids=new Set(workspace.maps.map(map=>map.id));
-  for(const change of changes)if(change?.kind==='map'&&change.expectedRevision===0)ids.add(change.id);
-  if(ids.size<=100)return;
+// Older readers count every map in their view (including placeholders) and
+// every participant. Check new records before committing even on first login.
+export function checkLegacyCapacity(workspace,{largeLibraryCapable=true,largeRosterCapable=true}={},changes=[]){
+  function exceeds(values,kind,limit){
+    const ids=new Set(values.map(value=>value.id));
+    for(const change of changes)if(change?.kind===kind&&change.expectedRevision===0)ids.add(change.id);
+    return ids.size>limit;
+  }
+  let missing;
+  if(!largeLibraryCapable&&exceeds(workspace.maps,'map',100))missing=LARGE_LIBRARY_CAPABILITY;
+  else if(!largeRosterCapable&&exceeds(workspace.participants,'profile',500))missing=LARGE_ROSTER_CAPABILITY;
+  if(!missing)return;
   const error=new AccountError('This library needs a newer version of Harmonious. Keep this tab open to download unsaved work, then open Harmonious in a new tab.',409);
-  error.code='CLIENT_UPDATE_REQUIRED';error.requiredCapability=LARGE_LIBRARY_CAPABILITY;
+  error.code='CLIENT_UPDATE_REQUIRED';error.requiredCapability=missing;
   throw error;
 }
 const check=(condition,message,status=400)=>{if(!condition)throw new AccountError(message,status);};
@@ -171,11 +177,11 @@ function validateQuestionnaireChange(previous,map){
     check(!map.relations.length&&map.philosophyNodes.filter(n=>n.parent===null).every(n=>!n.summary&&!n.details),'Leave the questionnaire frame descriptions and connections empty at submission.');
   }
 }
-export function validateAccountChanges(snapshot,actorId,input,{allowMapDeletion=false,facilitated=false,largeLibraryCapable=true}={}){
+export function validateAccountChanges(snapshot,actorId,input,{allowMapDeletion=false,facilitated=false,largeLibraryCapable=true,largeRosterCapable=true}={}){
   check(Array.isArray(input)&&input.length>0&&input.length<=500,'Choose between 1 and 500 changes.');
   const records=new Map(snapshot.records.map(r=>[accountKey(r.kind,r.id),accountClone(r)])),seen=new Set(),fullBefore=fullAccountWorkspace(snapshot);
   const before=projectAccountWorkspace(snapshot,actorId,{facilitated}).workspace,visibleMaps=new Set(before.maps.filter(m=>!m.unavailable).map(m=>m.id));
-  if(!largeLibraryCapable)checkLegacyMapCount(before,input);
+  checkLegacyCapacity(before,{largeLibraryCapable,largeRosterCapable},input);
   const visibleVersions=new Set(before.ideas.flatMap(i=>i.versions.filter(v=>!v.redacted).map(v=>accountKey(i.id,v.version))));
   for(const change of input){
     const {kind,id,value,expectedRevision}=change,key=accountKey(kind,id),existing=records.get(key);

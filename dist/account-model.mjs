@@ -1,5 +1,6 @@
 // Account storage is separate from the facilitator-operated file format.
 export const LARGE_LIBRARY_CAPABILITY='large-library-v1';
+export const LARGE_ROSTER_CAPABILITY='large-roster-v1';
 export const accountKey=(kind,id)=>JSON.stringify([kind,id]);
 export const accountClone=value=>JSON.parse(JSON.stringify(value));
 export function stableJSON(value){

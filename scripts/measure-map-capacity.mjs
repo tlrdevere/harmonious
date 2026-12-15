@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {fixture,bob} from '../tests/facilitation-fixture.mjs';
 import {exampleMap} from '../dist/data.mjs';
 import {synchronizeIdeas} from '../dist/adoption.mjs';
-import {initialAccountChanges} from '../worker/account-policy.mjs';
+import {initialAccountChanges,validateAccountChanges} from '../worker/account-policy.mjs';
 import {accountWorkspace,saveAccountChanges} from '../worker/account-api.mjs';
 import {handleActivity} from '../worker/activity-api.mjs';
 
@@ -76,6 +76,29 @@ try{
       activityBytes:bytes(await activity()),openMs:await medianMs(open),
       activityMs:await medianMs(activity),saveMs:await medianMs(save)};
     console.log(JSON.stringify(row));
+  }
+  if(process.argv.includes('--wording')){
+    // Continue the populated series in memory. Only four starters are empty.
+    // No additional database writes are needed to exercise the Worker limit.
+    const snapshot=await store.snapshot();
+    while(maps<3754){
+      const owner=owners[(maps-4)%owners.length];
+      for(const {kind,id,value} of sampleMap(owner,++maps)){
+        snapshot.records.push({kind,id,ownerId:owner.id,revision:1,value});
+      }
+    }
+    const ideas=snapshot.records.filter(r=>r.kind==='idea').length;
+    assert.equal(ideas,15000);
+    const own=snapshot.records.find(r=>r.kind==='map'&&r.ownerId===bob.id);
+    const edit={kind:'map',id:own.id,expectedRevision:own.revision,value:{...own.value,name:'Private notes'}};
+    validateAccountChanges(snapshot,bob.id,[edit]);
+    const ws={ideas:[]};
+    edit.value.nodes=[...own.value.nodes,exampleMap().find(n=>n.id==='s1')];
+    synchronizeIdeas(ws,edit.value);
+    const idea=ws.ideas[0];
+    assert.throws(()=>validateAccountChanges(snapshot,bob.id,[edit,
+      {kind:'idea',id:idea.id,expectedRevision:0,value:idea}]),/Invalid shared-node workspace/);
+    console.log(JSON.stringify({participants:people,maps,ideas,snapshotBytes:bytes(snapshot),rename:'accepted',oneNewWording:'rejected'}));
   }
 }finally{
   await db.close();

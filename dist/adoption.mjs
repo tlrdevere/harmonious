@@ -126,7 +126,8 @@ export function derivePodMap(workspace,mapId,participantIds,minimum){
   return {map:{...source,id:`pod:${source.id}`,nodes:source.nodes.filter(n=>included.has(n.id)).map(n=>({...n,podContext:!matched.has(n.id)})),relations:source.relations.filter(e=>included.has(e.from)&&included.has(e.to))},matched,index,people,threshold};
 }
 export function validateAdoptionData(workspace){
-  if(!Array.isArray(workspace.participants)||!Array.isArray(workspace.ideas)||!Array.isArray(workspace.endorsements)||workspace.participants.length>500||workspace.ideas.length>15000||workspace.endorsements.length>10000)throw Error('Invalid shared-node workspace.');
+  // Account validation also sees profiles from unrelated private libraries.
+  if(!Array.isArray(workspace.participants)||!Array.isArray(workspace.ideas)||!Array.isArray(workspace.endorsements)||workspace.ideas.length>15000||workspace.endorsements.length>10000)throw Error('Invalid shared-node workspace.');
   const people=new Set(),ideas=new Map(),records=new Set();
   for(const p of workspace.participants){if(typeof p.id!=='string'||people.has(p.id)||typeof p.name!=='string'||!p.name.trim())throw Error('Invalid or duplicate participant.');people.add(p.id);}
   for(const idea of workspace.ideas){

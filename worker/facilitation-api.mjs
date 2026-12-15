@@ -1,5 +1,5 @@
 import {stableJSON} from '../dist/account-model.mjs';
-import {AccountError,projectAccountWorkspace,validateAccountChanges,initialAccountChanges,orderAccountChanges} from './account-policy.mjs';
+import {AccountError,checkLegacyCapacity,projectAccountWorkspace,validateAccountChanges,initialAccountChanges,orderAccountChanges} from './account-policy.mjs';
 import {TestAccounts,isTestUser,canManageTestAccounts} from './test-accounts.mjs';
 import {validateFacilitatedBatch,facilitationChanges} from '../dist/facilitation.mjs';
 import {comparisonPairKey,startComparisonThread} from '../dist/workspace.mjs';
@@ -17,7 +17,7 @@ function questionnaireAccess(snapshot,changes){
  });
 }
 export class FacilitationAPI{
- constructor(store,auth,env,actor,{largeLibraryCapable=true}={}){Object.assign(this,{store,auth,env,actor,largeLibraryCapable});}
+ constructor(store,auth,env,actor,{largeLibraryCapable=true,largeRosterCapable=true}={}){Object.assign(this,{store,auth,env,actor});this.capacity={largeLibraryCapable,largeRosterCapable};}
  async checkTarget(id){if(!UUID.test(id||''))throw new AccountError('Choose a test participant.');const user=await new TestAccounts(this.auth).call(`users/${id}`);if(!isTestUser(user))throw new AccountError('Facilitation is available only for test accounts.',403);return user;}
  grant(snapshot,id,version){const g=(snapshot.facilitationGrants||[]).find(g=>g.participantId===id);if(!canManageTestAccounts(this.env,this.actor)||!g?.active||g.operatorId!==this.actor.id||g.version!==version)throw new AccountError('Facilitation permission ended or changed. Return to your own account.',403);return g;}
  async workspace(id,version){await this.checkTarget(id);const snapshot=await this.store.snapshot();this.grant(snapshot,id,version);return this.view(snapshot,id);}
@@ -34,7 +34,16 @@ export class FacilitationAPI{
    const snapshot=await this.store.snapshot(),g=(snapshot.facilitationGrants||[]).find(g=>g.participantId===id);
    if(!['grant','revoke'].includes(command)){if(manager)this.grant(snapshot,id,input.grantVersion);else if(!g?.active||g.version!==input.grantVersion)throw new AccountError('Facilitation permission ended or changed.',403);}
    let clean={participantId:id,operationId:input.operationId,grantVersion:input.grantVersion,expectedVersion:input.expectedVersion,attested:input.attested===true,method:input.method};
-   if(command==='grant')clean.verifiedTest=true;
+   let starter;
+   if(command==='grant'){
+    if(!snapshot.records.some(r=>r.kind==='profile'&&r.id===id)){
+     starter=initialAccountChanges({id,name:targetUser.user_metadata?.display_name||'Test participant'});
+     if(!this.capacity.largeLibraryCapable||!this.capacity.largeRosterCapable){
+      checkLegacyCapacity(projectAccountWorkspace(snapshot,id,{facilitated:true}).workspace,this.capacity,starter);
+     }
+    }
+    clean.verifiedTest=true;
+   }
    if(['approve','decline','withdraw'].includes(command)){
     const draft=(snapshot.facilitationDrafts||[]).find(d=>d.id===input.draftId&&d.participantId===id);
     if(!draft||draft.version!==input.draftVersion||draft.grantVersion!==g?.version)throw new AccountError('This draft changed or is unavailable.',409);
@@ -49,8 +58,8 @@ export class FacilitationAPI{
    if(clean.changes){if(!Array.isArray(clean.changes)||!questionnaireAccess(snapshot,clean.changes))throw new AccountError('Questionnaire answers and sharing are managed by the map owner.',403);clean.changes=orderAccountChanges(clean.changes);}
    const prior=(snapshot.facilitationOperations||[]).find(p=>p.id===input.operationId);
    if(prior){if(prior.operatorId!==this.actor.id||stableJSON(prior.request)!==stableJSON(JSON.parse(JSON.stringify({command,input:clean}))))throw new AccountError('This operation already contains different content.',409);return this.store.facilitate(this.actor.id,this.env.TEST_ACCOUNT_ADMIN_ID||null,snapshot.revision,command,clean);}
-   if(clean.changes){try{validateFacilitatedBatch(snapshot,id,clean.changes,{draft:command==='draft'});}catch(e){throw new AccountError(e.message);}clean.changes=validateAccountChanges(snapshot,id,clean.changes,{facilitated:true,largeLibraryCapable:this.largeLibraryCapable});}
-   try{const result=await this.store.facilitate(this.actor.id,this.env.TEST_ACCOUNT_ADMIN_ID||null,snapshot.revision,command,clean);if(command==='grant'&&!snapshot.records.some(r=>r.kind==='profile'&&r.id===id)){const fresh=await this.store.snapshot();if(!fresh.records.some(r=>r.kind==='profile'&&r.id===id))await this.store.commit(id,fresh.revision,initialAccountChanges({id,name:targetUser.user_metadata?.display_name||'Test participant'}));}return command==='comparison'?{comparisonThread:clean.changes[0].value,revision:1}:result;}catch(e){if(e.snapshotChanged)continue;throw e;}
+   if(clean.changes){try{validateFacilitatedBatch(snapshot,id,clean.changes,{draft:command==='draft'});}catch(e){throw new AccountError(e.message);}clean.changes=validateAccountChanges(snapshot,id,clean.changes,{facilitated:true,...this.capacity});}
+   try{const result=await this.store.facilitate(this.actor.id,this.env.TEST_ACCOUNT_ADMIN_ID||null,snapshot.revision,command,clean);if(starter){const fresh=await this.store.snapshot();if(!fresh.records.some(r=>r.kind==='profile'&&r.id===id))await this.store.commit(id,fresh.revision,starter);}return command==='comparison'?{comparisonThread:clean.changes[0].value,revision:1}:result;}catch(e){if(e.snapshotChanged)continue;throw e;}
   }
   throw new AccountError('Changes arrived while saving. Please review again.',409);
  }
