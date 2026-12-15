@@ -27,16 +27,32 @@ export function interactionApplicationPreview(ws,id,actor){
   if(operation==='revise'&&origin.target.type==='edge'&&source.item.structural)operation=null;
   if(!operation)throw Error('This interaction has no map change for you to apply.');
   const receipt=(destination.interactionApplications||[]).find(r=>r.interactionId===id);
-  const referenceRecord=record.action==='respond'&&record.interaction.options.includes('answer')?record:origin;
+  // The respondent may have created or chosen a node on this map while
+  // accepting a reason. Keep their citation separate from the original offer.
+  const citesOwnReason=operation==='reason'&&record.interaction.reference?.target.mapId===destination.id;
+  const referenceRecord=record.action==='respond'&&(record.interaction.options.includes('answer')||citesOwnReason)?record:origin;
   const reference=referenceRecord.interaction.reference?discussionSource(ws,referenceRecord.interaction.reference.target):null;
-  if(referenceRecord.interaction.reference&&!reference)throw Error('The offered reference is no longer available.');
+  if(referenceRecord.interaction.reference&&(!reference||reference.map.deletedAt||reference.item.parent===null||!thread.participants.every(id=>reference.map.ownerId===id||reference.map.visibility==='shared')))throw Error('The offered reference is no longer available.');
   const reviewed={recordVersion:record.version,originVersion:origin.version,source:discussionSourceSnapshot(ws,origin.target),reference:referenceRecord.interaction.reference?discussionSourceSnapshot(ws,referenceRecord.interaction.reference.target):null};
-  return {record,origin,source,destination,operation,receipt,reference,reviewed};
+  let reasonCandidates=null;
+  if(operation==='reason'){
+    if(source.map.id!==destination.id)throw Error('Review the reason on the map containing the original claim.');
+    // An existing node can support a claim once. A connection-targeted
+    // explanation stays attached to the connection and adds no reason edge.
+    const excluded=new Set();
+    if(origin.target.type==='node'){
+      excluded.add(source.item.id);
+      for(const edge of destination.relations)if(edge.type==='reason'&&edge.to===source.item.id)excluded.add(edge.from);
+    }
+    reasonCandidates=new Set(destination.nodes.filter(n=>n.parent!==null&&!excluded.has(n.id)).map(n=>n.id));
+    reviewed.destination={id:destination.id,revision:destination.revision,visibility:destination.visibility};
+  }
+  return {record,origin,source,destination,operation,receipt,reference,reviewed,reasonCandidates};
 }
 
 export function applyInteractionToMap(ws,input,actor){
   const preview=interactionApplicationPreview(ws,input.recordId,actor);
-  if(preview.receipt)return {workspace:ws,receipt:preview.receipt};
+  if(preview.receipt)return {workspace:ws,receipt:preview.receipt,alreadyApplied:true};
   if(stableJSON(input.reviewed)!==stableJSON(preview.reviewed))throw Error('The interaction or its source changed. Reopen the preview before applying it.');
   const candidate=structuredClone(ws),map=candidate.maps.find(m=>m.id===preview.destination.id),nodeIds=[],edgeIds=[];
   const id=suffix=>`${input.operationId}-${suffix}`;
@@ -74,8 +90,14 @@ export function applyInteractionToMap(ws,input,actor){
     const sourceMap=preview.source.map,from=sourceMap.nodes.find(n=>n.id===original.from),to=sourceMap.nodes.find(n=>n.id===original.to);
     const a=newNode(from,frameOf(sourceMap.nodes,from.id),id('from')),b=newNode(to,frameOf(sourceMap.nodes,to.id),id('to'));edge(a.id,b.id,type,original.note||'');
   }else{
-    let node;if(input.mode==='existing'){node=map.nodes.find(n=>n.id===input.nodeId&&n.parent!==null);if(!node)throw Error('Choose an existing node in your map.');nodeIds.push(node.id);}
-    else node=newNode({...preview.reference?.item,summary:input.summary||'',details:input.details||''},input.parentId,id('reason'),input.title);
+    let node;
+    if(input.mode==='existing'){
+      if(!preview.reasonCandidates.has(input.nodeId))throw Error('Choose another node that does not already support this claim.');
+      node=map.nodes.find(n=>n.id===input.nodeId);nodeIds.push(node.id);
+    }else{
+      if(preview.reference?.map.id===map.id&&input.mode!=='copy')throw Error('Choose an existing node or explicitly create a copy.');
+      node=newNode({...preview.reference?.item,summary:input.summary||'',details:input.details||''},input.parentId,id('reason'),input.title);
+    }
     if(preview.origin.target.type==='node')edge(node.id,preview.source.item.id,'reason');
     // For an explanation of an edge, the original offer retains the precise
     // edge target. Do not invent a node-to-node inference with another meaning.

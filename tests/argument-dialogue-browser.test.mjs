@@ -37,7 +37,15 @@ try{
  await a.locator('input[value="reasoning"]').check();await a.locator('#interaction-comment').fill('The survey may omit people who work nights.');await click(a,'Send dispute');await saved(a);const dispute=(await records()).at(-1);
  await load(b);await focusClick(card(b,dispute.id).getByRole('button',{name:'Respond',exact:true}));await b.locator('input[value="partly_accept"]').check();await b.locator('#interaction-comment').fill('That is possible; we asked people at a daytime event.');await click(b,'Send response');await saved(b);const first=(await records()).at(-1);
  await load(a);await focusClick(card(a,first.id).getByRole('button',{name:'Reply',exact:true}));assert.match(await pop(a).innerText(),/Replying to Bob/);assert.equal(await a.locator('#interaction-comment').evaluate(e=>e===document.activeElement),true);
+ const context=pop(a).locator('.interaction-context');
+ assert.match(await context.innerText(),/Daytime meeting/);assert((await context.innerText()).includes(first.body));
+ await click(a,'Use an existing node');await a.locator('#interaction-node-search').fill('Evening meeting');
+ await pop(a).locator('.interaction-node-results [data-node-id="'+at.nodeId+'"]').click();
+ assert.match(await pop(a).locator('.interaction-reference-preview').innerText(),/Evening meeting/);
+ assert.equal(await a.locator('#interaction-comment').evaluate(e=>e.validity.valueMissing),true,'Even a cited Argument reply needs text.');
  await a.locator('#interaction-comment').fill('Could we ask the night shift separately?');await click(a,'Send reply');await saved(a);const follow=(await records()).at(-1);assert.equal(follow.interaction.replyTo.entryId,first.id);
+ assert.equal(follow.target.entryId,dispute.id);assert.deepEqual(follow.interaction.reference.target,at);
+ assert.match(await context.innerText(),/Daytime meeting/);assert.doesNotMatch(await context.innerText(),/Evening meeting/);
  await close(a);await a.getByRole('button',{name:'Chronological log',exact:true}).click();await pop(a).locator('[data-dispute="'+dispute.id+'"] summary').click();assert.match(await pop(a).innerText(),/Could we ask the night shift/);await close(a);
  await focusClick(card(a,first.id).getByRole('button',{name:'Reply',exact:true}));await a.locator('#interaction-comment').fill('Another question: how many people attended?');await click(a,'Send reply');await saved(a);const sibling=(await records()).at(-1);assert.equal(sibling.interaction.replyTo.entryId,first.id);
  await load(b);await focusClick(card(b,follow.id).getByRole('button',{name:'Reply',exact:true}));await b.locator('#interaction-comment').fill('Yes, we can do a separate survey.');await click(b,'Send reply');await saved(b);const nested=(await records()).at(-1);assert.equal(nested.interaction.replyTo.entryId,follow.id);
@@ -78,6 +86,14 @@ try{
  // Explicit discard protection when leaving a reply.
  await focusClick(card(a,nested.id).getByRole('button',{name:'Reply',exact:true}));await a.locator('#interaction-comment').fill('Keep this unfinished draft');a.once('dialog',dialog=>dialog.dismiss());await a.getByRole('button',{name:'Back to comparison',exact:true}).click();assert.equal(await a.locator('#interaction-comment').inputValue(),'Keep this unfinished draft');
  a.once('dialog',dialog=>dialog.accept());await click(a,'Close');
+ // Details retain the addressed version even after its author edits the message.
+ await edit(store,bob,ws=>{
+  const index=ws.discussions.findIndex(r=>r.id===first.id),old=ws.discussions[index];
+  ws.discussions[index]=makeDiscussion(ws,{...old,body:'A revised account of the event.'},bob.id,old);
+ });
+ await load(a);await focusClick(card(a,follow.id).getByRole('button',{name:'Details',exact:true}));
+ assert((await context.innerText()).includes(first.body));assert.doesNotMatch(await context.innerText(),/A revised account/);
+ assert.match(await context.innerText(),/version\s+1/);await close(a);
  // Source text remains selectable and ordinary panning does not select page text.
  await a.locator('.dialogue-canvas').getByRole('button',{name:'Fit dialogue',exact:true}).click();const surface=a.locator('.dialogue-canvas'),bounds=await surface.boundingBox();await a.mouse.move(bounds.x+20,bounds.y+30);await a.mouse.down();await a.mouse.move(bounds.x+120,bounds.y+55,{steps:5});await a.mouse.up();assert.equal(await a.evaluate(()=>getSelection().toString()),'');
  await a.setViewportSize({width:430,height:900});await a.screenshot({path:'build/design-review/argument-dialogue-narrow.png'});assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
