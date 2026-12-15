@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {captureBackup,migrations,validateManifest} from '../scripts/backup-database.mjs';
 import {createBackupKey,verifyBackup} from '../scripts/backup-encryption.mjs';
 import {operatorConnection,runBackup} from '../scripts/backup.mjs';
+import {runJob} from '../scripts/backup-job.mjs';
 
 const schema=await migrations();
 const tables=['records','generation','activity_events','activity_recipients','activity_mutes','facilitation_audit',
@@ -100,6 +101,12 @@ if(process.getuid){
     await copyFile(keyFile,operator.HARMONIOUS_BACKUP_KEY_FILE);
     assert.equal((await runBackup(['status'],operator)).backups,1);
     assert.equal((await runBackup(['verify',file],operator)).migrations,22);
+    // Replay the fictional capture receipt through real archive verification.
+    const receipt={file,startedAt:backup.metadata.startedAt,bytes:backup.bytes};
+    const manual={checkMount:async()=>true,backup:(args,settings)=>
+      args[0]==='create'?receipt:runBackup(args,settings)};
+    assert.deepEqual(await runJob('manual',operator,manual),{job:'manual',...receipt,verified:true});
+    await assert.rejects(runJob('manual',env,manual),/archive readback/); // wrong key
     assert.deepEqual((await runBackup(['retention'],operator)).keep,[file]);
     await assert.rejects(runBackup(['status'],{...operator,HARMONIOUS_BACKUP_PROJECT:'b'.repeat(20)}));
     await assert.rejects(runBackup(['restore-check',file],{...operator,HARMONIOUS_RESTORE_TEMP:directory}));

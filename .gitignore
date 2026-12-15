@@ -12,3 +12,4 @@ review/
 *.dump
 .pgpass
 *.backup.key
+ops/backup/*.env

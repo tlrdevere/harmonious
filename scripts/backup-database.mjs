@@ -189,7 +189,9 @@ const checks=`
       or exists(select 1 from pg_class where oid in (${sequences.map(t=>`'${t}'::regclass`).join(',')})
         and (has_sequence_privilege('anon',oid,'USAGE,SELECT,UPDATE')
           or has_sequence_privilege('authenticated',oid,'USAGE,SELECT,UPDATE')
-          or not has_sequence_privilege('service_role',oid,'USAGE')))
+          or not has_sequence_privilege('service_role',oid,'USAGE')
+          or not has_sequence_privilege('service_role',oid,'SELECT')
+          or has_sequence_privilege('service_role',oid,'UPDATE')))
       or exists(select 1 from pg_proc where pronamespace='public'::regnamespace and starts_with(proname,'harmonious_')
         and (has_function_privilege('anon',oid,'EXECUTE') or has_function_privilege('authenticated',oid,'EXECUTE')
           or not has_function_privilege('service_role',oid,'EXECUTE')))
@@ -197,6 +199,13 @@ const checks=`
       then raise exception 'Application protections not restored'; end if;
   end $$;
 `;
+
+// Compare the same canonical data and protections after a migration or restore.
+export async function checkedSnapshotStats(db){
+  const actual=JSON.parse(await db.sql(settings+checks+'select '+stats+';'));
+  checkStats(actual);
+  return actual;
+}
 
 export async function checkRestore({backupFile,keyFile,tempDir,source,label,sandbox}){
   return withDecryptedBackup({backupFile,keyFile,tempDir},async({dumpFile,metadata})=>{
@@ -210,8 +219,7 @@ export async function checkRestore({backupFile,keyFile,tempDir,source,label,sand
     const done=processDone(restore);
     await pipeline(createReadStream(dumpFile),restore.stdin);
     requireMatch(await done,'Isolated restore failed.');
-    const actual=JSON.parse(await db.sql(settings+checks+'select '+stats+';'));
-    checkStats(actual);
+    const actual=await checkedSnapshotStats(db);
     requireMatch(actual.columns===metadata.stats.columns&&isDeepStrictEqual(actual.tables,metadata.stats.tables)
       &&actual.generation===metadata.stats.generation,
       'Restored contents differ from the recovery point.');

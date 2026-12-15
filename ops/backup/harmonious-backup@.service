@@ -1,0 +1,22 @@
+[Unit]
+Description=Harmonious backup %i
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=harmonious-backup
+Group=harmonious-backup
+WorkingDirectory=/opt/harmonious
+Environment=PATH=/opt/node/bin:/usr/lib/postgresql/17/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/etc/harmonious-backup/%i.env
+ExecStart=/usr/bin/env node scripts/backup-job.mjs %i
+TimeoutStartSec=30min
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+LimitCORE=0

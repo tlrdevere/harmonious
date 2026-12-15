@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {migrations} from '../scripts/backup-database.mjs';
 
-// Model only the grants made by this repository. Hosted defaults and any
-// additional grants from the provider require a separate operational review.
+// Model repository grants and, before the corrective migration, simulate
+// broader sequence grants from a hosted installation.
 const tableRights={
   records:'INSERT SELECT UPDATE',generation:'INSERT SELECT UPDATE',
   facilitation_grants:'INSERT SELECT UPDATE',facilitation_drafts:'INSERT SELECT UPDATE',
@@ -74,7 +74,13 @@ try{
   const start=schema.findIndex(m=>m.name==='questionnaire_consent');
   assert.equal(start,21);
   let functions;
+  assert(schema.some(m=>m.name==='sequence_permissions'));
   for(const [index,m] of schema.entries()){
+    if(m.name==='sequence_permissions'){
+      await db.exec(`grant all on sequence public.harmonious_facilitation_audit_id_seq to public,anon,authenticated;
+        grant update on sequence public.harmonious_facilitation_audit_id_seq,
+          public.harmonious_activity_events_id_seq to service_role;`);
+    }
     await db.exec(m.sql);
     if(index>=start)functions=await checkPermissions(m.name);
   }

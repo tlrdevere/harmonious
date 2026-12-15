@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule Harmonious backup monitor
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00 UTC
+Unit=harmonious-backup@monitor.service
+Persistent=true
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
