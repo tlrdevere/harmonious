@@ -1,8 +1,43 @@
-# Dependency review — October 21, 2026
+# Dependency review
+
+## December 15, 2026
+
+**The updated lockfile returned zero known npm advisories.** The [initial Phase 1F check](security-assessment.md#dependency-evidence) returned five high and four moderate advisories. The owner approved updating Wrangler and repeating the check. The dependency change is `a83ef9c` on `feature/phase-1-scalability`.
+
+| Development tool | Before | After |
+| --- | --- | --- |
+| Wrangler | 4.151.3 | 4.173.1 |
+| Miniflare | 5.20261019.1-beta | 5.20261208.1 |
+| workerd | 1.20261019.1 | 1.20261208.1 |
+| undici | 7.29.1 | 8.13.1 |
+| ws | 8.21.0 | 8.23.1 |
+
+Wrangler was the only direct dependency changed. Its updated dependency tree supplies both fixes without additional overrides. The existing scoped esbuild override and the application builder remain unchanged. Wrangler and Miniflare require Node 22.19.0 or later. Harmonious development and release checks use Node 24.
+
+### Advisory results
+
+At 20:57 UTC npm's bulk advisory endpoint returned HTTP 200 with an empty advisory object. The request included only 150 public npm package names and their exact locked versions, covering 178 distinct name/version pairs across 205 lockfile entries. This includes packages for other platforms. The request excluded the project name, dependency tree, source, credentials and participant data. Automatic audits remain disabled.
+
+Every resolved copy of undici and ws was also checked locally against the nine earlier affected ranges. None matched. This is a point-in-time comparison. npm still reports deprecations for the two legacy esbuild-kit packages and node-domexception. npm 11.19.1 also warns that the esbuild and workerd installation scripts have no explicit allowScripts decisions. No install policy was changed.
+
+- Updated lockfile SHA-256 `bac2cf5d519cc1fae01d63ef646e0cb11e5de2007a7831f343c99023f1c0afab`
+- Ignored local response `build/wrangler-npm-2026-12-15T20-57-29.462Z.json`
+
+### Compatibility checks
+
+- **96/96 local release checks passed** with the updated dependencies. The ignored report is `build/verification/2026-12-15T20-57-07-632Z-118024/summary.json`. Hosted CI was not run.
+- A clean locked installation and `npm ls --all` passed on Linux with Node 24.22.3. A separate offline Windows x64 installation dry run resolved the platform packages. Windows executables were not run.
+- The [tooling suite](../tests/tooling.test.mjs) passed, including both TypeScript loader paths, SQLite migration generation and execution, and Wrangler's deployment dry run.
+- The JavaScript packaged by Wrangler's dry run matched the previous Phase 1F dry run byte for byte. Both produced SHA-256 `8c4401da16852aeaa02330601fb8700cf9b2f5d42c49e91f99b8b452746564a8`.
+- The [local emulator check](../scripts/measure-worker.mjs) opened workspaces, loaded Activity and saved a private map with fictional datasets of 101, 1,000, 10,000 and 100,000 maps. At the largest size, both opening and save validation used 11 pages.
+- The [standalone preview checks](../scripts/check-preview.mjs) passed on the questionnaire, compass and discussion examples at both 390 and 1366 pixels.
+- The rebuilt Worker matched the pre-update Phase 1F artifact byte for byte, SHA-256 `ab6c07fbce97e76fe161c20e8a507735f13a41ddf394feb35c730e39bedf19ab`. This comparison covers the development branch. The separate historical Worker 73 digest discrepancy remains open for release review. No live deployment or database change was made.
+
+## October 21, 2026
 
 The owner authorized a focused maintenance pass while preserving the current technology stack and user-facing behavior. This supersedes the outstanding findings from the September 11 review. Review date uses America/New_York; the evidence timestamps are October 22 UTC.
 
-## Findings and fixes
+### Findings and fixes
 
 A fresh request to npm's bulk advisory endpoint checked **105 unique package names** and their locked versions. It returned **13 advisories across three dependencies**. The same check after the updates returned **zero known advisories**. This is a point-in-time dependency check, not a guarantee against unknown vulnerabilities.
 
@@ -22,13 +57,13 @@ The findings addressed were:
 
 These packages are development tools. The previous review found no use of the vulnerable development-server or image-decoding features in the deployed application. They are not bundled into its Worker.
 
-## Disclosure scope
+### Disclosure scope
 
 The September 11 authorization was reaffirmed for this maintenance pass on October 21. Only package names and exact versions were submitted in the audit request body. No source files, project name, map/account data or credentials were included. The service still receives ordinary request metadata. The script calls the bulk endpoint directly and fails on an error; it does not fall back to sending the full dependency tree. See [npm's endpoint documentation](https://docs.npmjs.com/cli/v11/commands/npm-audit/#audit-endpoints).
 
 Automatic install audits and automatic deployment remain disabled. No new scheduled audit or reminder was created. Future reviews should preserve this limited disclosure scope and revisit it before changing providers or sending additional information.
 
-## Verification
+### Verification
 
 - Source: `04f600eedd8d08bc6bad8bcd26c840bf55e8b7dc` on `redesign/node-interactions`.
 - **68/68 local checks passed**, report `build/verification/2026-10-22T01-24-36-599Z-32236/summary.json`.
