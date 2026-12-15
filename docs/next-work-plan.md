@@ -1,8 +1,44 @@
 # Harmonious next-work plan
 
-**Questionnaire preview · December 9, 2026.** The [U.S. questionnaire pilot](questionnaire-pilot.md) is on `feature/questionnaire-compass`, branched from the Worker 72 release. Try creating a map, saving and resuming a draft, editing a rating, and finding a shared map on the compass.
+## Planning notes · December 15, 2026
 
-**Current state — October 23, 2026:** [Activity notifications](notifications-plan.md) and [sign-up/sign-in cleanup](auth-cleanup-plan.md) are **live in Worker 72**, after **75/75 local and hosted checks**, the additive database migration and exact live verification. Refresh Harmonious to use Activity and the separate Sign in / Create account paths. Canvas / Outline remains available on desktop and mobile. See [deployment status](deployment-status.md) for evidence.
+The [U.S. questionnaire pilot and compass](questionnaire-pilot.md) shipped in Worker 73 on December 9 from `feature/questionnaire-compass` at `e0c9edb`. Start new work from `main`. The timeline and node insertion experiment remains separate on `feature/status-quo-subframes`.
+
+### Phase 0 — Cross-device development
+
+- Start with [the cloud setup](../README.md#codex-cloud), read [AGENTS.md](../AGENTS.md), and work on a branch from `main`. Keep production credentials out of development.
+- Review [the public examples](../README.md#preview-with-fictional-data) using the displayed revision. Record the branch, checks and next decision in the pull request or project notes so another session can continue.
+- Keep [production releases](cloud-deployment.md) owner-initiated. The [deployment record](deployment-status.md) identifies the live version independently of the preview. Initial account setup requires a saved Codex Cloud environment and a dedicated Cloudflare token in the protected GitHub environment.
+
+### Proposed next phases
+
+Phase 1 awaits owner approval. The remaining sequence is open for discussion.
+
+1. Address the installation-wide 100-map limit, load only the records each view needs, and review permissions, recovery and security.
+2. Improve mobile map building in Outline. Explore a conversation view with direct replies, linked source claims and a page for ongoing exchanges.
+3. Develop the visual direction with the owner. Explore idea-first browsing, profile visibility, onboarding, compass-led discovery, searchable directories and a simpler map chooser.
+4. Prepare for public use. Review the audience for existing beta maps, sign-in options, the new domain, account controls, reporting and blocking, accessibility, service monitoring and a separate testing environment.
+5. Design invite-only communities with scoped maps, questionnaires, compasses, conversations, facilitator roles and membership controls.
+6. Explore additional questionnaires, authoring tools, scoring versions and participant feedback on how accurately the compass represents them.
+7. Test the interaction process and Argument canvases. Consider additional question and request types, map revision history, and ways to learn whether people understand one another more accurately after a discussion.
+8. Revisit consensus views, profile options and native phone apps after testing. Keep worldview import and export available for earlier consideration alongside mobile authoring.
+
+### Consensus pods as a view
+
+Today a reader chooses a map, a set of people and a co-sign threshold to find shared nodes. The proposed Pod Builder would also let a reader choose the criteria and discover overlapping groups of people who satisfy them. A community determines which people and material the reader may see. Running a search would confer no membership or extra access.
+
+- Choose the eligible population, required questions, topic or frame, depth and threshold, including 100% and 90%. For a pilot, compare answers to the same questionnaire version. Later, consider explicitly linked and assessed map nodes.
+- **Inclusive** allows missing positions where there is no explicit disagreement. Require a meaningful overlap and a response to every required question. Show the number of shared answers alongside the alignment percentage.
+- **Exclusive** requires explicit alignment throughout the selected scope at 100%. At 90%, require complete coverage and at least 90% alignment for every pair. A high group average could hide an incompatible pair.
+- Open questions include how to count adjacent ratings, how to handle multiple maps from one person, and how lower thresholds should work when inclusive mode excludes explicit disagreement. Distinguish a missing response from an explicit neutral answer. Consider listing each group that cannot add another member without breaking the rules, with a way to expand it to see every qualifying subgroup.
+
+### Worldview building and idea-first browsing
+
+Explore importing an existing outline or structured file into editable map branches, with a preview of frame placement before saving. Consider exporting a readable outline and a reusable structured map. The current workspace backup and restore tools provide a starting point. For idea-first browsing, test whether showing a claim and its context before revealing the author helps readers evaluate it. Decide how to handle names, photos, bios and attribution after testing.
+
+## Earlier release notes
+
+**October 23, 2026.** [Activity notifications](notifications-plan.md) and [sign-up/sign-in cleanup](auth-cleanup-plan.md) shipped in Worker 72 after 75 local and hosted checks, the additive database migration and live verification. See [deployment status](deployment-status.md) for evidence.
 
 **Next step:** continue real-user testing using [the checklist](user-testing-checklist.md), including email delivery, Activity received from another browser profile, draft preservation and mobile usability. Notifications begin with new published contributions; existing history remains in its original views. Public/private pods and operational backups/recovery remain deferred at the owner's request; their requirements are in [service-readiness follow-ups](testing-readiness-followups.md).
 

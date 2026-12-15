@@ -1,8 +1,18 @@
 # Deployment status
 
-Updated October 23, 2026 (America/New_York).
+Updated December 15, 2026 (America/New_York).
 
-## Current release — Worker 72
+## Current release — Worker 73
+
+The [questionnaire pilot and political compass](questionnaire-pilot.md) went live on December 9, 2026 at 18:45 UTC from [e0c9edb](https://github.com/tlrdevere/harmonious/commit/e0c9edb060f97d4c084350148f6ab625a194429c) on `feature/questionnaire-compass`. All 79 local checks and [79 hosted checks](https://github.com/tlrdevere/harmonious/actions/runs/48365528583) passed. Verification confirmed the deployment and preservation of all 226 existing records during the consent migration.
+
+- Worker `b5d9f156-4830-46e3-a472-2398f85ba194` received 100% of traffic in deployment `d0776eaa-3b5d-4666-a562-828f80f12b97`.
+- The deployed bundle SHA-256 is `2fcffe8c21b56cd6d6ee5be0c55ab059334781aec4b4b715e7b04d39748e6160`.
+- Local migration `20261209000000_questionnaire_consent.sql` corresponds to applied migration `20261209174545_questionnaire_consent`.
+
+Phase 0 joins the prior `main` history at `459f9d5` with the Worker 73 source at `c05ce5c`. The merge tree exactly matches `e0c9edb`. [Preview publication](../README.md#preview-with-fictional-data) and [beta deployment](cloud-deployment.md) are independent. Phase 0 includes no production release or database migration.
+
+## Previous release — Worker 72
 
 **Activity notifications and separate sign-in/account creation** deployed **2026-10-23T22:59:22.432467Z**. Release source: `d796b99a899ad74c7bf34bde39b9b6671af7b0b6` on `redesign/node-interactions`, committed and pushed before publication.
 

@@ -1,0 +1,2 @@
+# Shell setup must remain runnable from a Windows checkout or Linux workspace.
+*.sh text eol=lf

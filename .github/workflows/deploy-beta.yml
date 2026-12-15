@@ -1,0 +1,75 @@
+name: Deploy beta
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Check readiness or deploy the verified main revision
+        type: choice
+        required: true
+        default: check
+        options:
+          - check
+          - deploy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harmonious-beta-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'tlrdevere/harmonious' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    uses: ./.github/workflows/checks.yml
+    with:
+      upload_worker: true
+
+  promote:
+    needs: verify
+    if: github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: production
+      deployment: ${{ inputs.operation == 'deploy' }}
+    steps:
+      - name: Check out the exact tested revision and its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Download the checked Worker from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-worker-${{ github.sha }}
+          path: build/cloudflare
+      - name: Check release guards and carry out the selected operation
+        env:
+          RELEASE_OPERATION: ${{ inputs.operation }}
+          VERIFIED_REVISION: ${{ needs.verify.outputs.revision }}
+          VERIFIED_WORKER_SHA256: ${{ needs.verify.outputs.worker_sha256 }}
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/promote-beta.mjs
+      - name: Check live assets, sign-in and account access
+        if: inputs.operation == 'deploy'
+        run: |
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if node scripts/check-live-release.mjs; then exit 0; fi
+          done
+          echo "::error::Promotion finished but live verification failed. Inspect the deployment before retrying."
+          exit 1

@@ -1,9 +1,25 @@
 name: Release checks
 
-# Enable automatic pull_request/push checks after a clean-checkout hosted run has
-# passed. Preparing this workflow does not publish or deploy the application.
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      upload_worker:
+        type: boolean
+        default: false
+      upload_preview:
+        type: boolean
+        default: false
+      preview_branch:
+        type: string
+        default: ''
+    outputs:
+      worker_sha256:
+        value: ${{ jobs.verify.outputs.worker_sha256 }}
+      revision:
+        value: ${{ jobs.verify.outputs.revision }}
 
 permissions:
   contents: read
@@ -12,35 +28,67 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      worker_sha256: ${{ steps.bundle.outputs.worker_sha256 }}
+      revision: ${{ steps.checkout.outputs.commit }}
     env:
       HARMONIOUS_BROWSER: chromium
       WRANGLER_SEND_METRICS: 'false'
       npm_config_audit: 'false'
       npm_config_fund: 'false'
     steps:
+      - name: Validate optional preview branch
+        if: inputs.preview_branch != ''
+        env:
+          BRANCH: ${{ inputs.preview_branch }}
+          PREVIEW_ONLY: ${{ inputs.upload_preview && !inputs.upload_worker }}
+        run: |
+          test "$PREVIEW_ONLY" = true
+          git check-ref-format "refs/heads/$BRANCH"
       - name: Check out the selected revision
-        uses: actions/checkout@v7
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ inputs.preview_branch && format('refs/heads/{0}', inputs.preview_branch) || github.sha }}
           persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           package-manager-cache: false
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.13'
-      - name: Install locked development dependencies
-        run: npm ci --no-audit --no-fund
-      - name: Install the pinned Playwright browser
-        # Use the installed package directly; do not let npx fetch a fallback.
-        run: node node_modules/playwright/cli.js install --with-deps chromium
-      - name: Run the same local release checks
+      - name: Install locked dependencies and check the cloud setup
+        run: bash scripts/setup-cloud.sh
+      - name: Run the complete release checks
         run: node scripts/verify.mjs
+      - name: Build and test the standalone phone and desktop previews
+        run: |
+          node scripts/build-preview.mjs
+          node scripts/check-preview.mjs
+      - name: Package fictional examples only
+        if: inputs.upload_preview
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: build/preview
+      - name: Record the verified Worker digest
+        id: bundle
+        if: inputs.upload_worker
+        run: echo "worker_sha256=$(sha256sum build/cloudflare/worker.mjs | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Save the exact tested Worker
+        if: inputs.upload_worker
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-worker-${{ github.sha }}
+          path: build/cloudflare/worker.mjs
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
       - name: Keep failure diagnostics
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-check-diagnostics
           path: |
@@ -48,3 +96,4 @@ jobs:
             build/design-review/
           retention-days: 7
           if-no-files-found: ignore
+          overwrite: true

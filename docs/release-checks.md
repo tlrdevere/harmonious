@@ -76,11 +76,13 @@ The aggregate run used Node 24.19.0, Python 3.12.14, the freshly installed Playw
 
 The Windows filesystem sandbox initially blocked esbuild's ancestor-directory lookup. The final local run had the required filesystem access; it still used disposable fixtures and no production credentials. After deployment, the unchanged adoption migration was renamed to its applied timestamp (`20260919042425`) and the database test path updated; the full database suite passed again. Hosted Ubuntu/Chromium remains **unverified**. The pinned Chromium executable was not cached locally, and this check did not download it or run a hosted workflow.
 
-## Hosted CI preparation
+## Hosted checks
 
 `.github/workflows/checks.yml` uses the same runner on Ubuntu 24.04 with Node 24, Python 3.13 and the locked Playwright package. It installs the matching Chromium browser and required system libraries, grants only `contents: read`, does not persist checkout credentials, and uses no production secrets. The workflow runs no deployment command. Package installation disables npm's automatic audit; it does not repeat the separate software-inventory disclosure check.
 
-The workflow is intentionally **manual-only** while hosted Linux/Chromium validation remains unverified. Editing it locally neither synchronizes GitHub nor starts a hosted run. After the source and exact dependency lock have been reviewed and synchronized, run **Release checks** for that revision, inspect its logs, and only then consider enabling automatic push/pull-request triggers. A hosted clean checkout must pass with installed locked dependencies and no machine-specific paths. Failure logs and screenshots are retained for seven days; only disposable fixture content should appear in them.
+[Hosted verification of Worker 73](https://github.com/tlrdevere/harmonious/actions/runs/48365528583) passed all 79 checks. Phase 0 adds a release guard test and uses the same setup script as Codex Cloud. Pull requests against `main` and manual **Release checks** runs test the checkout. The **Preview** and **Deploy beta** workflows reuse these checks. Only their separate publish jobs can update the respective sites. Failure logs and screenshots are retained for seven days and should contain only disposable fixtures.
+
+After the full suite, CI runs `node scripts/build-preview.mjs` and `node scripts/check-preview.mjs`. This checks the map, compass and discussion at phone and desktop widths over loopback HTTP, verifies the displayed commit and blocks outbound requests. See [preview instructions](../README.md#preview-with-fictional-data) and [release approval](cloud-deployment.md).
 
 The setup follows the official [Playwright CI guidance](https://playwright.dev/docs/ci-intro), [checkout credential option](https://github.com/actions/checkout), [Node setup](https://github.com/actions/setup-node), [Python setup](https://github.com/actions/setup-python), and [artifact retention options](https://github.com/actions/upload-artifact). The repository uses its plain Node browser scripts rather than Playwright Test's separate runner.
 

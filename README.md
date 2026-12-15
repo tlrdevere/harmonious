@@ -6,31 +6,57 @@ Harmonious maps, compares, and helps people reconcile worldviews. This repositor
 
 The application includes:
 
-- Radial maps with three frames: **Status Quo**, **Transformative Action**, and **Goal State**. Branches expand and collapse while the layout makes space for them.
+- Canvas and Outline views of three frames, **Status Quo**, **Transformative Action**, and **Goal State**. Branches expand and collapse while the layout makes space for them.
+- An optional [worldview questionnaire](docs/questionnaire-pilot.md) creates editable first-tier nodes, including a Philosophy section. Owners can share completed maps and their eligible political compass points.
 - Two maps on one comparison canvas, with immediate agreement/disagreement, counterpart requests, inquiries, arguments on nodes and edges, and author definitions/standards. Missing counterparts have reserved display spots and a direct create-or-choose flow. Earlier question/answer judgments and their source snapshots remain accessible.
 - Personal and authored reference maps, explicit co-signs, wording history, and pod memberships derived from those co-signs.
 - An independent Cloudflare Worker build with Supabase email-code accounts, PostgreSQL persistence, private/shared maps, ownership checks, and automatic saving.
 
-**Beta status:** public signup, Map Library, shared overall Comparisons and focused on-map relationships, questions, challenges and requests are deployed. The owner has reported two accounts working. The earlier [Argument view](docs/argument-view.md) remains available for existing proposals. See [deployment status](docs/deployment-status.md), [beta setup](docs/independent-beta.md), and the [next-work plan](docs/next-work-plan.md). Collapsible source attachments, a private reusable definitions/standards library and authored challenge responses/resolution are also live; see [the delivered workflow](docs/attached-conversations-library.md).
-
-The next product pass is captured in the [next-work plan](docs/next-work-plan.md), and the hands-on checks are in the [user-testing checklist](docs/user-testing-checklist.md).
+Open the [live beta](https://harmonious-beta.tlrdevere.workers.dev/) to sign in. See [deployment status](docs/deployment-status.md), [the current work plan](docs/next-work-plan.md) and [the testing checklist](docs/user-testing-checklist.md) for current behavior and upcoming work.
 
 Public source code does not make participant data public. Account records belong in the configured database; credentials and workspace exports must not be committed to this repository.
 
 ## Development
 
-Use Node.js 22 or later.
+Run commands from the repository root with **Node.js 24**, npm and **Python 3**. The release checks use disposable accounts and databases. Leave production credentials out of development environments.
+
+### Codex Cloud
+
+In **Work in → Cloud**, create a reusable environment with `tlrdevere/harmonious`. Choose Node 24 and Python 3. Use this install command from the repository root on Linux.
 
 ```sh
-npm ci
-npm run verify
+bash scripts/setup-cloud.sh
 ```
 
-`npm run build` creates `build/cloudflare/worker.mjs`. `npm run deploy` publishes through an authorized Cloudflare account after its runtime values are configured. Run these commands from the repository root.
+The script installs the locked packages, Playwright's Chromium and its Linux dependencies, checks the runtimes and builds the sample previews. Installation needs access to npm, the browser downloads and system packages. Review the setup result, save and publish the environment for your account. See [Cloud environments](https://learn.chatgpt.com/docs/environments/cloud-environments).
+
+Reopen a cloud chat to continue with its working files. For a new chat, supply the GitHub branch or pull request and start with [AGENTS.md](AGENTS.md). Push changes you want to carry between workspaces.
+
+### Other development machines
+
+```sh
+npm ci --include=dev --no-audit --no-fund
+node node_modules/playwright/cli.js install chromium
+node scripts/verify.mjs --preflight
+```
+
+Windows uses installed Edge by default and can skip the Chromium download. See [release checks](docs/release-checks.md) for runtime overrides. Run `npm run verify` for the complete application, account, browser, export and build checks. The Worker build alone is `npm run build`.
 
 The frontend modules are in `dist/`, account APIs in `worker/`, and the database migration in `supabase/migrations/`. Generated build output is ignored. The Supabase project and Cloudflare Worker are configured separately from GitHub source visibility.
 
-For a portable facilitator demo, run `python scripts/export-standalone.py`; it generates HTML in `review/`. That demo uses workspace files and does not provide authenticated accounts. Earlier Sites worker and SQLite sources are retained for compatibility checks; the original Sites deployment manifest and resources are not part of this independent checkout.
+### Preview with fictional data
+
+Open the [map](https://tlrdevere.github.io/harmonious/), [compass](https://tlrdevere.github.io/harmonious/index.html?view=compass#library=comparisons&browse=compass) or [discussion](https://tlrdevere.github.io/harmonious/discussion.html) on a phone or computer. These public examples use fictional data, have no account connection and reset on reload. Open another tab to keep unsaved edits when switching examples.
+
+Every push to `main` runs [Preview](https://github.com/tlrdevere/harmonious/actions/workflows/preview.yml). To review an upcoming change, the owner can run **Preview** from `main` with a trusted branch name from this repository. The branch needs the Phase 0 scripts. This replaces the shared public preview after successful checks. Confirm the short commit at the top before testing. Run again with the branch field empty to restore `main`.
+
+Pull requests run [release checks](docs/release-checks.md) without publishing. The owner can [release the beta separately](docs/cloud-deployment.md) from the tested `main` branch.
+
+### Local preview
+
+Run `python3 scripts/export-standalone.py` (or `python scripts/export-standalone.py` on Windows) and open `review/Harmonious-questionnaire.html`. Select **Start questionnaire** or **Comparisons → Find a shared map → Compass**. The preview includes two fictional maps. **Save workspace file** downloads a copy for later use. Sharing in file mode only changes the local preview.
+
+For a browser inside a cloud workspace, serve the exported files on loopback with `python3 -m http.server 8000 --bind 127.0.0.1 --directory review` and open `http://127.0.0.1:8000/Harmonious-questionnaire.html` there.
 
 ## Framework and design
 

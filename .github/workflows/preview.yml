@@ -1,0 +1,61 @@
+name: Preview
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Optional trusted branch in this repository to publish publicly in place of main
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harmonious-pages
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: >-
+      github.repository == 'tlrdevere/harmonious' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner))
+    uses: ./.github/workflows/checks.yml
+    with:
+      upload_preview: true
+      preview_branch: ${{ inputs.branch || '' }}
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Publish the verified examples
+        id: publish
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+      - name: Confirm both public pages serve the checked revision
+        env:
+          REVISION: ${{ needs.checks.outputs.revision }}
+        run: |
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          for page in index.html discussion.html; do
+            for delay in 0 5 10 20 40 60; do
+              sleep "$delay"
+              if curl --fail --silent --show-error --max-time 20 "https://tlrdevere.github.io/harmonious/$page?rev=$REVISION" -o "$page" &&
+                grep -Fq "name=\"harmonious-revision\" content=\"$REVISION\"" "$page"; then
+                break
+              fi
+            done
+            grep -Fq "name=\"harmonious-revision\" content=\"$REVISION\"" "$page"
+          done
+          echo "Public preview verified for $REVISION" >> "$GITHUB_STEP_SUMMARY"
