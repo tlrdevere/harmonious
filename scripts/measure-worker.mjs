@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {convertV4MiniflareOptions,Miniflare} from 'miniflare';
 import {scaleFixture,levels} from '../tests/scale-fixture.mjs';
 import {snapshotPages} from './measure-snapshot-pages.mjs';
-import {bob} from '../tests/facilitation-fixture.mjs';
+import {bob,caps} from '../tests/facilitation-fixture.mjs';
 
 const config=JSON.parse(await readFile('wrangler.jsonc','utf8'));
 const script=await readFile(config.main,'utf8');
@@ -61,11 +61,11 @@ async function sample(db,store,participants,maps){
         assert.equal(input.p_open,false);
         return new Response(activity);
       }
-      case '/rest/v1/rpc/harmonious_commit':{
+      case '/rest/v1/rpc/harmonious_commit_independent':{
         stats.beforeCommitHeap=await probe.heap();
         const input=await request.json();
         assert.deepEqual(input.p_changes,changes);
-        return Response.json(await store.commit(input.p_actor,input.p_generation,input.p_changes));
+        return Response.json(await store.commit(input.p_actor,input.p_generation,input.p_changes,true));
       }
       default:throw Error('Unexpected fixture request');
     }
@@ -76,7 +76,7 @@ async function sample(db,store,participants,maps){
     await mf.ready;
     probe=await inspector(mf);
     const headers={origin,cookie:'__Host-harmonious-access=fictional','content-type':'application/json',
-      'X-Harmonious-Capabilities':'large-library-v1,large-roster-v1,scoped-records-v1'};
+      'X-Harmonious-Capabilities':caps+',map-deletion-v1,philosophy-v1,questionnaire-v1,large-library-v1,large-roster-v1,scoped-records-v1'};
     stats.startHeap=await probe.heap();
     for(const [name,path,method] of [['open','workspace','GET'],['activity','activity','GET'],['save','workspace','PUT']]){
       const start=performance.now();

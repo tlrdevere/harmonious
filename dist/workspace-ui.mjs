@@ -278,7 +278,25 @@ export class WorkspaceController{
       e.preventDefault();try{const name=ui('map-name-input').value.trim(),person=ui('map-person-input').value.trim();if(!name)throw Error('Enter a map name.');this.captureActive();let map;
         const pilot=!this.renameMap&&ui('map-start-input').value==='questionnaire';
         if(pilot&&(ui('map-type-input').value!=='personal'||this.account?.facilitator?.context))throw Error('Choose a personal map to start the questionnaire.');
-        if(this.renameMap){map=this.activeMap();map.name=name;const owner=this.workspace.participants.find(p=>p.id===map.ownerId);if(!person)throw Error('Enter the person’s name.');owner.name=person;for(const m of this.workspace.maps)if(m.ownerId===owner.id){m.person=person;m.revision++;}}
+        if(this.renameMap){
+          map=this.activeMap();
+          const owner=this.workspace.participants.find(p=>p.id===map.ownerId);
+          // Accounts edit display names separately. The hidden field may
+          // contain an older name if the account refreshed during the edit.
+          const renameOwner=!this.accountMode&&owner.name!==person;
+          if(!this.accountMode&&!person)throw Error('Enter the person’s name.');
+          if(map.name===name&&!renameOwner){ui('map-dialog').close();return;}
+          const changed=new Set();
+          if(map.name!==name){map.name=name;changed.add(map);}
+          if(renameOwner){
+            owner.name=person;
+            for(const owned of this.workspace.maps){
+              if(owned.ownerId!==owner.id||owned.person===person)continue;
+              owned.person=person;changed.add(owned);
+            }
+          }
+          for(const updated of changed)updated.revision++;
+        }
         else map=createOwnedMap(this.workspace,{name,ownerId:ui('map-owner-input').value,personName:person,mapType:ui('map-type-input').value,fromMapId:pilot?null:ui('map-start-input').value||null});
         if(pilot)startQuestionnaire(map);
         this.comparisonDirty=false;this.participation.actorId=map.ownerId;this.loadMap(map.id);this.showMode('individual');this.populateMaps();this.library.route({map:map.id});this.markDirty();ui('map-dialog').close();if(pilot)this.questionnaire.open(map.id);

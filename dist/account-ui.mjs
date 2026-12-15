@@ -68,8 +68,16 @@ export class AccountWorkspace{
     const submit=accountUI('map-dialog-form').onsubmit;accountUI('map-dialog-form').onsubmit=e=>{
       const questionnaireStart=!c.renameMap&&accountUI('map-start-input').value==='questionnaire';
       const visibility=questionnaireStart||c.renameMap&&c.activeMap()?.questionnaire?.status==='draft'?'private':sharing.value;
+      const previousRevision=c.renameMap?c.activeMap()?.revision:null;
       submit(e);
-      if(!questionnaireStart&&!accountUI('map-dialog').open){c.activeMap().visibility=visibility;c.loadMap(c.activeMapId);c.markDirty();}
+      if(!questionnaireStart&&!accountUI('map-dialog').open){
+        const map=c.activeMap();
+        if(map.visibility===visibility)return;
+        map.visibility=visibility;
+        // A combined rename and visibility change is one map edit.
+        if(c.renameMap&&map.revision===previousRevision)map.revision++;
+        c.loadMap(c.activeMapId);c.markDirty();
+      }
     };
     const action=c.participation.refreshAction.bind(c.participation);c.participation.refreshAction=()=>{action();if(c.participation.pending?.mode!=='copy')accountUI('adoption-meaning').textContent+=' Your display name and co-sign are visible to beta participants who can view this source. A private destination map stays private.';};
     const record=c.record.bind(c);c.record=async()=>{await record();if(accountUI('comparison-error').dataset.state==='success')accountUI('comparison-error').textContent='Judgment recorded. Saving to your account…';};

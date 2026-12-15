@@ -22,7 +22,9 @@ export async function fixture(){
    activitySnapshot:(actor,open=false)=>call('select harmonious_activity_snapshot($1,$2) data',[actor,open]),
    facilitationSnapshot:(actor,manager,command='list',input={})=>call('select harmonious_facilitation_snapshot($1,$2,$3,$4) data',[actor,manager,command,JSON.stringify(input)]),
    profileNames:ids=>call('select harmonious_profile_names($1::text[]) data',[ids]),
-   snapshot:()=>call('select harmonious_snapshot() data'),commit:(a,g,c)=>call('select harmonious_commit($1,$2,$3) data',[a,g,JSON.stringify(c)]),facilitate:(a,m,g,c,i)=>call('select harmonious_facilitate($1,$2,$3,$4,$5) data',[a,m,g,c,JSON.stringify(i)]),activity:(a,c,i={})=>call('select harmonious_activity($1,$2,$3) data',[a,c,JSON.stringify(i)])};
+   snapshot:()=>call('select harmonious_snapshot() data'),
+   commit:(a,g,c,independent=false)=>call(independent?'select harmonious_commit_independent($1,$2,$3) data':'select harmonious_commit($1,$2,$3) data',[a,g,JSON.stringify(c)]),
+   facilitate:(a,m,g,c,i)=>call('select harmonious_facilitate($1,$2,$3,$4,$5) data',[a,m,g,c,JSON.stringify(i)]),activity:(a,c,i={})=>call('select harmonious_activity($1,$2,$3) data',[a,c,JSON.stringify(i)])};
  for(const a of [alice,bob,organizer,outsider])await seedActor(store,a);
  const users=[alice,bob].map(a=>({id:a.id,email:a.name.toLowerCase()+'@test-accounts.harmonious.invalid',app_metadata:{harmonious_test_account:true,test_username:a.name.toLowerCase(),created_by:organizer.id},user_metadata:{display_name:a.name},created_at:new Date().toISOString()}));
  const auth=actor=>({env,identify:async()=>({actor,cookies:[]}),fetcher:async url=>{const id=new URL(url).pathname.split('/').at(-1);return Response.json(id==='users'?{users}:users.find(u=>u.id===id)||{id});}});

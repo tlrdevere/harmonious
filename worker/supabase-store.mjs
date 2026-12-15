@@ -47,5 +47,8 @@ export class SupabaseStore{
   }
   profileNames(ids){return this.rpc('harmonious_profile_names',{p_ids:ids});}
   activity(actorId,command,input={}){return this.rpc('harmonious_activity',{p_actor:actorId,p_command:command,p_input:input});}
-  commit(actorId,generation,changes){return this.rpc('harmonious_commit',{p_actor:actorId,p_generation:generation,p_changes:changes});}
+  commit(actorId,generation,changes,independent=false){
+    return this.rpc(independent?'harmonious_commit_independent':'harmonious_commit',
+      {p_actor:actorId,p_generation:generation,p_changes:changes});
+  }
 }

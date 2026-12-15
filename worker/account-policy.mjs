@@ -82,6 +82,13 @@ export function projectAccountWorkspace(snapshot,actorId,{facilitated=false}={})
   const canReadPair=c=>!hiddenQuestionnaires.has(c.aMapId)&&!hiddenQuestionnaires.has(c.bMapId);
   const owned=snapshot.records.filter(r=>r.ownerId===actorId&&!hiddenQuestionnaires.has(r.id)&&!hiddenQuestionnaires.has(r.value.originMapId)),ownKeys=new Set(owned.map(r=>accountKey(r.kind,r.id)));
   const maps=full.maps.filter(m=>!m.deletedAt&&!hiddenQuestionnaires.has(m.id)&&(m.ownerId===actorId||m.visibility==='shared')),visibleIds=new Set(maps.map(m=>m.id));
+  // A different tab can change a profile while this map is being saved.
+  // Use the current display name in peers' views and downloads. The owner's
+  // exact stored values remain available for change detection and replay.
+  if(maps.some(m=>m.ownerId!==actorId)){
+    const names=new Map(full.participants.map(p=>[p.id,p.name]));
+    for(const map of maps)if(map.ownerId!==actorId)map.person=names.get(map.ownerId);
+  }
   const comparisonRecords=snapshot.records.filter(r=>r.kind==='comparison'&&canReadPair(r.value)),comparisons=comparisonRecords.map(r=>accountComparisonValue(full,r.value,r.ownerId)).filter(c=>ownKeys.has(accountKey('comparison',c.id))||(comparisonParticipants(full,c).includes(actorId)&&visibleIds.has(c.aMapId)&&visibleIds.has(c.bMapId)));
   const healthIndexes=new Map();
   const signerState=new Map((snapshot.signerState||[]).map(s=>[accountKey(s.id,s.sourceNodeId),s.state]));

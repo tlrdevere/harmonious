@@ -128,12 +128,16 @@ try{
 
   // EXPLAIN ANALYZE executes the actual write. Roll back each trial so
   // generation and record revisions stay identical across measurements.
-  const commit=changes=>queryStats(db,'select harmonious_commit($1,$2,$3)',[bob.id,snapshot.revision,JSON.stringify(changes)]);
+  // Deliver a one-generation-old token as a separate control to measure
+  // rechecking local dependencies while the edited records are unchanged.
+  const commit=(changes,generation=snapshot.revision)=>queryStats(db,'select harmonious_commit_independent($1,$2,$3)',
+    [bob.id,generation,JSON.stringify(changes)]);
   const edit={kind:'map',id:own.id,expectedRevision:own.revision,value:{...own.value,name:'My example A'}};
   const rename=await accountStats([edit]);
   row.saveSnapshotBytes=rename.bytes;
   row.saveReadSql=rename.sql;
   row.renameSql=await commit([edit]);
+  row.concurrentRenameSql=await commit([edit],snapshot.revision-1);
   const ws={ideas:[]};
   edit.value.nodes=[...own.value.nodes,exampleMap().find(n=>n.id==='s1')];
   synchronizeIdeas(ws,edit.value);
@@ -141,17 +145,19 @@ try{
   const addition=[edit,{kind:'idea',id:idea.id,expectedRevision:0,value:idea}];
   row.newNodeReadSql=(await accountStats(addition)).sql;
   row.newNodeSql=await commit(addition);
+  row.concurrentNewNodeSql=await commit(addition,snapshot.revision-1);
   // Use row visits, not clock time, to flag full scans in the large controls.
   // The planner can reasonably prefer a sequential scan on tiny fixtures.
   assert.equal(row.activitySql.recordReads,0,'An empty inbox should skip account records');
-  if(maps>=1000)for(const key of ['workspaceSql','saveReadSql','renameSql','newNodeReadSql','newNodeSql']){
+  if(maps>=1000)for(const key of ['workspaceSql','saveReadSql','renameSql','concurrentRenameSql','newNodeReadSql','newNodeSql','concurrentNewNodeSql']){
     assert(row[key].recordReads<row.records,key+' visited at least the entire records table');
   }
 
   if(compare){
     // Use the same migrated database. Restore Bob's revision after the
     // control so the scoped timings begin with the same values.
-    const legacy={accountSnapshot:()=>store.snapshot(),activitySnapshot:()=>store.activity(bob.id,'snapshot'),activity:store.activity,commit:store.commit};
+    const legacy={accountSnapshot:()=>store.snapshot(),activitySnapshot:()=>store.activity(bob.id,'snapshot'),activity:store.activity,
+      commit:(actor,generation,batch)=>store.commit(actor,generation,batch)};
     assert.deepEqual(await accountWorkspace(legacy,bob),await accountWorkspace(store,bob));
     assert.deepEqual(await handleActivity(legacy,bob,'list'),await handleActivity(store,bob,'list'));
     row.legacy={

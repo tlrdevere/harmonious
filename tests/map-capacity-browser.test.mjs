@@ -64,6 +64,49 @@ try{
   const download=await pending,buffer=await readFile(await download.path());
   await download.delete();
   assert.deepEqual(JSON.parse(buffer).maps,saved.maps);
+
+  // A profile change can leave the old name in both maps' saved snapshots.
+  // Renaming the starter must still stage just that map, never the private draft.
+  const starter=saved.maps.find(m=>m.ownerId===bob.id&&!m.questionnaire);
+  const draft=saved.maps.find(m=>m.ownerId===bob.id&&m.questionnaire);
+  const saveOne=async(button,kind,id)=>{
+    const pending=page.waitForResponse(r=>r.url().endsWith('/api/workspace')&&r.request().method()==='PUT');
+    await page.locator(button).click();
+    const response=await pending;
+    assert.equal(response.status(),200);
+    const {changes}=response.request().postDataJSON();
+    assert.deepEqual(changes.map(c=>[c.kind,c.id]),[[kind,id]]);
+    await page.locator('#storage-status').filter({hasText:'All changes saved'}).waitFor();
+    return changes[0].value;
+  };
+  await page.locator('.account-controls>summary').click();
+  await page.locator('#change-display-name').click();
+  await page.locator('#display-name-value').fill('Bob Smith');
+  await saveOne('#display-name-save','profile',bob.id);
+  await page.locator('#display-name-dialog').waitFor({state:'hidden'});
+  assert.match(await page.locator('#map-person').textContent(),/Bob Smith/);
+  await page.locator('#map-select').selectOption(starter.id);
+  assert.match(await page.locator('#map-person').textContent(),/Bob Smith/);
+  await page.locator('#map-settings').click();
+  await page.locator('#map-name-input').fill('Renamed starter');
+  const renamed=await saveOne('#confirm-map','map',starter.id);
+  assert.deepEqual(renamed,{...starter,name:'Renamed starter',revision:starter.revision+1});
+  await page.locator('#presentation-outline').click();
+  await page.locator('#map-settings').click();
+  await page.locator('#confirm-map').click();
+  assert.equal(await page.locator('#storage-status').getAttribute('data-state'),'saved');
+  await page.locator('#map-settings').click();
+  await page.locator('#map-visibility').selectOption('shared');
+  const shared=await saveOne('#confirm-map','map',starter.id);
+  assert.deepEqual(shared,{...renamed,visibility:'shared',revision:renamed.revision+1});
+  assert.equal((await view(store,alice)).workspace.maps.find(m=>m.id===starter.id).person,'Bob Smith');
+  await page.locator('#map-settings').click();
+  await page.locator('#map-name-input').fill(starter.name);
+  await page.locator('#map-visibility').selectOption('private');
+  const restored=await saveOne('#confirm-map','map',starter.id);
+  assert.deepEqual(restored,{...starter,revision:shared.revision+1});
+  assert.deepEqual((await view(store,bob)).workspace.maps.find(m=>m.id===draft.id),draft);
+
   // Pad valid JSON with whitespace to exercise the exact byte boundary in both readers.
   const file={name:'library.json',mimeType:'application/json',buffer:Buffer.concat([buffer,Buffer.alloc(2_000_000-buffer.length,32)])};
   const oversized={...file,buffer:Buffer.concat([file.buffer,Buffer.from(' ')])};
@@ -78,6 +121,22 @@ try{
   await portable.locator('#storage-status').filter({hasText:'Workspace file opened'}).waitFor();
   assert.equal(await portable.locator('#map-select option:not([value=""])').count(),101);
 
+  // File mode supports renaming a person and a map in the same dialog.
+  await portable.evaluate(id=>{location.hash='map='+id;},starter.id);
+  await portable.locator('#map-heading').filter({hasText:starter.name}).waitFor();
+  await portable.locator('#map-settings').click();
+  await portable.locator('#map-person-input').fill('File participant');
+  await portable.locator('#map-name-input').fill('File starter');
+  await portable.locator('#confirm-map').click();
+  const updated=portable.waitForEvent('download');
+  await portable.locator('#download-workspace').click();
+  const exported=await updated,workspace=JSON.parse(await readFile(await exported.path(),'utf8'));
+  await exported.delete();
+  assert.equal(workspace.participants.find(p=>p.id===bob.id).name,'File participant');
+  assert.deepEqual(workspace.maps,saved.maps.map(m=>m.ownerId!==bob.id?m:{
+    ...m,name:m.id===starter.id?'File starter':m.name,person:'File participant',revision:m.revision+1
+  }));
+
   page.once('dialog',dialog=>dialog.accept());
   const imported=page.waitForResponse(r=>r.url().endsWith('/api/workspace')&&r.request().method()==='PUT');
   await page.locator('#workspace-file').setInputFiles(file);
@@ -90,4 +149,4 @@ try{
 }finally{
   await browser.close();
 }
-console.log('Large library browser checks passed for first access, questionnaire, reload, portable backup and private imports.');
+console.log('Large library browser checks passed for first access, questionnaire, reload, single-map saves, participant names, portable backup and private imports.');

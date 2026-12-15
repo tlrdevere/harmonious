@@ -66,6 +66,17 @@ function requireCompatibleWorkspace(workspace,{
     const error=new AccountError('This comparison uses a newer version of Harmonious. Keep this page open to download your unsaved work, then reopen Harmonious in a new tab. Your drafts have not been discarded.',409);error.code='CLIENT_UPDATE_REQUIRED';error.requiredCapability=missing;throw error;
   }
 }
+// Older clients may depend on aggregate counts or an earlier schema. A
+// concurrent change can cross one of those boundaries, even on another map.
+// Only the Worker selects this RPC. SQL rechecks locality and revisions under
+// the same lock as the previous writer before accepting a newer generation.
+function independentSave(capabilities,changes){
+  return !Object.values(capabilities).includes(false)&&changes.every(({kind,value})=>{
+    if(kind==='map')return !value.questionnaire&&!value.deletedAt;
+    if(kind==='definition')return !value.copiedFrom;
+    return kind==='idea'||kind==='profile';
+  });
+}
 export async function accountWorkspace(store,actor,capabilities={}){
   for(let attempt=0;attempt<4;attempt++){
     const snapshot=await accountSnapshot(store,actor.id);
@@ -79,7 +90,7 @@ export async function accountWorkspace(store,actor,capabilities={}){
       return {...result,actor:{id:actor.id,name:snapshot.records.find(r=>r.kind==='profile'&&r.id===actor.id).value.name}};
     }
     const changes=initialAccountChanges(actor);validateAccountChanges(snapshot,actor.id,changes,{largeLibraryCapable:capabilities.largeLibraryCapable,largeRosterCapable:capabilities.largeRosterCapable,scopedRecordsCapable:capabilities.scopedRecordsCapable});
-    try{await store.commit(actor.id,snapshot.revision,changes);}catch(error){if(error.snapshotChanged)continue;throw error;}
+    try{await store.commit(actor.id,snapshot.revision,changes,independentSave(capabilities,changes));}catch(error){if(error.snapshotChanged)continue;throw error;}
   }
   throw new AccountError('Your account is being opened in another session. Please try again.',409);
 }
@@ -92,7 +103,11 @@ export async function saveAccountChanges(store,actorId,changes,capabilities={}){
     // it is safe only while every submitted value still equals its saved row.
     if(changes.length&&new Set(changes.map(c=>accountKey(c?.kind,c?.id))).size===changes.length&&changes.every(c=>Number.isSafeInteger(c?.expectedRevision)&&c.expectedRevision>=0&&snapshot.records.some(r=>r.kind===c.kind&&r.id===c.id&&r.ownerId===actorId&&stableJSON(r.value)===stableJSON(c.value))))return {revision:snapshot.revision,revisions:Object.fromEntries(changes.map(c=>[accountKey(c.kind,c.id),snapshot.records.find(r=>r.kind===c.kind&&r.id===c.id).revision])),replayed:true,...(snapshot.facilitationHistory?.length?{facilitationHistory:projectAccountWorkspace(snapshot,actorId).workspace.facilitationHistory||[]}: {})};
     const accepted=validateAccountChanges(snapshot,actorId,changes);
-    try{const result=await store.commit(actorId,snapshot.revision,accepted);if(snapshot.facilitationHistory?.length)result.facilitationHistory=projectAccountWorkspace(await accountSnapshot(store,actorId),actorId).workspace.facilitationHistory||[];return result;}catch(error){if(error.snapshotChanged)continue;throw error;}
+    try{
+      const result=await store.commit(actorId,snapshot.revision,accepted,independentSave(capabilities,accepted));
+      if(snapshot.facilitationHistory?.length)result.facilitationHistory=projectAccountWorkspace(await accountSnapshot(store,actorId),actorId).workspace.facilitationHistory||[];
+      return result;
+    }catch(error){if(error.snapshotChanged)continue;throw error;}
   }
   throw new AccountError('Several changes arrived at once. Please try saving again.',409);
 }
