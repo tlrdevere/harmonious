@@ -8,3 +8,7 @@ supabase/.temp/
 .env
 *.log
 review/
+*.hbk
+*.dump
+.pgpass
+*.backup.key
