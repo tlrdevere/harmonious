@@ -1,11 +1,11 @@
 import {FacilitationAPI} from './facilitation-api.mjs';
 import {handleActivity} from './activity-api.mjs';
-import {AccountError,initialAccountChanges,projectAccountWorkspace,validateAccountChanges} from './account-policy.mjs';
+import {AccountError,checkLegacyMapCount,initialAccountChanges,projectAccountWorkspace,validateAccountChanges} from './account-policy.mjs';
 import {AccountAuth,accountConfiguration,accountSignupConfiguration,requireAccountOrigin,accountBody} from './account-auth.mjs';
 import {SupabaseStore} from './supabase-store.mjs';
 import {TestAccounts,canManageTestAccounts} from './test-accounts.mjs';
 import {startComparisonThread,comparisonPairKey} from '../dist/workspace.mjs';
-import {accountKey,stableJSON} from '../dist/account-model.mjs';
+import {LARGE_LIBRARY_CAPABILITY,accountKey,stableJSON} from '../dist/account-model.mjs';
 import {adoptionFulfillmentId,isAdoptionReceipt} from '../dist/adoption-fulfillment.mjs';
 const accountResponse=(data,status=200,cookies=[])=>{const headers=new Headers({'cache-control':'no-store','x-content-type-options':'nosniff'});for(const cookie of cookies)headers.append('set-cookie',cookie);return Response.json(data,{status,headers});};
 export const QUESTIONNAIRE_CAPABILITY='questionnaire-v1';
@@ -16,15 +16,15 @@ export function requiresPhilosophyCapability(workspace){
 }
 export const REASONING_CAPABILITY='comparison-reasoning-v1';
 export const MAP_DELETION_CAPABILITY='map-deletion-v1';
-export async function deleteAccountMap(store,actor,input){
+export async function deleteAccountMap(store,actor,input,{largeLibraryCapable=true}={}){
   if(typeof input?.id!=='string'||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1)throw new AccountError('Choose a saved map to delete.');
   for(let attempt=0;attempt<4;attempt++){
     const snapshot=await store.snapshot(),record=snapshot.records.find(r=>r.kind==='map'&&r.id===input.id);
     if(!record||record.ownerId!==actor.id)throw new AccountError('You can only delete your own maps.',403);
-    if(record.value.deletedAt)return accountWorkspace(store,actor);
+    if(record.value.deletedAt)return accountWorkspace(store,actor,{largeLibraryCapable});
     if(record.revision!==input.expectedRevision)throw new AccountError('This map changed in another session. Cancel, refresh maps and review it before deleting.',409);
-    const changes=validateAccountChanges(snapshot,actor.id,[{kind:'map',id:record.id,expectedRevision:record.revision,value:{...record.value,visibility:'private',deletedAt:new Date().toISOString()}}],{allowMapDeletion:true});
-    try{await store.commit(actor.id,snapshot.revision,changes);return accountWorkspace(store,actor);}catch(error){if(error.snapshotChanged)continue;throw error;}
+    const changes=validateAccountChanges(snapshot,actor.id,[{kind:'map',id:record.id,expectedRevision:record.revision,value:{...record.value,visibility:'private',deletedAt:new Date().toISOString()}}],{allowMapDeletion:true,largeLibraryCapable});
+    try{await store.commit(actor.id,snapshot.revision,changes);return accountWorkspace(store,actor,{largeLibraryCapable});}catch(error){if(error.snapshotChanged)continue;throw error;}
   }
   throw new AccountError('Changes arrived while deleting. Please try again.',409);
 }
@@ -49,7 +49,13 @@ export function requiresPremiseCapability(discussions){return discussions.some(r
 export function requiresReflectionCapability(discussions){return discussions.some(record=>[record,...(Array.isArray(record?.history)?record.history:[])].some(r=>r?.kind==='reflection'||r?.reflection!==undefined));}
 export function requiresInteractionCapability(discussions){return discussions.some(record=>[record,...(Array.isArray(record?.history)?record.history:[])].some(r=>r?.kind==='interaction'||r?.interaction!==undefined));}
 export function requiresCounterpartCapability(discussions){return discussions.some(r=>r?.kind==='counterpart_unlink'||r?.unlinkedRecordIds!==undefined);}
-function requireCompatibleWorkspace(workspace,{reasoningCapable,adoptionCapable,premiseCapable,reflectionCapable,interactionCapable,counterpartCapable,argumentCapable,repliesCapable,dialogueCapable,placementCapable,standstillCapable,facilitationCapable,philosophyCapable,questionnaireCapable},changes=[]){
+function requireCompatibleWorkspace(workspace,{
+  reasoningCapable=true,adoptionCapable=true,premiseCapable=true,reflectionCapable=true,
+  interactionCapable=true,counterpartCapable=true,argumentCapable=true,repliesCapable=true,
+  dialogueCapable=true,placementCapable=true,standstillCapable=true,facilitationCapable=true,
+  philosophyCapable=true,questionnaireCapable=true,largeLibraryCapable=true
+},changes=[]){
+  if(!largeLibraryCapable)checkLegacyMapCount(workspace,Array.isArray(changes)?changes:[]);
   const incoming={discussions:Array.isArray(changes)?changes.filter(c=>c?.kind==='discussion'&&c.value).map(c=>c.value):[],definitions:Array.isArray(changes)?changes.filter(c=>c?.kind==='definition'&&c.value).map(c=>c.value):[]};
   const usesQuestionnaire=workspace.maps.some(m=>m.questionnaire||m.philosophyNodes)||Array.isArray(changes)&&changes.some(c=>c?.kind==='map'&&(c.value?.questionnaire||c.value?.philosophyNodes));
   const missing=!questionnaireCapable&&usesQuestionnaire?QUESTIONNAIRE_CAPABILITY:!placementCapable&&(requiresPlacementCapability(workspace.discussions)||requiresPlacementCapability(incoming.discussions))?PLACEMENT_CAPABILITY:!facilitationCapable&&workspace.facilitationHistory?.length?'facilitation-v1':!standstillCapable&&(requiresStandstillCapability(workspace.discussions)||requiresStandstillCapability(incoming.discussions))?STANDSTILL_CAPABILITY:!dialogueCapable&&(requiresDialogueCapability(workspace.discussions)||requiresDialogueCapability(incoming.discussions))?DIALOGUE_CAPABILITY:!counterpartCapable&&(requiresCounterpartCapability(workspace.discussions)||requiresCounterpartCapability(incoming.discussions))?COUNTERPART_CAPABILITY:!interactionCapable&&(requiresInteractionCapability(workspace.discussions)||requiresInteractionCapability(incoming.discussions))?INTERACTION_CAPABILITY:!argumentCapable&&(requiresArgumentCapability(workspace.discussions)||requiresArgumentCapability(incoming.discussions)||incoming.discussions.some(r=>r?.kind==='interaction'&&r.action==='dispute'))?ARGUMENT_CAPABILITY:!repliesCapable&&(requiresRepliesCapability(workspace.discussions)||requiresRepliesCapability(incoming.discussions))?REPLIES_CAPABILITY:!reflectionCapable&&(requiresReflectionCapability(workspace.discussions)||requiresReflectionCapability(incoming.discussions))?REFLECTION_CAPABILITY:!premiseCapable&&(requiresPremiseCapability(workspace.discussions)||requiresPremiseCapability(incoming.discussions))?PREMISE_CAPABILITY:!adoptionCapable&&(requiresAdoptionCapability(workspace)||requiresAdoptionCapability(incoming))?ADOPTION_CAPABILITY:!reasoningCapable&&(requiresReasoningCapability(workspace.discussions)||requiresReasoningCapability(incoming.discussions))?REASONING_CAPABILITY:!philosophyCapable&&(requiresPhilosophyCapability(workspace)||requiresPhilosophyCapability(incoming))?PHILOSOPHY_CAPABILITY:null;
@@ -57,26 +63,27 @@ function requireCompatibleWorkspace(workspace,{reasoningCapable,adoptionCapable,
     const error=new AccountError('This comparison uses a newer version of Harmonious. Keep this page open to download your unsaved work, then reopen Harmonious in a new tab. Your drafts have not been discarded.',409);error.code='CLIENT_UPDATE_REQUIRED';error.requiredCapability=missing;throw error;
   }
 }
-export async function accountWorkspace(store,actor,{reasoningCapable=true,adoptionCapable=true,premiseCapable=true,reflectionCapable=true,interactionCapable=true,counterpartCapable=true,argumentCapable=true,repliesCapable=true,dialogueCapable=true,placementCapable=true,standstillCapable=true,facilitationCapable=true,philosophyCapable=true,questionnaireCapable=true}={}){
+export async function accountWorkspace(store,actor,capabilities={}){
   for(let attempt=0;attempt<4;attempt++){
     const snapshot=await store.snapshot();
     if(snapshot.records.some(r=>r.kind==='profile'&&r.id===actor.id)){
-      const result=projectAccountWorkspace(snapshot,actor.id);requireCompatibleWorkspace(result.workspace,{reasoningCapable,adoptionCapable,premiseCapable,reflectionCapable,interactionCapable,counterpartCapable,argumentCapable,repliesCapable,dialogueCapable,placementCapable,standstillCapable,facilitationCapable,philosophyCapable,questionnaireCapable});
+      const result=projectAccountWorkspace(snapshot,actor.id);requireCompatibleWorkspace(result.workspace,capabilities);
       // An unaffected older client still receives the envelope it understands.
+      const {adoptionCapable=true,reasoningCapable=true,premiseCapable=true,reflectionCapable=true}=capabilities;
       if(!adoptionCapable)result.workspace.schemaVersion=reasoningCapable?3:2;
       else if(!premiseCapable)result.workspace.schemaVersion=4;
       else if(!reflectionCapable)result.workspace.schemaVersion=5;
       return {...result,actor:{id:actor.id,name:snapshot.records.find(r=>r.kind==='profile'&&r.id===actor.id).value.name}};
     }
-    const changes=initialAccountChanges(actor);validateAccountChanges(snapshot,actor.id,changes);
+    const changes=initialAccountChanges(actor);validateAccountChanges(snapshot,actor.id,changes,{largeLibraryCapable:capabilities.largeLibraryCapable});
     try{await store.commit(actor.id,snapshot.revision,changes);}catch(error){if(error.snapshotChanged)continue;throw error;}
   }
   throw new AccountError('Your account is being opened in another session. Please try again.',409);
 }
-export async function saveAccountChanges(store,actorId,changes,{reasoningCapable=true,adoptionCapable=true,premiseCapable=true,reflectionCapable=true,interactionCapable=true,counterpartCapable=true,argumentCapable=true,repliesCapable=true,dialogueCapable=true,placementCapable=true,standstillCapable=true,facilitationCapable=true,philosophyCapable=true,questionnaireCapable=true}={}){
+export async function saveAccountChanges(store,actorId,changes,capabilities={}){
   if(Array.isArray(changes))for(const change of changes)if(change?.kind==='discussion'&&isAdoptionReceipt(change.value)&&change.id!==await adoptionFulfillmentId(change.value.target?.entryId,actorId))throw new AccountError('Invalid adoption fulfillment identity.');
   for(let attempt=0;attempt<4;attempt++){
-    const snapshot=await store.snapshot();requireCompatibleWorkspace(projectAccountWorkspace(snapshot,actorId).workspace,{reasoningCapable,adoptionCapable,premiseCapable,reflectionCapable,interactionCapable,counterpartCapable,argumentCapable,repliesCapable,dialogueCapable,placementCapable,standstillCapable,facilitationCapable,philosophyCapable,questionnaireCapable},changes);
+    const snapshot=await store.snapshot();requireCompatibleWorkspace(projectAccountWorkspace(snapshot,actorId).workspace,capabilities,changes);
     // A lost response may be retried with the exact staged batch. Acknowledging
     // it is safe only while every submitted value still equals its saved row.
     if(Array.isArray(changes)&&changes.length>0&&changes.length<=500&&new Set(changes.map(c=>accountKey(c?.kind,c?.id))).size===changes.length&&changes.every(c=>Number.isSafeInteger(c?.expectedRevision)&&c.expectedRevision>=0&&snapshot.records.some(r=>r.kind===c.kind&&r.id===c.id&&r.ownerId===actorId&&stableJSON(r.value)===stableJSON(c.value))))return {revision:snapshot.revision,revisions:Object.fromEntries(changes.map(c=>[accountKey(c.kind,c.id),snapshot.records.find(r=>r.kind===c.kind&&r.id===c.id).revision])),replayed:true,...(snapshot.facilitationHistory?.length?{facilitationHistory:projectAccountWorkspace(snapshot,actorId).workspace.facilitationHistory||[]}: {})};
@@ -85,11 +92,11 @@ export async function saveAccountChanges(store,actorId,changes,{reasoningCapable
   }
   throw new AccountError('Several changes arrived at once. Please try saving again.',409);
 }
-export async function startAccountComparison(store,actorId,input,{reasoningCapable=true,adoptionCapable=true,premiseCapable=true,reflectionCapable=true,interactionCapable=true,counterpartCapable=true,argumentCapable=true,repliesCapable=true,dialogueCapable=true,placementCapable=true,standstillCapable=true,facilitationCapable=true,philosophyCapable=true,questionnaireCapable=true}={}){
+export async function startAccountComparison(store,actorId,input,capabilities={}){
   if(typeof input?.aMapId!=='string'||typeof input?.bMapId!=='string')throw new AccountError('Choose two maps.');
   for(let attempt=0;attempt<4;attempt++){
     const snapshot=await store.snapshot(),view=projectAccountWorkspace(snapshot,actorId),sources=[input.aMapId,input.bMapId].map(id=>view.workspace.maps.find(map=>map.id===id&&!map.unavailable));
-    requireCompatibleWorkspace(view.workspace,{reasoningCapable,adoptionCapable,premiseCapable,reflectionCapable,interactionCapable,counterpartCapable,argumentCapable,repliesCapable,dialogueCapable,placementCapable,standstillCapable,facilitationCapable,philosophyCapable,questionnaireCapable});
+    requireCompatibleWorkspace(view.workspace,capabilities);
     if(!sources.every(Boolean)||sources[0].id===sources[1].id||!sources.some(map=>map.ownerId===actorId))throw new AccountError('Choose one of your maps and another visible map.',403);
     const existing=snapshot.records.find(record=>record.kind==='comparison_thread'&&comparisonPairKey(record.value)===comparisonPairKey(input));
     if(existing)return {comparisonThread:existing.value,revision:existing.revision};
@@ -105,7 +112,26 @@ async function currentTestAccountNames(store,result){
   return {...result,...(result.accounts?{accounts:result.accounts.map(current)}:{}),...(result.account?{account:current(result.account)}:{})};
 }
 export async function handleAccountAPI(request,env,dependencies={}){
-  const path=new URL(request.url).pathname,declared=(request.headers.get('X-Harmonious-Capabilities')||'').split(/[\s,]+/),capabilities={questionnaireCapable:declared.includes(QUESTIONNAIRE_CAPABILITY),philosophyCapable:declared.includes(PHILOSOPHY_CAPABILITY),reasoningCapable:declared.includes(REASONING_CAPABILITY),adoptionCapable:declared.includes(ADOPTION_CAPABILITY),premiseCapable:declared.includes(PREMISE_CAPABILITY),reflectionCapable:declared.includes(REFLECTION_CAPABILITY),interactionCapable:declared.includes(INTERACTION_CAPABILITY),counterpartCapable:declared.includes(COUNTERPART_CAPABILITY),argumentCapable:declared.includes(ARGUMENT_CAPABILITY),repliesCapable:declared.includes(REPLIES_CAPABILITY),dialogueCapable:declared.includes(DIALOGUE_CAPABILITY),placementCapable:declared.includes(PLACEMENT_CAPABILITY),facilitationCapable:declared.includes('facilitation-v1'),standstillCapable:declared.includes(STANDSTILL_CAPABILITY)};let cookies=[];
+  const path=new URL(request.url).pathname;
+  const declared=(request.headers.get('X-Harmonious-Capabilities')||'').split(/[\s,]+/);
+  const capabilities={
+    largeLibraryCapable:declared.includes(LARGE_LIBRARY_CAPABILITY),
+    questionnaireCapable:declared.includes(QUESTIONNAIRE_CAPABILITY),
+    philosophyCapable:declared.includes(PHILOSOPHY_CAPABILITY),
+    reasoningCapable:declared.includes(REASONING_CAPABILITY),
+    adoptionCapable:declared.includes(ADOPTION_CAPABILITY),
+    premiseCapable:declared.includes(PREMISE_CAPABILITY),
+    reflectionCapable:declared.includes(REFLECTION_CAPABILITY),
+    interactionCapable:declared.includes(INTERACTION_CAPABILITY),
+    counterpartCapable:declared.includes(COUNTERPART_CAPABILITY),
+    argumentCapable:declared.includes(ARGUMENT_CAPABILITY),
+    repliesCapable:declared.includes(REPLIES_CAPABILITY),
+    dialogueCapable:declared.includes(DIALOGUE_CAPABILITY),
+    placementCapable:declared.includes(PLACEMENT_CAPABILITY),
+    facilitationCapable:declared.includes('facilitation-v1'),
+    standstillCapable:declared.includes(STANDSTILL_CAPABILITY)
+  };
+  let cookies=[];
   if(!accountConfiguration(env))return accountResponse({error:'Sign-in is being set up. Please return soon.',configured:false},503);
   const auth=dependencies.auth||new AccountAuth(env),store=dependencies.store||new SupabaseStore(env);
   try{
@@ -120,7 +146,7 @@ export async function handleAccountAPI(request,env,dependencies={}){
     if(path==='/api/session'&&request.method==='GET')return accountResponse({actor:session.actor?{id:session.actor.id,name:session.actor.name}:null,canManageTestAccounts:canManageTestAccounts(env,session.actor),configured:true,signup:accountSignupConfiguration(env)},200,cookies);
     if(!session.actor)throw new AccountError('Sign in to open your maps.',401);
     const participant=request.headers.get('X-Harmonious-Participant'),grantVersion=Number(request.headers.get('X-Harmonious-Grant-Version'));
-    const facilitation=new FacilitationAPI(store,auth,env,session.actor);
+    const facilitation=new FacilitationAPI(store,auth,env,session.actor,capabilities);
     if(path.startsWith('/api/facilitation')||participant){
       if(!capabilities.facilitationCapable)throw new AccountError('Refresh Harmonious before using facilitation.',409);
       if(participant){
@@ -133,11 +159,15 @@ export async function handleAccountAPI(request,env,dependencies={}){
       throw new AccountError('Not found.',404);
     }
     if(path==='/api/activity'&&request.method==='GET'){const query=new URL(request.url).searchParams;return accountResponse(await handleActivity(store,session.actor,'list',{filter:query.get('filter')||'all',cursor:query.get('cursor')}),200,cookies);}
-    if(['/api/activity/open','/api/activity/read','/api/activity/mute'].includes(path)&&request.method==='POST')return accountResponse(await handleActivity(store,session.actor,path.split('/').at(-1),await accountBody(request,16384)),200,cookies);
+    if(['/api/activity/open','/api/activity/read','/api/activity/mute'].includes(path)&&request.method==='POST'){
+      const result=await handleActivity(store,session.actor,path.split('/').at(-1),await accountBody(request,16384));
+      if(result.workspaceEnvelope&&!capabilities.largeLibraryCapable)checkLegacyMapCount(result.workspaceEnvelope.workspace);
+      return accountResponse(result,200,cookies);
+    }
     if(path==='/api/admin/test-accounts'&&request.method==='GET')return accountResponse(await currentTestAccountNames(store,await new TestAccounts(auth).list(session.actor,Number(new URL(request.url).searchParams.get('page')||1))),200,cookies);
     if(path==='/api/admin/test-accounts'&&request.method==='POST')return accountResponse(await new TestAccounts(auth).create(session.actor,await accountBody(request,4096)),201,cookies);
     if(path==='/api/admin/test-accounts/reset'&&request.method==='POST')return accountResponse(await currentTestAccountNames(store,await new TestAccounts(auth).reset(session.actor,await accountBody(request,4096))),200,cookies);
-    if(path==='/api/maps/delete'&&request.method==='POST')return accountResponse(await deleteAccountMap(store,session.actor,await accountBody(request,4096)),200,cookies);
+    if(path==='/api/maps/delete'&&request.method==='POST')return accountResponse(await deleteAccountMap(store,session.actor,await accountBody(request,4096),capabilities),200,cookies);
     if(path==='/api/workspace'&&request.method==='GET'){
       const data=await accountWorkspace(store,session.actor,capabilities);
       if(!data.workspace.maps.length&&!declared.includes(MAP_DELETION_CAPABILITY)){

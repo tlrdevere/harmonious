@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {clientAssets} from '../scripts/client-assets.mjs';
+import {initialAccountChanges} from '../worker/account-policy.mjs';
+import {handleAccountAPI,saveAccountChanges} from '../worker/account-api.mjs';
+import {alice,bob,memoryStore,seedActor,view} from './accounts.test.mjs';
+import {openPortable} from './open-portable.mjs';
+
+const {chromium}=await import(pathToFileURL(process.env.HARMONIOUS_PLAYWRIGHT));
+const assets=await clientAssets(),store=memoryStore(),errors=[];
+const env={APP_ORIGIN:'https://harmonious.example',SUPABASE_URL:'https://test.supabase.co',SUPABASE_PUBLISHABLE_KEY:'test-public',SUPABASE_SECRET_KEY:'test-server',SIGNUP_MODE:'public'};
+const auth={identify:async()=>({actor:bob,cookies:[]})};
+await seedActor(store,alice);
+await saveAccountChanges(store,alice.id,Array.from({length:99},(_,i)=>{
+  const change=initialAccountChanges(alice)[1];
+  Object.assign(change.value,{name:'Shared map '+i,visibility:'shared'});
+  return change;
+}));
+
+const browser=await chromium.launch({headless:true,channel:process.env.HARMONIOUS_BROWSER});
+try{
+  const page=await browser.newPage();
+  page.on('pageerror',e=>errors.push(e.message));
+  page.setDefaultTimeout(12000);
+  await page.route('**/*',async route=>{
+    const req=route.request(),url=new URL(req.url());
+    if(url.origin!==env.APP_ORIGIN)return route.abort();
+    if(!url.pathname.startsWith('/api/')){
+      const asset=assets[url.pathname];
+      return asset?route.fulfill({body:asset.body,contentType:asset.type}):route.fulfill({status:404});
+    }
+    const response=await handleAccountAPI(new Request(url,{method:req.method(),headers:req.headers(),body:req.postDataBuffer()}),env,{store,auth});
+    if(!response.ok)errors.push([url.pathname,response.status]);
+    await route.fulfill({status:response.status,contentType:'application/json',body:await response.text()});
+  });
+
+  // The starter is map 101 installation-wide, but only Bob's 100th visible map.
+  await page.goto(env.APP_ORIGIN+'/#library=maps');
+  await page.locator('#library-create').getByRole('button',{name:'Create map',exact:true}).click();
+  await page.locator('#map-name-input').fill('Private questionnaire');
+  await page.locator('#map-start-input').selectOption('questionnaire');
+  await page.locator('#confirm-map').click();
+  await page.locator('#questionnaire-rating-1').selectOption('3');
+  await page.locator('#questionnaire-save-draft').click();
+  await page.locator('#questionnaire-dialog').waitFor({state:'hidden'});
+  await page.reload();
+  await page.locator('#map-heading').filter({hasText:'Private questionnaire'}).waitFor();
+  const saved=(await view(store,bob)).workspace;
+  assert.equal(saved.maps.length,101);
+  assert.equal(saved.maps.find(m=>m.questionnaire)?.questionnaire.status,'draft');
+  assert.equal((await view(store,alice)).workspace.maps.length,100);
+
+  const pending=page.waitForEvent('download');
+  await page.locator('.account-controls>summary').click();
+  await page.locator('#download-workspace').click();
+  const download=await pending,buffer=await readFile(await download.path());
+  await download.delete();
+  assert.deepEqual(JSON.parse(buffer).maps,saved.maps);
+  const file={name:'library.json',mimeType:'application/json',buffer};
+  const portable=await browser.newPage();
+  portable.on('pageerror',e=>errors.push(e.message));
+  await openPortable(portable,'Harmonious-radial.html');
+  await portable.locator('#workspace-file').setInputFiles(file);
+  await portable.locator('#storage-status').filter({hasText:'Workspace file opened'}).waitFor();
+  assert.equal(await portable.locator('#map-select option:not([value=""])').count(),101);
+
+  page.once('dialog',dialog=>dialog.accept());
+  const imported=page.waitForResponse(r=>r.url().endsWith('/api/workspace')&&r.request().method()==='PUT');
+  await page.locator('#workspace-file').setInputFiles(file);
+  assert.equal((await imported).status(),200);
+  const copies=(await view(store,bob)).workspace.maps.filter(m=>m.name.endsWith(' (imported)'));
+  assert.equal(copies.length,101);
+  assert(copies.every(m=>m.ownerId===bob.id&&m.visibility==='private'&&!m.questionnaire&&!saved.maps.some(source=>source.id===m.id)));
+  assert.equal((await view(store,alice)).workspace.maps.length,100);
+  assert.deepEqual(errors,[]);
+}finally{
+  await browser.close();
+}
+console.log('Large library browser checks passed for first access, questionnaire, reload, portable backup and private imports.');

@@ -25,7 +25,6 @@ export function upgradeWorkspace(workspace){
   return workspace;
 }
 export function createOwnedMap(workspace,{name,ownerId,personName,mapType='personal',fromMapId=null}){
-  if(workspace.maps.length>=100)throw Error('This prototype supports up to 100 maps per workspace.');
   if(!name?.trim())throw Error('Enter a map name.');if(!['personal','reference'].includes(mapType))throw Error('Choose a map type.');
   let person=workspace.participants.find(p=>p.id===ownerId);if(!person){if(!personName?.trim())throw Error('Enter the participant or creator’s name.');person={id:adoptionId('participant'),name:personName.trim()};}
   const source=fromMapId?workspace.maps.find(m=>m.id===fromMapId&&!m.unavailable):null;if(fromMapId&&!source)throw Error('The starting map is unavailable.');
