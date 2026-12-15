@@ -25,13 +25,21 @@ Phase 1F checks session handling, permissions on the Worker 73 schema and each p
 The [production readiness review](production-readiness.md) on `feature/phase-1-scalability` at `724a2a8` rehearsed all six pending migrations and a fallback compatible with larger libraries. A local permission correction addresses excess privileges on two hosted ID counters. The beta and promotion guard remain unchanged. Keep Worker 73 live until the owner authorizes a release. The next product priority remains mobile Outline and conversation improvements.
 
 1. Address the installation-wide 100-map limit, load only the records each view needs, and review permissions, recovery and security.
-2. Improve mobile map building in Outline. Explore a conversation view with direct replies, linked source claims and a page for ongoing exchanges.
+2. Improve mobile map building in Outline. Keep questions, requests and conversations connected to a specific worldview claim. People can respond with an existing node or create one in their own map. See the [Phase 2A assessment](phase-2a-usability.md).
 3. Develop the visual direction with the owner. Explore idea-first browsing, profile visibility, onboarding, compass-led discovery, searchable directories and a simpler map chooser.
 4. Prepare for public use. Review the audience for existing beta maps, sign-in options, the new domain, account controls, reporting and blocking, accessibility, service monitoring and a separate testing environment.
 5. Design invite-only communities with scoped maps, questionnaires, compasses, conversations, facilitator roles and membership controls.
 6. Explore additional questionnaires, authoring tools, scoring versions and participant feedback on how accurately the compass represents them.
 7. Test the interaction process and Argument canvases. Consider additional question and request types, map revision history, and ways to learn whether people understand one another more accurately after a discussion.
 8. Revisit consensus views, profile options and native phone apps after testing. Keep worldview import and export available for earlier consideration alongside mobile authoring.
+
+### Phase 2 — Mobile Outline and conversations
+
+**Phase 2A complete, December 15.** The [assessment and screenshots](phase-2a-usability.md) at `6fbe9f1` on `feature/phase-2-mobile-conversations` cover the Phase 1 revision `b4725bb`. Preflight and eight focused suites passed. Fictional browser walkthroughs found lost editing context, a duplicate-node risk in the separate reason review and different audiences for a shared node and its two-person discussion. Real phone keyboards and participant usability remain untested. No interface or production changes were made.
+
+**Next decision — Phase 2B approval.** Keep the parent visible while editing in mobile Outline, restore the selected card, make repeated additions easier and fix narrow-screen navigation. For 2C and 2D, keep the original node, addressed message and optional referenced node distinct. Show who can see a new map node before sending. Include questions alongside disputes while retaining each workflow’s rules.
+
+Future group discussions may happen within pods, among followers or publicly. Keep each discussion tied to its source node and scope it to its own audience. Separate permission to read, reply and receive notifications. Sharing a node more widely must never make earlier conversations public. Audience rules and implementation remain open for a later phase.
 
 ### Consensus pods as a view
 
