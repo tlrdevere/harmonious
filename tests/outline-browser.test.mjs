@@ -54,7 +54,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.
 const browser=await chromium.launch({headless:true,channel:process.env.HARMONIOUS_BROWSER||'msedge'});
 try{
   await mkdir('build/design-review',{recursive:true});
-  const context=async(actor,width=1440)=>{const c=await browser.newContext({viewport:{width,height:1000},reducedMotion:'reduce',extraHTTPHeaders:{'x-test-actor':actor}}),p=await c.newPage();p.setDefaultTimeout(12000);p.on('pageerror',e=>errors.push(e.stack||e.message));return p;};
+  const context=async(actor,width=1440)=>{const c=await browser.newContext({viewport:{width,height:1000},isMobile:width<=700,hasTouch:width<=700,reducedMotion:'reduce',extraHTTPHeaders:{'x-test-actor':actor}}),p=await c.newPage();p.setDefaultTimeout(12000);p.on('pageerror',e=>errors.push(e.stack||e.message));return p;};
   const a=await context('alice'),b=await context('bob'),phone=await context('alice',390);
   const body=p=>p.locator('body'),outline=p=>p.locator('#outline-map'),mapCard=(p,id)=>p.locator('#outline-map [data-outline-node="'+id+'"]');
   const pop=p=>p.locator('.discussion-popover'),button=(p,name)=>pop(p).getByRole('button',{name,exact:true});
@@ -62,7 +62,7 @@ try{
   const workspace=async()=>((await view(store,alice)).workspace),node=async id=>(await workspace()).maps.find(m=>m.id===aMap.id).nodes.find(n=>n.id===id);
   const choose=async(p,name)=>{await p.locator('#presentation-'+name).click();await p.locator('body[data-presentation="'+name+'"]').waitFor();};
   const openNode=async(p,id)=>{await mapCard(p,id).getByRole('button',{name:'Open node',exact:true}).click();};
-  const noOverflow=async p=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Outline must not require horizontal panning.');
+  const noOverflow=async p=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),'Outline must not require horizontal panning.');
 
   // Defaults, old links, explicit preference and resize are presentation-only.
   await a.goto(origin+'/#map='+aMap.id);await a.locator('#editor-main').waitFor();
@@ -151,7 +151,91 @@ try{
   }
   // A source unavailable to this account cannot leak through a direct route.
   await a.goto(origin+'/#'+new URLSearchParams({source:hiddenMapId,layout:'outline'}));await a.locator('#library-workspace').waitFor();assert.doesNotMatch(await body(a).innerText(),/PRIVATE OUTLINE SOURCE|SECRET SOURCE WORDING/);
+  // Touch authoring through the account API. Exercise the app's positioning
+  // even on browsers that do not automatically anchor scrolling on DOM changes.
+  const m=await context('alice',390),parent=mapCard(m,at.nodeId),add=parent.locator('[data-outline-action=add]');
+  const onScreen=async locator=>assert(await locator.evaluate(el=>{
+    const box=el.getBoundingClientRect();return box.height>0&&box.top>=0&&box.bottom<=innerHeight;
+  }),String(locator)+' should be visible without scrolling.');
+  const focused=async locator=>assert(await locator.evaluate(el=>el===document.activeElement),String(locator)+' should have focus.');
+  await m.setViewportSize({width:390,height:844});await m.goto(origin+'/#map='+aMap.id);await parent.waitFor();
+  await m.addStyleTag({content:'*{overflow-anchor:none!important}'});
+  await outline(m).getByRole('button',{name:'Expand all'}).tap();
+  const count=await outline(m).locator('[data-outline-node]').count(),initialWrites=writes.length;
+  await parent.evaluate(el=>el.scrollIntoView({block:'center'}));
+  const top=(await parent.boundingBox()).y;
+  await add.tap();await focused(m.locator('#child-title'));await onScreen(parent);await onScreen(m.locator('#child-title'));
+  assert.equal(await outline(m).locator('[data-outline-node]').count(),count,'The unfinished child has no selectable card.');
+  await m.locator('#child-title').fill('Disposable draft');
+  m.once('dialog',d=>d.dismiss());await mapCard(m,'goal').locator('[data-outline-action=edit]').tap();
+  assert.equal(await m.locator('#child-title').inputValue(),'Disposable draft');
+  await m.locator('#cancel-child').tap();await focused(add);
+  assert(Math.abs((await parent.boundingBox()).y-top)<2,'Cancel returns to the same position.');
+  assert.equal(writes.length,initialWrites);
+  await parent.locator('[data-outline-action=branch]').tap();
+  await onScreen(outline(m).getByRole('button',{name:'Back to all frames'}));
+  assert.equal(await mapCard(m,'goal').count(),0);
+  await outline(m).getByRole('combobox',{name:'Jump to frame'}).selectOption('goal');
+  await focused(mapCard(m,'goal'));await onScreen(mapCard(m,'goal').locator('h2'));
+  const deep=mapCard(m,ids.Alice['Deep topic 8']);
+  await deep.locator('.outline-parent').tap();await focused(mapCard(m,ids.Alice['Deep topic 7']));
+  await deep.locator('[data-outline-action=edit]').tap();await m.locator('.node-face-done').tap();
+  await focused(deep.locator('[data-outline-action=edit]'));
+  await outline(m).getByRole('button',{name:'Collapse all'}).tap();assert.equal(await deep.count(),0);
+  await openNode(m,at.nodeId);await m.locator('#outline-map-detail').getByRole('button',{name:'Inspect details'}).tap();
+  assert.doesNotMatch(await m.locator('#connection-list').innerText(),/Collapsed/);
+  await m.locator('#connection-list').getByRole('button',{name:'Show in Outline'}).tap();
+  const destination=mapCard(m,ids.Alice['Alice action']);await focused(destination);await onScreen(destination.locator('h3'));
+
+  // A failed autosave can be retried here. A new sibling must reuse the
+  // original parent, pass normal validation and start with a fresh relationship.
+  const another=m.locator('.outline-add-another'),retry=m.locator('.outline-editor-bar').getByRole('button',{name:'Retry save'});
+  const titles=['The first early bus','The second early bus','The third early bus'];
+  await outline(m).getByRole('button',{name:'Expand all'}).tap();
+  await add.tap();await m.locator('#child-title').fill(titles[0]);await m.locator('#child-relationship').selectOption('reason');
+  failNextWrite=true;await m.locator('#child-submit').tap();await retry.waitFor();await onScreen(retry);await onScreen(m.locator('#title'));
+  assert.equal(await m.locator('#title').inputValue(),titles[0]);assert.equal(writes.length,initialWrites);
+  await retry.tap();await saved(m);await another.waitFor();await onScreen(another);
+  assert.equal(writes.length,initialWrites+1);
+  await m.locator('#title').fill('   ');await another.tap();
+  const validation=m.locator('.outline-save-state.error').filter({hasText:'Enter a title.'});
+  await validation.waitFor();await onScreen(validation);await focused(m.locator('#title'));
+  assert.equal(await m.locator('#child-form').isVisible(),false,'Invalid edits prevent leaving the current node.');
+  await m.locator('#title').fill(titles[0]);await m.locator('#summary').fill('Updated before starting the second child.');
+  for(const title of titles.slice(1)){
+    await another.tap();await focused(m.locator('#child-title'));await onScreen(parent);
+    assert.equal(await m.locator('#child-title').inputValue(),'');
+    assert.notEqual(await m.locator('#child-relationship').inputValue(),'reason');
+    await m.locator('#child-title').fill(title);await m.locator('#child-submit').tap();await another.waitFor();
+    await onScreen(another);await onScreen(m.locator('#title'));
+  }
+  await m.locator('.node-face-done').tap();await saved(m);
+  const result=(await workspace()).maps.find(map=>map.id===aMap.id),siblings=result.nodes.filter(n=>titles.includes(n.title));
+  assert.deepEqual(siblings.map(n=>n.title),titles);
+  assert(siblings.every(n=>n.parent===at.nodeId));assert.equal(siblings[0].summary,'Updated before starting the second child.');
+  assert.deepEqual(result.relations.filter(e=>siblings.some(n=>n.id===e.from)).map(e=>[e.type,e.from,e.to]),[['reason',siblings[0].id,at.nodeId]]);
+  await focused(mapCard(m,siblings[2].id));await onScreen(mapCard(m,siblings[2].id).locator('h3'));
+  await m.setViewportSize({width:320,height:640});
+  const search=outline(m).getByRole('searchbox');await search.fill(titles[2]);
+  await mapCard(m,siblings[2].id).locator('[data-outline-action=add]').tap();
+  await onScreen(m.locator('#child-title'));await onScreen(m.locator('#cancel-child'));await noOverflow(m);
+  await m.locator('#cancel-child').tap();assert.equal(await search.inputValue(),titles[2]);
+  await m.goto(origin+'/#'+new URLSearchParams({source:bMap.id,node:bt.nodeId,layout:'outline'}));
+  await m.locator('#outline-source').waitFor();await noOverflow(m);
+  assert.equal(await m.locator('#outline-source [data-outline-action=add]').count(),0);
+  // Later frames and their children may both lie past the initial 120 cards.
+  await edit(store,alice,ws=>{
+    for(let i=0;i<120;i++)addNode(ws,alice,'Transit route '+i).parent='status';
+    synchronizeIdeas(ws,ws.maps.find(map=>map.id===aMap.id));
+  });
+  await m.goto(origin+'/?large#map='+aMap.id);await parent.waitFor();
+  assert.equal(await mapCard(m,'goal').count(),0);
+  await outline(m).getByRole('combobox',{name:'Jump to frame'}).selectOption('goal');
+  await focused(mapCard(m,'goal'));await onScreen(mapCard(m,'goal').locator('h2'));
+  await mapCard(m,ids.Alice['Alice goal']).waitFor();
+  await mapCard(m,'goal').locator('[data-outline-action=add]').tap();await onScreen(m.locator('#child-title'));
+  await m.locator('#cancel-child').tap();await focused(mapCard(m,'goal').locator('[data-outline-action=add]'));
   assert.deepEqual(errors,[]);
-  console.log('Outline browser checks passed: desktop/mobile defaults, routing and data identity, draft handoff, node authoring/confidence, explicit counterparts and unlink, shared argument replies/standstill, source and pod permissions, narrow layout and private-source isolation.');
+  console.log('Outline browser checks passed: desktop/mobile defaults, routing and data identity, draft handoff, inline touch editing and siblings, retry, focus and navigation, node confidence, explicit counterparts and unlink, shared argument replies/standstill, source and pod permissions, narrow layout and private-source isolation.');
 }catch(error){for(const [index,page]of browser.contexts().flatMap(c=>c.pages()).entries()){await page.screenshot({path:'build/design-review/outline-failure-'+index+'.png',fullPage:true});console.error((await page.locator('body').innerText()).slice(-5000));}console.error('Browser errors:',errors);throw error;}
 finally{await browser.close();await new Promise(r=>server.close(r));}

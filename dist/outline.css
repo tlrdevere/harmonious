@@ -5,6 +5,37 @@
 .outline-toolbar,.outline-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .outline-toolbar input{flex:1;min-width:160px;max-width:500px}
 .outline-list{display:grid;gap:12px}
+.outline-flow{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.outline-flow>.outline-list{display:contents}
+.outline-flow .outline-card{scroll-margin-block:12px}
+.outline-flow .outline-card:focus-visible{outline:3px solid #287985;outline-offset:2px}
+#outline-map .outline-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#outline-map .outline-toolbar :is(input,select){min-width:0;width:100%;max-width:none}
+#outline-map .outline-parent{color:#215966;background:transparent;border:0;padding:0 8px 0 0;font-weight:600;font-size:.88rem}
+#outline-map .outline-parent::before{content:"↑ "}
+#outline-map .outline-breadcrumb{margin:0;font-size:.9rem}
+#outline-map .outline-card h3{margin-bottom:0}
+#outline-map .outline-actions{gap:6px}
+#outline-map .outline-actions [data-outline-action=add]{background:#e3f2ef;border-color:#a8d4ca;color:#144f4a}
+#outline-map .outline-actions [data-outline-action=add]:hover{background:#d1ece6}
+#outline-map-detail{margin:0;overflow-wrap:anywhere;scroll-margin-top:10px}
+#outline-map-detail:not(:has(> :not(.outline-editor-bar,[hidden]))){display:none}
+#outline-map-detail>:is(.on-map-actions,#inspector,.node-face-editor){margin:0}
+.outline-editor-bar{display:none}
+#outline-map-detail:has(#node-face-editor:not([hidden])) .outline-editor-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.outline-save-state{font-size:.85rem;color:#405c6e}
+.outline-save-state.error{color:#91221f;font-weight:600}
+#outline-map .outline-add-another{font-size:.9rem;color:#14554e;background:#e3f2ef;border-color:#a8d4ca;text-align:left}
+#outline-map-detail .node-face-heading{top:0;padding:4px 0}
+#outline-map-detail :is(input,textarea,select,button){scroll-margin-block:64px}
+#outline-map-detail .node-face-editor{padding:12px;border-top:4px solid var(--accent)}
+#outline-map-detail #child-parent{font-size:1rem;font-weight:600;color:#203449;margin:6px 0}
+#outline-map-detail #child-form .form-actions{position:sticky;bottom:0;gap:8px;flex-wrap:wrap;padding-block:6px;background:white;z-index:1}
+#outline-map-detail #child-form .form-actions button{min-width:0}
+.outline-flow:has(.node-face-editor:not([hidden])) .outline-card.selected>:is(.outline-actions,.outline-wording,details,small,.node-confidence){display:none}
+@media(min-width:701px){
+ #outline-map .outline-toolbar{grid-template-columns:minmax(160px,1fr) minmax(140px,240px) auto auto}
+}
 .outline-card{position:relative;min-width:0;border:1px solid #cfdae6;border-left:4px solid #477aa0;border-radius:12px;background:white;padding:16px;margin-left:calc(var(--outline-depth,0)*12px);overflow-wrap:anywhere}
 .outline-card[data-frame=status]{border-top:3px solid #edaaa6}.outline-card[data-frame=action]{border-top:3px solid #a3c6e9}.outline-card[data-frame=goal]{border-top:3px solid #a6cba1}
 .outline-card.selected,.outline-card[aria-current=true]{outline:2px solid #2d637d;outline-offset:2px}
@@ -58,4 +89,24 @@ body[data-presentation=outline] .outline-node>.facilitator-node-badge{position:s
  body[data-presentation=outline] :is(.definition-dialog,.adoption-dialog,.topic-focus-dialog,dialog){max-width:calc(100vw - 20px);box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:auto}
  body[data-presentation=outline] .workspace-header h1{font-size:24px}
  body[data-presentation=outline] .toolbar{align-items:flex-start}
+}
+
+/* Outline navigation. Keep the picker readable as map-specific actions come and go. */
+@media(max-width:760px){
+ body[data-presentation=outline] #editor-main .map-switcher{padding:0;flex-wrap:wrap;align-items:stretch}
+ body[data-presentation=outline] #editor-main .map-switcher select{flex:1 1 11rem;min-width:min(100%,11rem);min-height:44px;font-size:16px}
+ body[data-presentation=outline] #editor-main .map-switcher button{flex:1 1 min-content;max-width:100%;white-space:normal;min-height:44px}
+ body[data-presentation=outline] #editor-main .map-view-options>summary,
+ body[data-presentation=outline] .reference-stage>.topic-source-options>summary{padding:12px;min-height:44px}
+ body[data-presentation=outline] .participation-workspace>:is(button,.field-help){margin-inline:12px}
+ body[data-presentation=outline] .participation-workspace>button{align-self:flex-start;min-height:44px}
+ body[data-presentation=outline] :is(.participation-heading,.participation-subnav){padding-inline:12px;gap:8px;overflow-wrap:anywhere}
+ body[data-presentation=outline] .participation-subnav>div{flex-wrap:wrap;flex:1 1 auto;min-width:0}
+ body[data-presentation=outline] .participation-subnav button{flex:1 1 min-content;padding:6px;white-space:normal;overflow-wrap:normal;line-height:1.25}
+ body[data-presentation=outline] :is(.participation-subnav,.participation-heading,.reference-heading,.reference-toolbar) button,
+ body[data-presentation=outline] .pod-controls select{max-width:100%;min-height:44px}
+ body[data-presentation=outline] :is(.reference-heading,.pod-controls){overflow-wrap:anywhere}
+}
+@media(max-width:520px){
+ body[data-presentation=outline] #editor-main .map-switcher select{flex-basis:100%}
 }

@@ -152,6 +152,21 @@ function update({anchor=null,fit=false,instant=false}={}){
 
 function settle(){if(animation){cancelAnimationFrame(animation);animation=0;}}
 function closeInspector(force=false){if(!force&&!allowLeave())return false;const id=childDraft?.parent||selected,hadChild=!!childDraft;faceEditor.hide();selected=null;dirty=false;connectionDirty=false;childDraft=null;if(hadChild){result=layoutForest(nodes,roots,expanded,relations);positions=result.positions;}activeRelation=null;activeConnectionKey=null;connectionMenu.hide();nodeActions.hide();$('inspector').hidden=true;$('connection-form').hidden=true;$('child-form').hidden=true;if(result){syncCards();draw();}elements.get(id)?.main.focus({preventScroll:true});workspaceController.status();return true;}
+// Only an explicit finish should restore the originating row. Navigation and
+// account changes also close the inspector and must keep their own focus.
+function finishNode(force=false){
+  const id=childDraft?.parent||selected;
+  if(closeInspector(force)&&id)workspaceController.presentation?.revealMapNode(id,true);
+}
+function finishEdit(){
+  if(workspaceController.editor.flushDraft())return true;
+  // Only move focus on explicit actions. Background autosave also validates.
+  if(faceEditor.form?.reportValidity()&&workspaceController.presentation?.outline){
+    if(!$('title').value.trim())$('title').focus();
+    else $('saved').scrollIntoView({block:'nearest'});
+  }
+  return false;
+}
 function refreshKindFields(){
   if(!selected)return;const n=nodeById(selected),kind=$('kind').value,isRoot=n.parent===null;
   $('kind-group').hidden=true;$('structural-group').hidden=true;$('time-group').hidden=true;$('confidence-group').hidden=kind!=='position'||isRoot;
@@ -217,6 +232,10 @@ function focusNodes(ids){
 function revealConnection(id,otherOnly=false){
   const e=relations.find(e=>e.id===id);if(!e)return;
   const other=e.from===selected?e.to:e.from;
+  if(workspaceController.presentation?.outline){
+    if(openOutlineNode(other,'reveal'))workspaceController.presentation.revealMapNode(other);
+    return;
+  }
   if(otherOnly&&!allowLeave())return;
   expanded=revealPath(nodes,e.from,revealPath(nodes,e.to,expanded));
   if(otherOnly){selected=other;loadInspector();}activeRelation=id;
@@ -246,17 +265,18 @@ function removeConnection(id,key){
 }
 function renderConnections(){
   if(!selected)return;const edges=connectedEdges(selected);$('connection-count').textContent=String(edges.length);$('connection-list').replaceChildren();
-  const hidden=edges.filter(e=>!result.positions.has(e.from)||!result.positions.has(e.to)).length;
+  const outline=workspaceController.presentation?.outline;
+  const hidden=outline?0:edges.filter(e=>!result.positions.has(e.from)||!result.positions.has(e.to)).length;
   $('connection-note').textContent=edges.length?(hidden?`${hidden} ${hidden===1?'connection leads':'connections lead'} into collapsed branches. Use “Show on map” to reveal both ends.`:'Additional connections beyond the parent and child links.'):'No additional connections yet.';
   for(const edge of edges){
     const item=document.createElement('div');item.className=`connection-item${activeRelation===edge.id?' active':''}`;const outgoing=edge.from===selected,other=nodeById(outgoing?edge.to:edge.from);
     const direction=document.createElement('div');direction.className='connection-direction';direction.textContent=`${RELATION_TYPES[edge.type].directed?(outgoing?'Outgoing':'Incoming'):'Two-way'} · ${RELATION_TYPES[edge.type].label}`;
     const target=document.createElement('button');target.type='button';target.className='connection-target-button';target.textContent=other.title;target.title=relationSentence(edge);target.addEventListener('click',()=>revealConnection(edge.id,true));
-    const location=document.createElement('div');location.className='connection-location';location.textContent=nodeById(frameOf(nodes,other.id)).title+(result.positions.has(other.id)?'':' · Collapsed');
+    const location=document.createElement('div');location.className='connection-location';location.textContent=nodeById(frameOf(nodes,other.id)).title+(outline||result.positions.has(other.id)?'':' · Collapsed');
     item.append(direction,target,location);
     if(edge.note){const note=document.createElement('p');note.className='connection-note-text';note.textContent=edge.note;item.append(note);}
     const actions=document.createElement('div');actions.className='connection-actions';
-    const show=document.createElement('button');show.textContent='Show on map';show.type='button';show.addEventListener('click',()=>revealConnection(edge.id));
+    const show=document.createElement('button');show.textContent=outline?'Show in Outline':'Show on map';show.type='button';show.addEventListener('click',()=>revealConnection(edge.id));
     const edit=document.createElement('button');edit.textContent='Edit';edit.type='button';edit.addEventListener('click',()=>editConnection(edge.id));
     const remove=document.createElement('button');remove.textContent='Remove';remove.type='button';remove.className='delete-connection';remove.setAttribute('aria-label',`Remove connection: ${relationSentence(edge)}`);remove.addEventListener('click',()=>removeConnection(edge.id,visibleNodePairKey(edge.from,edge.to)));
     actions.append(show);if(workspaceController.canEditMap(workspaceController.activeMap()))actions.append(edit,remove);item.append(actions);$('connection-list').append(item);
@@ -280,6 +300,23 @@ function refreshConnectionTypes(preferred=null){
   $('connection-hint').textContent=!from||!to?'Choose the other node first.':!types.length?'This pairing uses the other direction. Try changing “From this node” to “To this node,” or vice versa.':frameOf(nodes,from)===frameOf(nodes,to)?'A connection within this frame.':'A connection between frames.';
   $('connection-error').textContent='';
 }
+function openOutlineNode(id,action){
+  if(!nodes.some(n=>n.id===id))return false;
+  expanded=revealPath(nodes,id,expanded);update({instant:true});
+  selectNode(id);
+  if(selected!==id)return false;
+  if(action==='edit')openNodeInspector('edit');
+  else if(action==='add')addChild();
+  else if(action==='confidence')showConfidence(id);
+  else if(action==='reveal'){nodeActions.hide();$('inspector').hidden=true;}
+  return true;
+}
+function addSibling(){
+  const parent=nodeById(selected)?.parent;
+  if(!parent||childDraft||!workspaceController.presentation?.outline||workspaceController.account?.blocked||workspaceController.account?.facilitator?.context||
+    !workspaceController.canEditMap(workspaceController.activeMap()))return;
+  if(finishEdit())openOutlineNode(parent,'add');
+}
 function addChild(){
   if(workspaceController.account?.facilitator?.context&&workspaceController.workspaceDirty){workspaceController.message('Review this facilitator contribution before adding another node.');return;}
   if(!selected||!workspaceController.canEditMap(workspaceController.activeMap())||!allowLeave())return;
@@ -294,7 +331,12 @@ function discardChild(){
   loadInspector(mode==='inspect'?'inspect':'edit');$('inspector').hidden=!panelOpen;update({instant:true});settle();positions=result.positions;camera=previousCamera;
   const p=positions.get(parent);if(p&&parentPosition){camera.x+=(parentPosition.x-p.x)*camera.z;camera.y+=(parentPosition.y-p.y)*camera.z;}draw();
 }
-function cancelChild(){if(!childDraft)return;discardChild();nodeActions.show(nodeById(selected));draw();elements.get(selected)?.main.focus({preventScroll:true});workspaceController.status();}
+function cancelChild(){
+  if(!childDraft)return;
+  discardChild();
+  if(workspaceController.presentation?.outline)finishNode(true);
+  else{nodeActions.show(nodeById(selected));draw();elements.get(selected)?.main.focus({preventScroll:true});workspaceController.status();}
+}
 $('cancel-child').onclick=cancelChild;
 $('child-form').addEventListener('input',()=>{if(childDraft){childDraft.node.title=$('child-title').value.trim()||'New child node';childDraft.node.summary=$('child-summary').value.trim();} $('child-error').textContent='';workspaceController.status();});
 $('child-form').addEventListener('submit',event=>{
@@ -306,9 +348,15 @@ $('child-form').addEventListener('submit',event=>{
     Object.assign(node,{title,summary:$('child-summary').value.trim(),details:$('child-details').value.trim(),sourceTitle:$('child-source-title').value.trim(),sourceUrl:$('child-source-url').value.trim(),confidence:$('child-confidence').value===''?null:Number($('child-confidence').value)});
     const nextNodes=[...nodes,node],nextRelations=relation?[...relations,relation]:relations;validateGraph(nextNodes,roots,nextRelations);
     faceEditor.hide();nodes=nextNodes;relations=nextRelations;childDraft=null;dirty=false;expanded.add(parent);selected=node.id;nodeActions.hide();update({instant:true});loadInspector('edit');showNodeFace($('edit-form'));$('saved').textContent='Node added.';workspaceController.status();
-  }catch(error){$('child-error').textContent=error.message;}
+  }catch(error){
+    $('child-error').textContent=error.message;
+    if(workspaceController.presentation?.outline){
+      if(!$('child-title').value.trim())$('child-title').focus();
+      else $('child-error').scrollIntoView({block:'nearest'});
+    }
+  }
 });
-$('close').addEventListener('click',()=>closeInspector());
+$('close').addEventListener('click',()=>finishNode());
 $('inspect-cosigns').addEventListener('click',()=>{if(selected)workspaceController.exploreNode(workspaceController.activeMapId,selected);});
 $('edit-form').addEventListener('input',()=>{dirty=true;$('saved').textContent='Unsaved changes';$('saved').classList.remove('error');});
 $('edit-form').addEventListener('change',()=>{dirty=true;$('saved').textContent='Unsaved changes';});
@@ -386,13 +434,15 @@ let oldWidth=viewport.clientWidth,oldHeight=viewport.clientHeight;
 new ResizeObserver(()=>{const w=viewport.clientWidth,h=viewport.clientHeight;if(result&&(w!==oldWidth||h!==oldHeight)){settle();positions=result.positions;if(!oldWidth||!oldHeight)camera=fitCamera();else{camera.x+=(w-oldWidth)/2;camera.y+=(h-oldHeight)/2;}draw();}oldWidth=w;oldHeight=h;}).observe(viewport);
 const confidenceScale=attachConfidenceScale($('confidence')),childConfidenceScale=attachConfidenceScale($('child-confidence'));
 const faceEditor=new NodeFaceEditor(viewport,{
-  done:()=>{if(!workspaceController.editor.flushDraft()){faceEditor.form?.reportValidity();return;}closeInspector(true);},
-  cancel:()=>closeInspector()
+  done:()=>{if(finishEdit())finishNode(true);},
+  cancel:()=>finishNode()
 });
 const workspaceController=new WorkspaceController({
-  outlineState:()=>({selected,topicFocus,map:{...workspaceController.activeMap(),nodes:renderNodes(),relations},camera:{...camera},panels:[faceEditor.host,nodeActions.host,connectionMenu.host,$('inspector')]}),
+  // The pending child lives in the single form. Keep it out of Outline
+  // navigation and place the form at its saved parent until submission.
+  outlineState:()=>({selected:childDraft?.parent||selected,topicFocus,map:{...workspaceController.activeMap(),nodes,relations},camera:{...camera},panels:[faceEditor.host,nodeActions.host,connectionMenu.host,$('inspector')]}),
   restoreCamera:value=>{settle();camera={...value};oldWidth=viewport.clientWidth;oldHeight=viewport.clientHeight;draw();},
-  outlineAction:(id,action)=>{expanded=revealPath(nodes,id,expanded);update({instant:true});selectNode(id);if(selected!==id)return;if(action==='edit')openNodeInspector('edit');else if(action==='add')addChild();else if(action==='confidence')showConfidence(id);},
+  outlineAction:openOutlineNode,addSibling,renderConnections,
   getMapData:()=>({nodes,relations}),beforeLeave:allowLeave,hasDraft:()=>dirty||connectionDirty||!!childDraft,hasChildDraft:()=>!!childDraft,
   discardDraft:()=>closeInspector(true),
   updateConfidence:(id,value)=>{const n=nodeById(id);if(!n)return;n.confidence=value;if(selected===id){$('confidence').value=value===null?'':String(value);confidenceScale.sync();}syncCards();draw();},
@@ -413,13 +463,13 @@ const nodeActions=new NodeActions(viewport,{
   draftConfidence:(value,valid)=>{$('confidence').value=value;$('confidence').setCustomValidity(valid?'':'Enter a confidence from 0 to 100.');confidenceScale.sync();dirty=true;$('saved').textContent='Unsaved confidence';},
   cancelConfidence:()=>{const n=nodeById(selected);$('confidence').value=n.confidence===null?'':String(n.confidence);$('confidence').setCustomValidity('');confidenceScale.sync();dirty=[['title','title'],['summary','summary'],['details','details'],['kind','kind'],['source-title','sourceTitle'],['source-url','sourceUrl'],['time-scope','timeScope'],['structural-type','structuralType']].some(([id,key])=>$(id).value.trim()!==(n[key]||''));$('saved').textContent=dirty?'Unsaved changes':'';},
   saveConfidence:value=>{$('confidence').value=value===null?'':String(value);$('confidence').setCustomValidity('');confidenceScale.sync();dirty=true;$('edit-form').requestSubmit();if(dirty)throw Error('Resolve the node fields before saving confidence.');},
-  focusConfidence:()=>elements.get(selected)?.confidence.querySelector('button')?.focus({preventScroll:true}),
+  focusConfidence:()=>workspaceController.presentation?.revealMapNode(selected,true)||elements.get(selected)?.confidence.querySelector('button')?.focus({preventScroll:true}),
   focusBranch:()=>{topicFocus.focus(workspaceController.activeMapId,selected);nodeActions.hide();},canFocusBranch:()=>roots.includes(nodeById(selected)?.parent),
   philosophy:()=>workspaceController.library.definitions.choose({type:'node',mapId:workspaceController.activeMapId,nodeId:selected}),
   addChild,edit:()=>openNodeInspector('edit'),inspect:()=>openNodeInspector('inspect'),remove:()=>{$('remove').click();},
   contributions:id=>workspaceController.library.openSource(workspaceController.activeMapId,id),
   canArgue:id=>{const p=workspaceController.workspace.comparisons.find(p=>p.id===workspaceController.editingRecord);return !!p&&['a','b'].some(s=>p[`${s}MapId`]===workspaceController.activeMapId&&p[`${s}NodeId`]===id);},
-  argue:()=>workspaceController.argument.open(),focusNode:()=>elements.get(selected)?.main.focus()
+  argue:()=>workspaceController.argument.open(),focusNode:()=>workspaceController.presentation?.revealMapNode(selected,true)||elements.get(selected)?.main.focus()
 });
 workspaceController.library.definitions.dialog.addEventListener('close',()=>{if(selected&&!childDraft)renderNodeReading(nodeById(selected));});
 update({fit:true,instant:true});

@@ -31,6 +31,7 @@ export class PresentationUI{
   const context=this.context(),identity=this.identity();this.scrolls.set(context+':'+this.value,scrollY);
   if(value==='outline'){this.cameras.set(identity+':map:'+this.c.activeMapId,this.c.editor.outlineState().camera);for(const canvas of this.canvases())this.cameras.set(this.cameraKey(canvas),{...canvas.camera});}
   this.value=value;document.body.dataset.presentation=value;
+  if(this.c.mode==='individual')this.c.editor.renderConnections();
   try{localStorage.setItem('harmonious-presentation',value);}catch{}
   if(route){const params=new URLSearchParams(location.hash.slice(1));params.set('layout',value);history.pushState(null,'',location.pathname+location.search+'#'+params);}
   this.refresh();
@@ -41,6 +42,11 @@ export class PresentationUI{
   });
  }
  canvases(){return [this.c.canvas,this.c.participation.canvas,this.c.participation.podCanvas,this.c.discussion.dialogue.canvas];}
+ revealMapNode(id,restore=false){
+  if(!this.outline||this.c.mode!=='individual')return false;
+  this.views.get('map').reveal(id,{restore});
+  return true;
+ }
  move(el,host){if(!el||el.parentElement===host)return;if(!this.homes.has(el)){const marker=document.createComment('presentation home');el.before(marker);this.homes.set(el,marker);}host.append(el);}
  restore(el){const marker=this.homes.get(el);if(marker&&el.previousSibling!==marker)marker.after(el);}
  mountPanels(){
@@ -65,6 +71,7 @@ export class PresentationUI{
    this.mountPanels();
    const mode=this.c.mode,active=mode==='individual'?'map':mode==='discover'?'source':mode==='pods'?'pod':mode==='compare'?'comparison':null;
    for(const [kind,view]of this.views){const visible=this.c.ready&&(!this.c.accountMode||!!this.c.account?.actor)&&this.outline&&kind===active;if(view.host.hidden===visible)view.host.hidden=!visible;if(visible)view.render();}
+   if(!this.views.get('map').host.hidden)this.views.get('map').syncEditor();
    this.c.facilitationPresentation?.refresh?.();
   }finally{this.refreshing=false;}
  }
