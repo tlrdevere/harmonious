@@ -351,3 +351,5 @@ body.comparison-full-canvas #comparison-commandbar .comparison-full-status{order
 .agreement-overflow-list button{max-width:100%;white-space:normal;text-align:left;font-size:12px}
 .agreement-pair[hidden],.agreement-overview-layer[hidden],.agreement-marker[hidden],.agreement-overflow[hidden],.agreement-overflow-list button[hidden]{display:none}
 @media(pointer:coarse){.agreement-marker-label{height:44px;font-size:12px}.agreement-marker{height:90px}.agreement-overflow summary{min-height:28px;display:flex;align-items:center}}
+.citation-back{scroll-margin-block-start:12px;margin-block-end:12px;min-height:44px;max-width:100%;white-space:normal}
+.citation-location{margin:0 0 12px;color:#385d70;overflow-wrap:anywhere}

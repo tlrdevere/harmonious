@@ -33,7 +33,12 @@ export class PresentationUI{
   this.value=value;document.body.dataset.presentation=value;
   if(this.c.mode==='individual')this.c.editor.renderConnections();
   try{localStorage.setItem('harmonious-presentation',value);}catch{}
-  if(route){const params=new URLSearchParams(location.hash.slice(1));params.set('layout',value);history.pushState(null,'',location.pathname+location.search+'#'+params);}
+  if(route){
+   const params=new URLSearchParams(location.hash.slice(1));params.set('layout',value);
+   // Keep Back beside a cited node one step away from its message.
+   if(history.state?.citation&&params.has('source'))history.replaceState(history.state,'','#'+params);
+   else history.pushState(null,'',location.pathname+location.search+'#'+params);
+  }
   this.refresh();
   requestAnimationFrame(()=>{
    if(value!==this.value||context!==this.context()||identity!==this.identity())return;

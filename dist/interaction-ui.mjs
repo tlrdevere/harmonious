@@ -113,7 +113,7 @@ export class InteractionUI{
       const ref=r.interaction.reference,accessible=interactionReferenceChoices(ws,r.comparisonId).some(choice=>stableJSON(choice.target)===stableJSON(ref.target));
       if(accessible){
         const box=referencePreview(d,ref.target,{snapshot:ref.snapshot});
-        box.append(interactionButton('Show referenced node',()=>{if(d.canLeave())this.c.library.openSource(ref.target.mapId,ref.target.nodeId);}));
+        box.append(interactionButton('Show referenced node',()=>this.c.library.followCitation(r)));
         host.append(box);
       }else host.append(interactionEl('p','Reference no longer available','field-help'));
     }
@@ -230,12 +230,22 @@ export class InteractionUI{
     if(r.status==='withdrawn')d.host.append(interactionEl('p','Withdrawn','discussion-state'));
     const replies=this.responses(id);
     if(replies.length){d.host.append(interactionEl('h3','Responses'));for(const reply of replies){const row=this.row(reply);if(reply.id===selectedResponse){row.setAttribute('aria-current','true');row.dataset.selectedResponse=reply.id;}d.host.append(row);}}
-    if(parent)d.host.append(interactionButton('Back to '+interactionPresentation(this.c.workspace,parent).label,()=>d.revealInteraction(parent.id),'discussion-text-action'));
+    if(parent)d.host.append(interactionButton('Back to '+interactionPresentation(this.c.workspace,parent).label,()=>this.follow(parent.id),'discussion-text-action'));
     this.application.actions(r);
     if(r.status==='active'&&r.authorId===d.actor())d.actionGroup('Manage',[interactionButton('Edit',()=>this.compose(r.action,r)),interactionButton('Withdraw',()=>{if(confirm('Withdraw this interaction?'))d.save({...r,status:'withdrawn'},r);})]);
     d.draw();d.positionPopover();if(selectedResponse)d.host.querySelector('[data-selected-response]')?.focus({preventScroll:true});
   }
-  row(r){const d=this.d,p=interactionPresentation(this.c.workspace,r,{authorName:id=>d.name(id)}),button=interactionButton('',()=>d.revealInteraction(r.id),'discussion-list-item');button.dataset.entry=r.id;button.append(interactionEl('strong',`${p.label} · ${d.name(r.authorId)}${r.status==='withdrawn'?' · Withdrawn':''}`),interactionEl('small',r.targetLabel),interactionEl('p',p.preview));return button;}
+  follow(id){
+    const d=this.d,trail=d.host.querySelector('.conversation-return')&&d.overviewTrail;
+    if(!d.revealInteraction(id))return;
+    if(trail){
+      trail.entry=id;
+      d.restoreOverviewLink(id);
+    }
+    // A response may have been several screens down its parent's list.
+    this.showPanel(true);
+  }
+  row(r){const d=this.d,p=interactionPresentation(this.c.workspace,r,{authorName:id=>d.name(id)}),button=interactionButton('',()=>this.follow(r.id),'discussion-list-item');button.dataset.entry=r.id;button.append(interactionEl('strong',`${p.label} · ${d.name(r.authorId)}${r.status==='withdrawn'?' · Withdrawn':''}`),interactionEl('small',r.targetLabel),interactionEl('p',p.preview));return button;}
   list(target=null,records=null,{category=null,history=false}={}){
     const d=this.d;if(!d.canLeave())return;d.target=target;d.shell({compare:'Compare interactions',inquiry:'Inquiry interactions',argument:'Argument interactions'}[d.mode()]);
     d.groupTarget=target;d.groupCategory=category;

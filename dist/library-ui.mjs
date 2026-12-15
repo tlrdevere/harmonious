@@ -1,4 +1,5 @@
 import {presentationRoute} from './presentation-route.mjs';
+import {interactionReferenceChoices} from './interaction-grammar.mjs';
 import {renderCompassDiscovery} from './compass-ui.mjs';
 import {comparisonPairKey,comparisonConsensus,comparisonProposalVersions} from './workspace.mjs';
 import {DefinitionsUI} from './definitions-ui.mjs';
@@ -36,6 +37,13 @@ export class LibraryUI{
     libUI('pod-explore').textContent='View source map';
     // Contribution browsing is a detail reached from a comparison's sources.
     const back=libButton('← Comparisons',()=>this.open('comparisons'));libUI('discover-workspace').prepend(back);
+    this.backToConversation=libButton('Back to conversation',()=>{
+      this.returningCitation=history.state?.citation;
+      history.back();
+    },'citation-back');
+    this.citationAlert=libEl('p','','review-warning');this.citationAlert.setAttribute('role','alert');
+    this.backToConversation.hidden=this.citationAlert.hidden=true;
+    libUI('reference-detail').before(this.backToConversation,this.citationAlert);
     document.querySelector('.participation-heading h1').textContent='Shared map';
     document.querySelector('.participation-heading p').textContent='Read the source, co-sign its wording, or copy a section to adapt.';
     document.querySelector('.discovery-catalog').hidden=true;
@@ -120,7 +128,62 @@ export class LibraryUI{
     if(!this.c.editor.beforeLeave()||!this.c.showMode('individual'))return false;
     this.c.captureActive();this.c.loadMap(id);this.c.showMode('individual');this.c.populateMaps();this.c.updateNavigation();if(nodeId&&map.nodes.some(n=>n.id===nodeId)){if(edit)this.c.editor.focusNode(nodeId);else this.c.editor.outlineAction(nodeId,'select');}this.route({map:id,...(nodeId?{node:nodeId}:{})});return true;
   }
-  openSource(id,nodeId=null){if(!this.c.showMode('discover'))return false;this.c.participation.openMap(id,nodeId);this.route({source:id,...(nodeId?{node:nodeId}:{})});return true;}
+  openSource(id,nodeId=null,{citation=null,origin=null}={}){
+    if(!this.c.showMode('discover'))return false;
+    this.citationAlert.hidden=true;
+    this.backToConversation.hidden=!citation;
+    this.c.participation.openMap(id,nodeId);
+    const source={source:id,...(nodeId?{node:nodeId}:{})};
+    if(!citation){this.route(source);return true;}
+    // Keep the comparison and entry IDs out of a shared source link. The
+    // browser's Back action and the visible button reach the same entry.
+    if(origin){
+      citation.origin=origin.toString();
+      history.replaceState({citation},'','#'+origin);
+      history.pushState({citation},'','#'+presentationRoute(source));
+    }
+    requestAnimationFrame(()=>{
+      if(this.c.mode!=='discover'||this.backToConversation.hidden)return;
+      this.c.presentation?.refresh();
+      this.backToConversation.focus({preventScroll:true});
+      this.backToConversation.scrollIntoView({block:'start'});
+    });
+    return true;
+  }
+  citationAvailable({actor,comparison,entry,source,node}){
+    const ws=this.c.workspace,r=ws.discussions.find(r=>r.id===entry&&r.comparisonId===comparison);
+    const target=r?.interaction?.reference?.target;
+    return this.c.discussion.actor()===actor&&target?.mapId===source&&target.nodeId===node
+      &&interactionReferenceChoices(ws,comparison).some(choice=>choice.mapId===source&&choice.target.nodeId===node);
+  }
+  citationUnavailable(){
+    if(this.open('comparisons'))this.c.message('This conversation or its referenced node is unavailable.');
+  }
+  citationError(){
+    const message='Could not check access. Check your connection, finish any pending edits and try again.';
+    if(this.c.mode==='discover'&&!this.backToConversation.hidden){
+      this.citationAlert.hidden=false;this.citationAlert.textContent=message;
+    }else if(this.c.mode==='compare'&&!this.c.discussion.host.hidden)this.c.discussion.interactions.error(this.c.discussion.host,message);
+    else this.c.message(message);
+  }
+  async followCitation(record){
+    const c=this.c,d=c.discussion,{mapId,nodeId}=record.interaction.reference.target;
+    const citation={actor:d.actor(),comparison:record.comparisonId,entry:record.id,source:mapId,node:nodeId};
+    const origin=presentationRoute({comparison:record.comparisonId,view:record.interaction.mode,entry:record.id});
+    if(d.dialogue.active){
+      origin.set('view','dialogue');origin.set('map',d.dialogue.target.mapId);origin.set('node',d.dialogue.target.nodeId);
+    }
+    const url=location.href;
+    if(c.account&&!await c.account.refresh()){if(location.href===url)this.citationError();return;}
+    if(c.mode!=='compare'||d.dirty||d.saving||d.actor()!==citation.actor)return;
+    // Losing access also closes the old panel and clears its entry URL.
+    if(!this.citationAvailable(citation)){
+      if(location.href===url||d.host.hidden&&d.thread()?.id===citation.comparison)this.citationUnavailable();
+      return;
+    }
+    if(location.href!==url||d.host.hidden)return;
+    this.openSource(mapId,nodeId,{citation,origin});
+  }
   createComparison(mapId=null,nodeId=null,otherMapId=null){
     if(this.c.discussion?.dialogue?.active&&!this.c.discussion.dialogue.close())return;
     if(!this.c.showMode('compare')||!this.c.canLeaveComparison()||!this.c.argument.canLeave())return;
@@ -151,6 +214,13 @@ export class LibraryUI{
   }
   openRoute(){
     const route=new URLSearchParams(location.hash.slice(1));
+    const citation=history.state?.citation;
+    if(citation){
+      if(!this.citationAvailable(citation)){this.citationUnavailable();return true;}
+      if(route.get('source')===citation.source&&route.get('node')===citation.node){
+        this.openSource(citation.source,citation.node,{citation});return true;
+      }
+    }
     if(route.has('comparison'))return false;
     // A saved selection restores reading; explicit editing commands still open the form.
     if(route.has('map'))this.openMap(route.get('map'),route.get('node'),{edit:false});

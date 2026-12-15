@@ -1,4 +1,5 @@
 import {ComparisonCanvas} from './compare-canvas.mjs';
+import {referenceLocation} from './interaction-nodes-ui.mjs';
 import {NODE_KINDS,frameOf} from './model.mjs';
 import {questionnaireNodeSummary} from './questionnaire-model.mjs';
 import {roots} from './data.mjs';
@@ -23,7 +24,14 @@ export class ParticipationUI{
     const select=adUI('acting-participant');select.replaceChildren(...this.workspace.participants.map(p=>adOption(p.id,p.name)));select.value=this.actorId||'';
     if(!this.source()){this.mapId=(this.workspace.maps.find(m=>m.mapType==='reference')||this.workspace.maps[0])?.id;this.nodeId=null;}
     if(!this.workspace.maps.some(m=>m.id===this.podMapId))this.podMapId=this.mapId;
-    if(this.controller.mode==='discover')this.renderExplore();if(this.controller.mode==='pods')this.renderPods();
+    if(this.controller.mode==='discover'){
+      this.renderExplore();
+      // A background refresh can remove a shared map. Do not silently show
+      // the first remaining map as the source for the same conversation.
+      const {library}=this.controller,citation=history.state?.citation;
+      if(citation&&!library.backToConversation.hidden&&!library.citationAvailable(citation))library.citationUnavailable();
+    }
+    if(this.controller.mode==='pods')this.renderPods();
   }
   openMap(id,nodeId=null){this.mapId=id;this.nodeId=nodeId;this.history=false;this.renderExplore(true);if(nodeId)this.canvas.fitSelection();}
   renderExplore(fit=false){
@@ -54,6 +62,9 @@ export class ParticipationUI{
     const map=this.source(),node=map?.nodes.find(n=>n.id===this.nodeId),host=adUI('reference-detail'),supporters=adUI('reference-supporters');host.replaceChildren();supporters.replaceChildren();adUI('reference-actions').hidden=!node;
     if(!node){host.append(adEl('h2','Find a node to build from'),adEl('p','Expand a frame, then choose a node to read its wording and see who co-signs it.'));supporters.textContent='Choose a content node to see its members.';return;}
     this.wording(host,node);const root=node.parent===null;adUI('cosign-node').hidden=root;adUI('view-node-pod').hidden=root;adUI('endorse-section').disabled=!scopeNodeIds(map,'section',node.id).length;adUI('copy-section').disabled=adUI('endorse-section').disabled;
+    if(!this.controller.library.backToConversation.hidden){
+      host.querySelector('h2').after(adEl('p',referenceLocation(this.controller.discussion,map,node),'citation-location'));
+    }
     if(root){supporters.textContent='A frame organizes the map. Select content nodes to record a co-sign.';return;}
     const philosophy=adEl('button','Philosophy');philosophy.type='button';philosophy.onclick=()=>this.controller.library.definitions.read({type:'node',mapId:map.id,nodeId:node.id});host.append(philosophy);
     const idea=this.workspace.ideas.find(i=>i.id===node.ideaId),latest=idea.versions.at(-1),counts=nodeEndorsements(this.index,node);host.append(adEl('p',`Wording version ${node.ideaVersion}`,'wording-version'));

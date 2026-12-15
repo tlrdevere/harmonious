@@ -66,8 +66,8 @@ function path(nodes,item,compact=false){
   }
   return parts.reverse().join(' / ');
 }
-function describe(d,map,item,nodes){
-  return [d.name(map.ownerId),map.name,path(nodes,item)].filter(Boolean).join(' · ');
+export function referenceLocation(d,map,item){
+  return [d.name(map.ownerId),map.name,path(mapIndex(map),item)].filter(Boolean).join(' · ');
 }
 
 export function referencePreview(d,target,{snapshot=null}={}){
@@ -75,7 +75,7 @@ export function referencePreview(d,target,{snapshot=null}={}){
   const preview=el('section','','interaction-reference-preview');
   if(!source)return preview;
   const {map,item}=source;
-  preview.append(el('small',snapshot?'Referenced node':'Selected node'),el('strong',item.title),el('p',describe(d,map,item,mapIndex(map)),'field-help'));
+  preview.append(el('small',snapshot?'Referenced node':'Selected node'),el('strong',item.title),el('p',referenceLocation(d,map,item),'field-help'));
   if(snapshot&&snapshot.label!==item.title)preview.append(el('p','Cited as “'+snapshot.label+'”','field-help'));
   wording(preview,questionnaireNodeSummary(item));
   if(item.details||item.sourceTitle||item.sourceUrl){
@@ -237,7 +237,7 @@ export class InteractionNodesUI{
   }
   review(ws){
     const source=discussionSource(ws,this.value);
-    return source&&stableJSON([discussionSourceSnapshot(ws,this.value),describe(this.d,source.map,source.item,mapIndex(source.map))]);
+    return source&&stableJSON([discussionSourceSnapshot(ws,this.value),referenceLocation(this.d,source.map,source.item)]);
   }
   checkReference(ws){
     if(this.reviewed&&!interactionReferenceChoices(ws,this.d.thread()?.id).some(c=>sameNode(c.target,this.value))){

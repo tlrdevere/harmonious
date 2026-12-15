@@ -30,6 +30,27 @@ try{
  const pop=p=>p.locator('.discussion-popover'),card=(p,id)=>p.locator('[data-dialogue-entry="'+id+'"]'),click=(p,label)=>pop(p).getByRole('button',{name:label,exact:true}).click();
  const close=async p=>{if(await pop(p).isVisible())await click(p,'Close');};
  const focusClick=async locator=>{await locator.focus();await locator.press('Enter');};
+ const followCitation=async (reply,layout)=>{
+  const beforeVisit=writes.length;
+  await click(a,'Show referenced node');
+  const back=a.getByRole('button',{name:'Back to conversation',exact:true});
+  await back.waitFor();
+  const route=()=>new URLSearchParams(new URL(a.url()).hash.slice(1));
+  assert.equal(route().get('source'),at.mapId);assert.equal(route().get('node'),at.nodeId);
+  assert.equal(await a.locator('#reference-detail h2').innerText(),'Evening meeting');
+  await back.click();
+  await a.waitForFunction(()=>{
+   const close=document.querySelector('.discussion-popover header button'),box=close?.getBoundingClientRect();
+   return close===document.activeElement&&box.top>=0&&box.bottom<=innerHeight&&box.height>0;
+  });
+  const restored=route();
+  assert.equal(restored.get('comparison'),thread.id);assert.equal(restored.get('view'),'dialogue');
+  assert.equal(restored.get('layout'),layout);assert.equal(restored.get('entry'),reply.id);
+  assert.equal(restored.get('node'),ids['Daytime meeting']);assert.equal(restored.get('map'),bMap.id);
+  assert((await pop(a).innerText()).includes(reply.body),'The exact nested response must reopen.');
+  assert.match(await pop(a).locator('.interaction-context').innerText(),/Daytime meeting/);
+  assert.equal(writes.length,beforeVisit);
+ };
  const records=async()=>((await view(store,alice)).workspace.discussions.filter(r=>r.kind==='interaction'&&r.interaction.mode==='argument').sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id)));
  const saved=async p=>{await p.waitForFunction(()=>document.getElementById('storage-status').textContent==='All changes saved');await pop(p).getByRole('button',{name:'Edit',exact:true}).waitFor();};
  let visit=0;const load=async p=>{await p.goto(url.replace('/#','/?visit='+(++visit)+'#'));await p.locator('.argument-dialogue').waitFor({state:'visible'});};
@@ -93,10 +114,23 @@ try{
  });
  await load(a);await focusClick(card(a,follow.id).getByRole('button',{name:'Details',exact:true}));
  assert((await context.innerText()).includes(first.body));assert.doesNotMatch(await context.innerText(),/A revised account/);
- assert.match(await context.innerText(),/version\s+1/);await close(a);
+ assert.match(await context.innerText(),/version\s+1/);
+ await followCitation(follow,'canvas');
+ assert((await context.innerText()).includes(first.body));await close(a);
  // Source text remains selectable and ordinary panning does not select page text.
  await a.locator('.dialogue-canvas').getByRole('button',{name:'Fit dialogue',exact:true}).click();const surface=a.locator('.dialogue-canvas'),bounds=await surface.boundingBox();await a.mouse.move(bounds.x+20,bounds.y+30);await a.mouse.down();await a.mouse.move(bounds.x+120,bounds.y+55,{steps:5});await a.mouse.up();assert.equal(await a.evaluate(()=>getSelection().toString()),'');
  await a.setViewportSize({width:430,height:900});await a.screenshot({path:'build/design-review/argument-dialogue-narrow.png'});assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await a.reload();await a.locator('.argument-dialogue').waitFor({state:'visible'});
- assert.deepEqual(errors,[]);console.log('Two-account node dialogue, targeted branching replies, log parity, return navigation, drafts, reload, pan and narrow layout passed.');
+ // Open the same reply from its chronological log in phone Outline. The
+ // active entry on return should be this reply, not the log's original claim.
+ await a.setViewportSize({width:320,height:640});
+ await a.locator('#presentation-outline').click();
+ await a.locator('#outline-comparison').getByRole('button',{name:'Chronological log',exact:true}).click();
+ await pop(a).locator('[data-dispute="'+dispute.id+'"] > summary').click();
+ await pop(a).locator('[data-response="'+follow.id+'"]').getByRole('button',{name:'Show referenced node',exact:true}).waitFor();
+ await followCitation(follow,'outline');
+ await a.locator('#outline-comparison [data-dialogue-entry="'+follow.id+'"][aria-current=true]').waitFor();
+ assert((await context.innerText()).includes(first.body));assert.doesNotMatch(await context.innerText(),/A revised account/);
+ assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.deepEqual(errors,[]);console.log('Two-account node dialogue, targeted branching replies, log parity, citation return in Canvas and Outline, drafts, reload, pan and narrow layout passed.');
 }catch(e){console.log('Browser failure:',e.message);for(const p of browser.contexts().flatMap(c=>c.pages()))console.log((await p.locator('.argument-dialogue').innerText()).slice(-5000));throw e;}finally{await browser.close();await new Promise(r=>server.close(r));}

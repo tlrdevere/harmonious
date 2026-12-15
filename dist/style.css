@@ -145,3 +145,27 @@
  body[data-presentation=outline] .interaction-choice input,body[data-presentation=outline] .interaction-mine input{min-height:18px;flex-shrink:0}
  body[data-presentation=outline] .interaction-node-actions button{font-size:.9rem}
 }
+
+/* Conversation discovery shares the comparison detail area in both layouts. */
+.discussion-popover:has(.conversation-overview)>header{align-items:center}
+.discussion-popover:has(.conversation-overview)>header strong{flex:1 1 110px}
+.conversation-overview{min-width:0;overflow-wrap:anywhere}
+.outline-conversations,.conversation-thread button,#comparison-commandbar>button{scroll-margin-block:12px}
+.conversation-filters{display:flex;flex-wrap:wrap;gap:8px}
+.conversation-filters input[type=search],.conversation-filters select{flex:1 1 160px;box-sizing:border-box;min-width:0;min-height:42px;border:1px solid #a5bac8;border-radius:7px;background:#fff;color:#193447;font:inherit;padding:8px}
+.conversation-filters select{flex:0 1 108px}
+.conversation-count{font-size:.84rem;color:#466075;line-height:1.45;margin:10px 0}
+.conversation-results,.conversation-group{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.conversation-results{gap:20px;margin-bottom:10px}
+.conversation-group{border-top:1px solid #cedbe5;padding-top:12px;line-height:1.35}
+.discussion-popover .conversation-group h3{margin:-4px 0 0;color:#193447;font-size:1rem}
+.conversation-group small{color:#466075;font-weight:500;font-size:.8rem}
+.conversation-thread{border:1px solid #cadbe4;border-radius:10px}
+.discussion-popover .conversation-thread button{margin:0;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.4;width:100%;font-size:.92rem;background:white;border:0;font-weight:400;border-radius:10px;color:#193447}
+.conversation-thread button.conversation-reply{border-top:1px solid #dbe6ea;border-radius:0 0 10px 10px;background:#f3f8f8;padding-left:22px}
+.conversation-thread .conversation-reply small{color:#225f5b;font-weight:600}
+.conversation-thread .conversation-root small{margin:0}
+.conversation-thread button:hover,.conversation-thread button:focus-visible{background:#e9f3f4}
+.discussion-popover .conversation-back{display:block;min-height:38px;margin:0 0 10px;font-size:.86rem;color:#215e6b;border:0;padding:6px 0;background:transparent;text-decoration:underline;text-underline-offset:3px}
+.conversation-overview>button:not(.conversation-back){margin:0 0 8px}
+@media(max-width:370px){.conversation-filters select{flex-grow:1}}

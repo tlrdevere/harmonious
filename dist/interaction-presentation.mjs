@@ -2,6 +2,7 @@ import {DISCUSSION_LABELS,discussionHealth} from './discussion.mjs';
 import {counterpartState,sameCounterpartSource} from './counterparts.mjs';
 import {interactionLabel,optionsForClassification} from './interaction-grammar.mjs';
 import {graphEdges} from './model.mjs';
+import {stableJSON} from './account-model.mjs';
 import {standstillState,STANDSTILL_ACTIONS} from './standstill.mjs';
 
 const parentTarget=target=>['entry','inference'].includes(target?.type);
@@ -110,18 +111,18 @@ function accessibleSource(workspace,target){
   return null;
 }
 
-function referenceText(workspace,record){
+function referenceText(workspace,record,sourceOf){
   const reference=record.interaction?.reference;
   if(!reference)return '';
-  const source=accessibleSource(workspace,reference.target),thread=workspace.comparisonThreads?.find(item=>item.id===record.comparisonId);
+  const source=sourceOf(reference.target),thread=workspace.comparisonThreads?.find(item=>item.id===record.comparisonId);
   // The server is the authority for access. This additional check prevents a
   // stale client record from indexing a saved snapshot after access refresh.
-  if(!source||!thread?.participants?.length||!thread.participants.every(id=>source.map.ownerId===id||source.map.visibility==='shared'))return '';
+  if(!source||source.map.deletedAt||!thread?.participants?.length||!thread.participants.every(id=>source.map.ownerId===id||source.map.visibility==='shared'))return '';
   const wording=reference.snapshot?.wording;
   return [reference.snapshot?.label,...['title','summary','details','sourceTitle','sourceUrl'].map(key=>wording?.[key])].filter(Boolean).join(' ');
 }
 
-function present(workspace,record,context,authorName){
+function present(workspace,record,context,authorName,sourceOf=target=>accessibleSource(workspace,target)){
   if(record.kind==='standstill'){
     const proposal=record.action==='propose_standstill'?record:context.byId.get(record.target.entryId),state=proposal&&standstillState(workspace,proposal),source=state?.context?.available&&accessibleSource(workspace,proposal.target),label=record.action==='propose_standstill'?(state?.label||'Unavailable'):STANDSTILL_ACTIONS[record.action]||'Standstill',preview=source?record.body||proposal.body:'Source unavailable',targetLabel=source?.label||'Unavailable source';
     const searchText=[label,state?.label,authorName(record.authorId),targetLabel,source&&preview,source&&record.action==='propose_standstill'&&state.events.flatMap(event=>[event.body,authorName(event.authorId),STANDSTILL_ACTIONS[event.action]]).join(' ')].filter(Boolean).join(' ').toLocaleLowerCase();
@@ -135,7 +136,7 @@ function present(workspace,record,context,authorName){
   const choices=(metadata?.options||[]).map(id=>options.find(option=>option.id===id)?.label||readable(id));
   const actionLabel=interactionLabel(record),label=record.kind==='interaction'?(response?(choices[0]||'Response'):actionLabel==='Interaction'?readable(record.action):actionLabel):DISCUSSION_LABELS[record.action]||readable(record.action);
   const anchorRecord=parentTarget(anchor)?context.byId.get(anchor.entryId):null;
-  const source=accessibleSource(workspace,anchorRecord?.target||anchor);
+  const source=sourceOf(anchorRecord?.target||anchor);
   const targetLabel=source?(record.targetLabel||source.label):'Unavailable source';
   const compactChoices=choices.slice(0,2).join(' · ')+(choices.length>2?` · +${choices.length-2} more`:'');
   const detail=[metadata?.otherText,record.body].filter(value=>typeof value==='string'&&value.trim()).join(' · ');
@@ -143,16 +144,18 @@ function present(workspace,record,context,authorName){
   const earlierMetadata=record.kind==='reflection'?[readable(record.reflection?.category),readable(record.reflection?.result),record.reflection?.nextStep]:[];
   // Never stringify interaction metadata: Signals and redacted history are
   // deliberately absent, and references are indexed only while accessible.
-  const searchText=[label,...choices,detail,authorName(record.authorId),targetLabel,source?.label,referenceText(workspace,record),...earlierMetadata,...['title','summary','details'].map(key=>record.premise?.wording?.[key])].filter(Boolean).join(' ').toLocaleLowerCase();
-  return {label,choices,preview,searchText,mode,anchor,response,category};
+  const citation=referenceText(workspace,record,sourceOf);
+  const searchText=[label,...choices,detail,authorName(record.authorId),targetLabel,source?.label,citation,...earlierMetadata,...['title','summary','details'].map(key=>record.premise?.wording?.[key])].filter(Boolean).join(' ').toLocaleLowerCase();
+  const citationLabel=citation?metadata.reference.snapshot.label:'';
+  return {label,choices,preview,searchText,mode,anchor,response,category,citationLabel};
 }
 
 export function interactionPresentation(workspace,record,{authorName=id=>id}={}){
   return present(workspace,record,recordContext(workspace.discussions||[]),authorName);
 }
 
-export function conversationThreads(records,{mode,history=false}={}){
-  const context=recordContext(records),latest=new Map(),children=new Map();
+function orderedRoots(context,{mode,history=false}){
+  const latest=new Map(),children=new Map();
   // Responses (including those to a withdrawn initiator) affect the activity
   // of their thread, but never become additional counted threads themselves.
   for(const record of context.byId.values()){latest.set(record.id,activity(record));const parent=parentTarget(record.target)&&context.byId.get(record.target.entryId);if(parent)children.set(parent.id,(children.get(parent.id)||0)+1);}
@@ -164,6 +167,79 @@ export function conversationThreads(records,{mode,history=false}={}){
     children.set(parent.id,children.get(parent.id)-1);if(children.get(parent.id)===0)pending.push(parent);
   }
   return [...context.byId.values()].filter(record=>isConversationRoot(record)&&record.status===(history?'withdrawn':'active')&&(!mode||context.modeOf(record)===mode)).sort((a,b)=>(latest.get(b.id)||0)-(latest.get(a.id)||0)||idOrder(a,b));
+}
+
+export function conversationThreads(records,options={}){
+  return orderedRoots(recordContext(records),options);
+}
+
+function comparisonContext(workspace,comparisonId){
+  const comparison=workspace.comparisonThreads?.find(t=>t.id===comparisonId);
+  if(!comparison||[comparison.aMapId,comparison.bMapId].some(id=>id&&!workspace.maps?.some(m=>m.id===id&&!m.unavailable&&!m.deletedAt)))return null;
+  return recordContext((workspace.discussions||[]).filter(r=>r.comparisonId===comparisonId));
+}
+
+// Count once per comparison render without sorting or generating search text
+// for every card in Outline. A response does not add another conversation.
+export function conversationCounts(workspace,comparisonId,{history=false}={}){
+  const context=comparisonContext(workspace,comparisonId),counts=new Map();
+  if(!context)return counts;
+  for(const entry of context.byId.values()){
+    if(entry.status!==(history?'withdrawn':'active')||!isConversationRoot(entry))continue;
+    const target=context.anchorOf(entry);
+    if(!target)continue;
+    const key=stableJSON(target);
+    counts.set(key,(counts.get(key)||0)+1);
+  }
+  return counts;
+}
+
+// A conversation belongs to its original subject within this comparison.
+// Neither the node cited in a reply nor the last mode visited changes that.
+export function conversationOverview(workspace,comparisonId,{history=false,authorName=id=>id,query='',mode=null}={}){
+  const context=comparisonContext(workspace,comparisonId);
+  if(!context)return [];
+  const words=String(query).trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  // Cache only for this projected view. A long discussion on one edge should
+  // not rebuild its map's graph for every single response.
+  const groups=new Map(),children=new Map(),sources=new Map();
+  const sourceOf=target=>{
+    if(!target)return null;
+    const key=stableJSON(target);
+    if(!sources.has(key))sources.set(key,accessibleSource(workspace,target));
+    return sources.get(key);
+  };
+  for(const entry of context.byId.values()){
+    if(!isResponse(entry)||!parentTarget(entry.target))continue;
+    const parent=entry.target.entryId;
+    if(!children.has(parent))children.set(parent,[]);
+    children.get(parent).push(entry);
+  }
+  const describe=entry=>present(workspace,entry,context,authorName,sourceOf);
+  for(const entry of orderedRoots(context,{mode,history})){
+    const target=context.anchorOf(entry);
+    if(!target)continue;
+    // Argument replies retain the dispute as their target even when addressing
+    // another reply. Earlier formats may instead nest replies under replies.
+    const pending=[entry],replies=[];
+    for(let i=0;i<pending.length;i++)for(const child of children.get(pending[i].id)||[]){
+      pending.push(child);
+      if(child.status==='active')replies.push({entry:child,presentation:describe(child)});
+    }
+    const presentation=describe(entry),source=sourceOf(target);
+    if(source)presentation.searchText+=' '+[authorName(source.map.ownerId),source.map.name].filter(Boolean).join(' ').toLocaleLowerCase();
+    // A hit can span the heading, original question and one specific reply.
+    // Never combine unrelated replies into a match with no clear destination.
+    const remaining=words.filter(word=>!presentation.searchText.includes(word));
+    if(remaining.length&&!replies.some(r=>remaining.every(word=>r.presentation.searchText.includes(word))))continue;
+    replies.sort((a,b)=>activity(a.entry)-activity(b.entry)||idOrder(a.entry,b.entry));
+    // Identity includes the source map and target type. Two nodes with the
+    // same title or local ID on opposite sides are separate discussions.
+    const key=stableJSON(target);
+    if(!groups.has(key))groups.set(key,{target,threads:[]});
+    groups.get(key).threads.push({entry,presentation,replies});
+  }
+  return [...groups.values()];
 }
 
 export function searchInteractions(workspace,records,{mode,query='',filter='all',authorName=id=>id,limit=50}={}){

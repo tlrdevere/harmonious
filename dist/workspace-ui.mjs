@@ -81,6 +81,7 @@ export class WorkspaceController{
     if(this.mode==='individual'&&!this.editor.beforeLeave())return false;
     if(!paired&&this.comparisonDirty&&!this.canLeaveComparison())return false;
     if(!paired&&this.argument?.dirty&&!this.argument.canLeave())return false;
+    if(this.mode==='discover')this.library.backToConversation.hidden=this.library.citationAlert.hidden=true;
     this.editor.discardDraft();this.captureActive();if(!paired){if(this.comparisonDirty)this.clearComparison();this.comparisonDirty=false;if(this.argument?.dirty)this.argument.clearDraft();}this.mode=mode;
     this.updateNavigation?.();
     if(mode==='compare'){
@@ -143,9 +144,47 @@ export class WorkspaceController{
     const route=presentationRoute();if(id)route.set('comparison',id);if(proposalId)route.set('proposal',proposalId);else if(id&&this.discussion)route.set('view',this.discussion.mode());
     history.replaceState(null,'',`${location.pathname}${location.search}${route.size?'#'+route:''}`);
   }
+  async changeRoute(event){
+    const old=new URLSearchParams(new URL(event.oldURL).hash.slice(1)),next=new URLSearchParams(location.hash.slice(1));
+    this.presentation?.routeChanged();old.delete('layout');next.delete('layout');
+    if(old.toString()===next.toString())return;
+    const returning=this.library.returningCitation;
+    this.library.returningCitation=null;
+    // Forward can revisit a citation after the earlier page has changed
+    // (for example, the reader closed the response). The explicit return
+    // still points to the response that originally linked to this node.
+    if(returning)history.replaceState({citation:returning},'','#'+returning.origin);
+    const citation=history.state?.citation,url=location.href;
+    if(citation){
+      const stay=()=>{
+        // A failed Back must leave the original entry behind the citation
+        // so the next attempt can still reach it.
+        if(old.has('source')){
+          history.pushState({citation},'',event.oldURL);
+          this.library.backToConversation.focus({preventScroll:true});
+          this.library.backToConversation.scrollIntoView({block:'start'});
+        }else history.replaceState(null,'',event.oldURL);
+      };
+      const d=this.discussion;
+      if(d.saving||d.dirty&&!d.canLeave()){stay();return;}
+      if(this.account){
+        // Browser Back and Forward can cross an access change. Refresh
+        // without letting the outgoing comparison replace the incoming URL.
+        this.restoringComparisonRoute=true;
+        try{
+          const refreshed=await this.account.refresh();
+          if(location.href!==url)return;
+          if(!refreshed){
+            stay();this.library.citationError();return;
+          }
+        }finally{this.restoringComparisonRoute=false;}
+      }
+    }
+    this.openComparisonRoute();
+  }
   openComparisonRoute(){
     if(!this.ready)return;
-    const route=new URLSearchParams(location.hash.slice(1));this.restoringComparisonRoute=true;
+    const route=new URLSearchParams(location.hash.slice(1)),citation=history.state?.citation;this.restoringComparisonRoute=true;
     try{
     const dialogue=this.discussion?.dialogue;if(dialogue?.active&&!dialogue.close({route:false})){history.replaceState(null,'',dialogue.url(dialogue.selected));return;}
     if(this.library?.openRoute())return;
@@ -155,7 +194,10 @@ export class WorkspaceController{
     if(!this.showMode('compare'))return;
     const proposal=this.workspace.comparisons.find(item=>item.id===route.get('proposal')&&item.comparisonId===id)||(!thread?legacy:null);
     if(proposal)this.openRecord(proposal.id);else if(this.openComparisonPair(comparisonPairKey(thread))===false)return;
-    if(route.get('view')==='dialogue'){this.discussion.dialogue.open({type:'node',mapId:route.get('map'),nodeId:route.get('node')},{entry:route.get('entry'),route:false});}
+    if(route.get('view')==='dialogue'){
+      this.discussion.dialogue.open({type:'node',mapId:route.get('map'),nodeId:route.get('node')},{entry:route.get('entry'),route:false});
+      if(citation&&this.discussion.dialogue.active)this.discussion.revealInteraction(citation.entry);
+    }
     else if(!proposal){
       const mode=route.get('view');if(['compare','inquiry','argument'].includes(mode))this.discussion.reasoning.setFocus(mode);
       const entry=route.get('entry'),inference=route.get('inference'),map=this.workspace.maps.find(m=>m.id===route.get('map')&&!m.unavailable&&[thread.aMapId,thread.bMapId].includes(m.id));
@@ -164,8 +206,21 @@ export class WorkspaceController{
       else if(map&&route.has('node')&&map.nodes.some(n=>n.id===route.get('node'))){const side=['a','b'].find(s=>this.sides[s].mapId===map.id);this.selectSource(side,route.get('node'),true);}
       else if(map&&route.has('edge')&&graphEdges(map.nodes,map.relations).some(edge=>edge.id===route.get('edge')))this.discussion.selectTarget({type:'edge',mapId:map.id,edgeId:route.get('edge')});
     }
+    if(citation&&this.discussion.viewId===citation.entry){
+      this.discussion.restoreOverviewLink(citation.entry);
+      const host=this.discussion.host;
+      this.presentation?.refresh();host.scrollTop=0;
+      const close=host.querySelector('header button');
+      close?.focus({preventScroll:true});
+      host.scrollIntoView({block:this.presentation?.outline?'start':'nearest'});
+    }
     if(proposal&&route.get('view')==='argument')this.argument.open({proposalId:proposal.id,revision:Number(route.get('revision'))});
-    }finally{this.restoringComparisonRoute=false;this.discussion?.syncRoute?.();}
+    }finally{
+      this.restoringComparisonRoute=false;this.discussion?.syncRoute?.();
+      // Restoring a comparison normalizes its URL. Retain the return
+      // bookmark across repeated Forward / Back visits to the same message.
+      if(citation&&this.mode==='compare'&&this.discussion.viewId===citation.entry)history.replaceState({citation},'');
+    }
   }
   async ensureComparison(){
     const a=this.sides.a.mapId,b=this.sides.b.mapId;
@@ -268,7 +323,7 @@ export class WorkspaceController{
   bind(){
     ui('elicitation-response').addEventListener('input',()=>{ui('divergence-confirmation').checked=false;});
     ui('shared-question').addEventListener('input',()=>this.renderElicitation(this.workspace.comparisons.find(record=>record.id===this.editingRecord)));
-    ui('start-comparison').onclick=()=>this.startComparison();window.addEventListener('hashchange',event=>{const old=new URLSearchParams(new URL(event.oldURL).hash.slice(1)),next=new URLSearchParams(location.hash.slice(1));this.presentation?.routeChanged();old.delete('layout');next.delete('layout');if(old.toString()!==next.toString())this.openComparisonRoute();});
+    ui('start-comparison').onclick=()=>this.startComparison();window.addEventListener('hashchange',event=>this.changeRoute(event));
     ui('individual-mode').onclick=()=>this.activeMapId?this.library.openMap(this.activeMapId):this.library.open('maps');ui('comparison-mode').onclick=()=>this.library.open('comparisons');ui('discover-mode').onclick=()=>this.library.open(undefined,{home:true});ui('pods-mode').onclick=()=>this.library.open('pods');ui('explore-current').onclick=()=>this.library.open('maps');
     ui('map-select').onchange=()=>{const id=ui('map-select').value;if(id)this.library.openMap(id);else this.library.open('maps');};
     ui('new-map').onclick=()=>this.showMapDialog();ui('map-settings').onclick=()=>this.showMapDialog(true);ui('close-map-dialog').onclick=()=>ui('map-dialog').close();

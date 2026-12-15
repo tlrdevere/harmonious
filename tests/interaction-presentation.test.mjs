@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {entryMode,isConversationRoot,interactionCategory,interactionPresentation,conversationThreads,searchInteractions} from '../dist/interaction-presentation.mjs';
+import {entryMode,isConversationRoot,interactionCategory,interactionPresentation,conversationThreads,conversationOverview,conversationCounts,searchInteractions} from '../dist/interaction-presentation.mjs';
+import {stableJSON} from '../dist/account-model.mjs';
 
 const target={type:'node',mapId:'bob-map',nodeId:'claim'},referenceTarget={type:'node',mapId:'reference-map',nodeId:'reference'};
 const classification={targetType:'node',frame:'status',edgeType:null,hasSource:true,parentAction:null};
@@ -75,4 +76,61 @@ const cycleA=earlier('cycle-a','reply','reply',{target:{type:'entry',entryId:'cy
 assert.equal(entryMode([cycleA,cycleB],cycleA),'compare');assert.equal(interactionPresentation({...workspace,discussions:[cycleA,cycleB]},cycleA).anchor,null);
 const chain=[request];for(let i=0;i<1000;i++)chain.push(earlier(`chain-${i}`,'reply','reply',{target:{type:'entry',entryId:chain.at(-1).id},updatedAt:date(23)}));
 assert.equal(entryMode(chain,chain.at(-1)),'inquiry');assert.deepEqual(conversationThreads(chain,{mode:'inquiry'}).map(item=>item.id),[request.id]);
-console.log('Interaction presentation passed: saved grounds, response outcomes, mode ancestry, root counts, latest activity, withdrawn history, scoped search, reference privacy, stable ordering, and bounded ancestry.');
+
+// One comparison, three modes and two maps with the same local node ID and
+// title. A third map supplies an optional citation on a targeted reply.
+const otherTarget={...target,mapId:'alice-map'},connection={type:'edge',mapId:target.mapId,edgeId:'claim'};
+const otherQuestion=make('other-question','request_reason','inquiry',[],{target:otherTarget,updatedAt:date(12),authorId:'bob'});
+const edgeQuestion=make('edge-question','request_explanation','inquiry',[],{target:connection,updatedAt:date(15)});
+const first=respond('first',dispute,'reject',{body:'Those were weekend services.',updatedAt:date(10)});
+const last=respond('last',dispute,'reject',{body:'I counted weekdays.',updatedAt:date(24),authorId:'alice'});
+last.interaction.replyTo={entryId:first.id,version:1};
+last.interaction.reference=cited.interaction.reference;
+const hiddenReply=respond('withdrawn',dispute,'reject',{body:'Withdrawn response',status:'withdrawn'});
+const otherComparison=make('outside','request_reason','inquiry',[],{comparisonId:'other',body:'Outside this exchange'});
+const overview=structuredClone(before);
+overview.maps.push({...structuredClone(overview.maps[0]),id:'alice-map',ownerId:'alice'});
+overview.maps[0].name='City transit';
+overview.maps[0].nodes.push({id:'premise',title:'Service delays',parent:'status'});
+overview.maps[0].relations.push({id:connection.edgeId,from:'premise',to:'claim',type:'reason'});
+Object.assign(overview.comparisonThreads[0],{aMapId:otherTarget.mapId,bMapId:target.mapId});
+overview.comparisonThreads.push({...overview.comparisonThreads[0],id:'other',aMapId:referenceTarget.mapId});
+overview.discussions=[otherComparison,hiddenReply,dispute,last,first,endorsement,request,retired,activeReply,request,otherQuestion,edgeQuestion,earlier('pause','standstill','propose_standstill')];
+const original=structuredClone(overview),show=options=>conversationOverview(overview,'thread',options);
+const groups=show();
+assert.deepEqual(groups.map(group=>group.target),[target,connection,otherTarget],'Latest reply lifts its original claim, not the citation or the other identical node');
+assert.deepEqual(conversationCounts(overview,'thread'),new Map(groups.map(group=>[stableJSON(group.target),group.threads.length])),'Outline counts match the unfiltered active overview across all modes');
+assert.deepEqual(groups[0].threads.map(t=>t.presentation.mode),['argument','compare','inquiry']);
+assert.deepEqual(groups[0].threads[0].replies.map(r=>r.entry.id),[first.id,last.id],'Count active replies once, in activity order');
+assert.equal(groups[0].threads[0].replies.at(-1).presentation.preview,last.body);
+assert.equal(groups[0].threads[0].replies.at(-1).presentation.citationLabel,'Saved reference title');
+assert.deepEqual(conversationCounts(overview,'thread',{history:true}),new Map([[stableJSON(target),1]]));
+assert.deepEqual(show({mode:'argument'}).flatMap(g=>g.threads.map(t=>t.entry.id)),[dispute.id]);
+assert.deepEqual(show({history:true}).flatMap(g=>g.threads.map(t=>[t.entry.id,t.replies[0].entry.id])),[[retired.id,activeReply.id]]);
+assert.deepEqual(show({query:'Weekdays BOB transit outdated Current'}),show({mode:'argument'}),'Search combines the map, owner, source, ground and one reply body');
+assert.deepEqual(show({query:'transit weekdays weekend'}),[],'One thread cannot combine terms from separate replies with no clear destination');
+assert.deepEqual(show({authorName:id=>id==='alice'?'Alex':'Ben',query:'alex transit services'})[0].threads.map(t=>t.entry.id),[dispute.id]);
+assert.equal(show({query:'service delays'})[0].target,connection);
+for(const query of ['outside','withdrawn response','INTERNAL_SIGNAL_DO_NOT_INDEX'])assert.deepEqual(show({query}),[]);
+assert.deepEqual(show({query:'distinctive earlier wording'}),show({mode:'argument'}));
+assert.deepEqual(conversationOverview(overview,'missing'),[]);
+assert.deepEqual(overview,original);
+overview.discussions.reverse();
+assert.deepEqual(show(),groups,'Result order does not depend on storage order');
+for(const changes of [{visibility:'private'},{unavailable:true},{deletedAt:date(25)},{nodes:[]}]){
+  overview.maps[1]={...original.maps[1],...changes};
+  assert.deepEqual(show({query:'Saved reference title'}),[],'A refreshed list must not index a stale citation');
+  assert.equal(show()[0].threads[0].replies.at(-1).presentation.citationLabel,'','A stale citation must also disappear from reply previews');
+}
+overview.maps[1]=original.maps[1];
+overview.discussions=overview.discussions.filter(r=>r.id!==last.id);
+assert.deepEqual(show({query:'weekdays'}),[],'Rebuild from current projected records after a reply disappears');
+overview.maps[0].unavailable=true;
+assert.deepEqual(show(),[],'An unavailable comparison map cannot expose conversation history');
+assert.equal(conversationCounts(overview,'thread').size,0);
+overview.maps[0].unavailable=false;
+const relationship=earlier('prior','relationship','agreement'),attached={type:'entry',entryId:relationship.id};
+overview.discussions=[...chain,cycleA,cycleB,relationship,earlier('attached','inquiry','question',{target:attached})];
+assert.equal(show()[0].threads[0].replies.length,1000,'Nested legacy replies remain reachable without recursion');
+assert.deepEqual(show().at(-1).target,attached,'A legacy relationship has its own distinct anchor');
+console.log('Interaction presentation passed: saved grounds, response outcomes, mode ancestry, grouped comparisons, latest activity, withdrawn history, scoped search, reference privacy, stable ordering, and bounded ancestry.');

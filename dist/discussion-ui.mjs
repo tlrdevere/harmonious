@@ -4,6 +4,7 @@ import {topicNodeKey,markTopicElement} from './topic-focus-ui.mjs';
 import {ArgumentDialogueUI} from './argument-dialogue-ui.mjs';
 import {StandstillUI} from './standstill-ui.mjs';
 import {InteractionUI} from './interaction-ui.mjs';
+import {ConversationOverviewUI} from './conversation-overview-ui.mjs';
 import {InteractionSearchUI} from './interaction-search-ui.mjs';
 import {entryMode,interactionCategory,conversationThreads,nodeAssessment,counterpartAssessment,counterpartDisplay} from './interaction-presentation.mjs';
 import {counterpartRecords} from './counterparts.mjs';
@@ -49,7 +50,17 @@ export class DiscussionUI{
     for(const [key,label]of [['map','Map'],['inquiries','Inquiries'],['arguments','Arguments']]){const b=discussButton(label,()=>{this.layers[key]=!this.layers[key];b.setAttribute('aria-pressed',String(this.layers[key]));if(this.groupTarget)this.openGroup(this.groupTarget);this.draw();this.position();});b.dataset.layer=key;b.setAttribute('aria-pressed','true');controls.append(b);}
     const earlier=discussButton('Earlier records',()=>this.setRecordsOpen(this.recordsPanel.hidden));
     earlier.className='discussion-secondary';earlier.setAttribute('aria-controls','comparison-panel');earlier.setAttribute('aria-expanded','false');
-    controls.append(discussButton('Refresh',async()=>{if(!this.c.account)return;if(this.dirty){this.c.message('Save or close your conversation draft before refreshing.');return;}await this.c.account.save();await this.c.account.refresh();if(this.viewId)this.open(this.viewId);},'discussion-secondary'),discussButton('Conversations',()=>this.list(),'discussion-secondary'),earlier);
+    this.conversationsButton=discussButton('Conversations',()=>this.list(),'discussion-secondary');
+    controls.append(discussButton('Refresh',async()=>{
+      if(!this.c.account)return;
+      if(this.dirty){this.c.message('Save or close your conversation draft before refreshing.');return;}
+      const entry=this.viewId,fromOverview=this.host.querySelector('.conversation-return');
+      await this.c.account.save();await this.c.account.refresh();
+      if(entry&&entry===this.viewId&&!this.dirty&&!this.saving){
+        this.open(entry);
+        if(fromOverview){this.restoreOverviewLink(entry);this.interactions.showPanel(true);}
+      }
+    },'discussion-secondary'),this.conversationsButton,earlier);
     controls.id='comparison-commandbar';discussUI('comparison-context').append(controls);
     this.controls=controls;
     this.viewOptions=discussEl('details','','comparison-view-options');
@@ -121,17 +132,27 @@ export class DiscussionUI{
   applyMode(){
     this.controls.querySelector('[data-layer="inquiries"]').hidden=true;
     if(this.dirty||this.host.querySelector('form')){this.host.hidden=this.hostMode!==this.mode();return;}
-    if(this.host.hidden)return;
+    if(this.host.hidden||this.overview)return;
     const record=this.viewId&&this.c.workspace.discussions.find(r=>r.id===this.viewId);
     if(record&&this.entryMode(record)===this.mode()){this.open(record.id,{context:true});return;}
     if(['entry','inference'].includes(this.target?.type)){const source=this.c.workspace.discussions.find(r=>r.id===this.target.entryId);this.target=source&&conversationAnchor(this.c.workspace.discussions,source);}
     this.viewId=null;this.groupTarget=null;if(this.target)this.actions();else this.list();
   }
-  canLeave(){if(this.dirty&&!confirm('Discard this unsaved conversation draft?'))return false;this.agreementView.returnControl=null;this.canvas.sourceHighlights.select(null);this.dirty=false;this.viewId=null;this.editingContributionId=null;this.groupTarget=null;this.collapsedBranchKey=null;this.connectionReturn=null;this.confidenceReturn=null;this.assessmentReturn=null;this.host.hidden=true;this.host.replaceChildren();this.c.status();return true;}
+  canLeave(){if(this.dirty&&!confirm('Discard this unsaved conversation draft?'))return false;this.overview=null;this.agreementView.returnControl=null;this.canvas.sourceHighlights.select(null);this.dirty=false;this.viewId=null;this.editingContributionId=null;this.groupTarget=null;this.collapsedBranchKey=null;this.connectionReturn=null;this.confidenceReturn=null;this.assessmentReturn=null;this.host.hidden=true;this.host.replaceChildren();this.c.status();return true;}
   close({focus=true}={}){
+    const overview=this.overview||(this.host.querySelector('.conversation-return')&&this.overviewTrail?.options);
     const entry=this.viewId,connectionReturn=this.connectionReturn,confidenceReturn=this.confidenceReturn,assessmentReturn=this.assessmentReturn,counterpartReturn=this.counterparts.returnControl,agreementReturn=this.agreementView.returnControl;
     if(!this.canLeave())return false;
+    this.overviewTrail=null;
     this.groupTarget=null;this.target=null;this.counterparts.returnControl=null;this.draw();if(!focus)return true;
+    if(overview){
+      // The selected card is rebuilt when the panel closes. Use its stable
+      // control key to find the new button, including after a mode change.
+      this.c.presentation?.refresh();
+      const trigger=overview.control&&this.c.presentation?.outline&&[...document.querySelectorAll('.outline-conversations')].find(b=>b.dataset.outlineControl===overview.control);
+      const origin=trigger||this.conversationsButton;
+      origin.focus({preventScroll:true});origin.scrollIntoView({block:'nearest'});return true;
+    }
     if(this.agreementView.focusReturn(agreementReturn))return true;
     const assessmentFocus=assessmentReturn&&this.canvas.cards.get(assessmentReturn)?.querySelector('button.node-assessment');
     if(assessmentFocus){assessmentFocus.focus({preventScroll:true});return true;}
@@ -139,7 +160,7 @@ export class DiscussionUI{
     const counterpartSide=counterpartReturn&&['a','b'].find(side=>this.canvas.states[side].map?.id===counterpartReturn.mapId),counterpartFocus=counterpartSide&&this.canvas.cards.get(comparisonNodeKey(counterpartSide,counterpartReturn.nodeId))?.querySelector('.node-main'),marker=entry&&[...this.canvas.world.querySelectorAll('[data-entry]')].find(el=>el.dataset.entry===entry),connectionFocus=connectionReturn&&([...this.canvas.world.querySelectorAll('[data-connection-branch],[data-connection-pair]')].find(el=>connectionReturn.branchKey?el.dataset.connectionBranch===connectionReturn.branchKey:el.dataset.connectionPair===connectionReturn.pairKey)||this.canvas.cards.get(connectionReturn.nodeKey)?.querySelector('.node-main')),confidenceFocus=confidenceReturn&&this.canvas.cards.get(confidenceReturn)?.querySelector('.node-confidence');
     (counterpartFocus||confidenceFocus||connectionFocus||marker||(this.returnFocus?.isConnected?this.returnFocus:this.canvas.surface)).focus({preventScroll:true});return true;
   }
-  shell(title){this.viewOptions.open=false;this.viewId=null;delete this.host.dataset.standstillId;this.hostMode=this.mode();this.host.replaceChildren();this.host.hidden=false;const header=discussEl('header');header.append(discussEl('strong',title),discussButton('Close',()=>this.close()));this.host.append(header);this.positionPopover();}
+  shell(title){this.overview=null;this.viewOptions.open=false;this.viewId=null;delete this.host.dataset.standstillId;this.hostMode=this.mode();this.host.replaceChildren();this.host.hidden=false;const header=discussEl('header');header.append(discussEl('strong',title),discussButton('Close',()=>this.close()));this.host.append(header);this.positionPopover();}
   actionGroup(title,buttons){if(!buttons.length)return;const section=discussEl('section','','discussion-action-group'),actions=discussEl('div','','discussion-actions');section.append(discussEl('h3',title));actions.append(...buttons);section.append(actions);this.host.append(section);}
   selectNode(side,id){if(!this.canLeave())return;this.counterparts.returnControl=null;this.confidenceReturn=null;this.target={type:'node',mapId:this.c.sides[side].mapId,nodeId:id};this.returnFocus=this.canvas.cards.get(comparisonNodeKey(side,id))?.querySelector('.node-main');this.actions();}
   selectTarget(target){if(!this.canLeave())return false;this.counterparts.returnControl=null;this.confidenceReturn=null;this.target=target;this.returnFocus=document.activeElement;this.canvas.sourceHighlights.select(this.sourceEdgeKeys?.get(stableJSON(target))||null);this.actions();return true;}
@@ -289,7 +310,16 @@ export class DiscussionUI{
     this.interactions.list(target,selected.flatMap(g=>g.entries),{category:kind});
   }
   listArguments(){this.activateMode('argument');this.interactions.list();}
-  list(){this.interactions.list();}
+  list(options){new ConversationOverviewUI(this).open(options);}
+  restoreOverviewLink(id){
+    // Keep the search and selection in memory only, including a round trip
+    // through a citation. Never transfer a query to a different comparison.
+    const trail=this.overviewTrail;
+    if(!trail||id!==trail.entry||trail.actor!==this.actor()||trail.comparison!==this.thread()?.id)return;
+    const back=discussButton('Back to conversations',()=>this.list(trail.options),'conversation-back conversation-return');
+    this.host.querySelector('header')?.after(back);
+    return back;
+  }
   projectConnections(){
     const previous=this.canvas.records.map(r=>({...r,legacy:true,target:{type:'node',mapId:r.aMapId,nodeId:r.aNodeId},other:{type:'node',mapId:r.bMapId,nodeId:r.bNodeId}}));
     const endpoint=target=>{const side=['a','b'].find(s=>this.canvas.states[s].map?.id===target?.mapId);return side?comparisonEndpoint(this.canvas.layout,side,target.nodeId):{status:'unavailable'};};

@@ -54,7 +54,7 @@ await edit(store,alice,ws=>{
 
 const env={APP_ORIGIN:'https://harmonious.example',SUPABASE_URL:'https://test.supabase.co',SUPABASE_PUBLISHABLE_KEY:'test-public',SUPABASE_SECRET_KEY:'test-server',SIGNUP_MODE:'public'};
 const auth={identify:async()=>({actor:bob,cookies:[]})};
-let loseAcknowledgement=false;
+let loseAcknowledgement=false,interruptAccessCheck=false;
 const browser=await chromium.launch({headless:true,channel:process.env.HARMONIOUS_BROWSER||'msedge'});
 try{
   const page=await browser.newPage({viewport:{width:320,height:640},reducedMotion:'reduce',isMobile:true,hasTouch:true});
@@ -67,6 +67,10 @@ try{
     if(!url.pathname.startsWith('/api/')){
       const asset=assets[url.pathname];
       return asset?route.fulfill({body:asset.body,contentType:asset.type}):route.fulfill({status:404});
+    }
+    if(interruptAccessCheck&&url.pathname==='/api/workspace'&&req.method()==='GET'){
+      interruptAccessCheck=false;
+      return route.fulfill({status:503,json:{error:'The connection was interrupted.'}});
     }
     const response=await handleAccountAPI(new Request(url,{method:req.method(),headers:req.headers(),body:req.postDataBuffer()}),env,{store,auth});
     if(!response.ok)errors.push([url.pathname,response.status]);
@@ -88,6 +92,47 @@ try{
     for(const label of labels)assert(actual.includes(label),`Expected “${label}” in “${actual}”.`);
   };
   const answers=async request=>(await workspace(alice)).discussions.filter(r=>r.action==='respond'&&r.target.entryId===request.id);
+  const back=page.getByRole('button',{name:'Back to conversation',exact:true});
+  const routeParams=()=>new URLSearchParams(new URL(page.url()).hash.slice(1));
+  const inView=async (element,focused=false)=>{
+    await element.waitFor();
+    await page.waitForFunction(({el,focused})=>{
+      const box=el.getBoundingClientRect();
+      return (!focused||el===document.activeElement)&&box.top>=0&&box.bottom<=innerHeight&&box.height>0;
+    },{el:await element.elementHandle(),focused});
+  };
+  const checkCitation=async (answer,node,request,{reload=false}={})=>{
+    const beforeVisit=writes.length;
+    await button('Show referenced node').tap();
+    await back.waitFor();
+    if(reload)await page.reload();
+    await inView(back,true);
+    const cited=routeParams();
+    assert.equal(cited.get('source'),answer.interaction.reference.target.mapId);
+    assert.equal(cited.get('node'),node.id);
+    assert.equal(cited.get('layout'),'outline');
+    assert(!cited.has('comparison')&&!cited.has('entry'),'Sharing a source URL should not include the conversation.');
+    const heading=page.locator('#reference-detail h2');
+    await inView(heading);assert.equal(await heading.innerText(),node.title);
+    if(node===east)await includes(page.locator('#reference-detail'),bob.name,before.name,'East station');
+    assert.equal(await page.locator('#outline-source .outline-node.selected').getAttribute('data-node-id'),node.id);
+    await noOverflow();
+    if(reload){
+      // A failed permission check must leave the same return action usable.
+      interruptAccessCheck=true;await back.tap();
+      await inView(page.locator('#outline-source [role="alert"]'));
+      await inView(back,true);await back.tap();
+    }else await page.goBack();
+    await inView(button('Close'),true);
+    await inView(pop.locator('.interaction-context'));
+    const returned=routeParams();
+    assert.equal(returned.get('comparison'),thread.id);
+    assert.equal(returned.get('view'),'inquiry');
+    assert.equal(returned.get('entry'),answer.id,'Return to the exact answer, even if its body is empty.');
+    await includes(pop.locator('.interaction-context'),claimTitle,request.body);
+    await includes(pop.locator('.interaction-reference-preview'),node.title);
+    await noOverflow();assert.equal(writes.length,beforeVisit);
+  };
   const respond=async request=>{
     const route=new URLSearchParams({comparison:thread.id,view:'inquiry',entry:request.id,layout:'outline'});
     await page.goto(env.APP_ORIGIN+'/#'+route);
@@ -124,6 +169,23 @@ try{
   assert.equal(existing.body,'');assert.equal(existing.interaction.recipientId,alice.id);
   assert.deepEqual(existing.interaction.reference.target,{type:'node',mapId:before.id,nodeId:east.id});
   assert.deepEqual(writes,[['discussion']]);assert.deepEqual(await sharedMap(),before);
+  await checkCitation(existing,east,requests[0],{reload:true});
+  // Close rewrites the prior page. The citation's own return action still
+  // identifies the exact answer the next time Forward opens the source.
+  await button('Close').tap();await page.goForward();await inView(back,true);
+  await back.tap();await inView(button('Close'),true);
+  assert.equal(routeParams().get('entry'),existing.id);
+  await includes(pop.locator('.interaction-context'),claimTitle,requests[0].body);
+  // Browser Forward can revisit the cited node while a new edit is underway.
+  // Declining the discard must keep both the draft and its comparison route.
+  await button('Edit').tap();
+  const editing=page.url(),editText='A clarification about the east crossing.';
+  await pop.locator('#interaction-comment').fill(editText);
+  await Promise.all([page.waitForEvent('dialog').then(dialog=>dialog.dismiss()),page.goForward()]);
+  await page.waitForURL(editing);
+  assert.equal(await pop.locator('#interaction-comment').inputValue(),editText);
+  assert.equal(writes.length,1);
+  page.once('dialog',dialog=>dialog.accept());await button('Close').tap();
 
   await page.setViewportSize({width:390,height:844});
   await respond(requests[1]);
@@ -161,10 +223,8 @@ try{
   assert.equal((await workspace(reader)).discussions.length,0,'The shared map audience cannot see the two-person conversation.');
   await includes(preview,title);
   await includes(pop.locator('.interaction-context'),claimTitle,requests[1].body);
-  await page.waitForFunction(()=>{
-    const box=document.querySelector('.discussion-popover .interaction-context')?.getBoundingClientRect();
-    return box&&box.top>=0&&box.bottom<=innerHeight;
-  });
+  await inView(pop.locator('.interaction-context'));
+  await checkCitation(replies[0],added[0],requests[1]);
 
   await button('Review adding this reason').tap();
   const mode=pop.locator('#application-mode'),review=pop.locator('#application-preview');
@@ -234,6 +294,25 @@ try{
   await setReaderVisibility('shared');
   await page.goto('about:blank');
 
+  // A previously accessible citation can be withdrawn before opening it
+  // or while reading it. No navigation should restore withdrawn wording.
+  for(const action of ['open','return','reload']){
+    await page.goto(env.APP_ORIGIN+'/?withdraw='+action+'#'+new URLSearchParams({comparison:thread.id,view:'inquiry',entry:incoming.id,layout:'outline'}));
+    await button('Show referenced node').waitFor();
+    if(action!=='open'){
+      await button('Show referenced node').tap();
+      await inView(back,true);await includes(page.locator('#reference-detail'),log.title);
+    }
+    await setReaderVisibility('private');
+    if(action==='open')await button('Show referenced node').tap();
+    else if(action==='return')await back.tap();else await page.reload();
+    await page.locator('#workspace-message').filter({hasText:/unavailable/i}).waitFor();
+    const visible=await page.locator('body').innerText();
+    assert(!visible.includes(log.title)&&!visible.includes(incoming.body));
+    assert.equal(await back.count(),0);assert.equal(writes.length,beforeSend);
+    await setReaderVisibility('shared');
+  }
+
   // Review must also forget revoked wording in prefilled fields while
   // preserving the participant's own unsaved edits for copying.
   await respond(requests[1]);await button('Use an existing node').tap();
@@ -275,5 +354,5 @@ try{
   assert.equal(await pop.locator('#interaction-comment').inputValue(),draft);
   assert.equal(writes.length,writeCount);assert.equal((await answers(requests[0])).length,1);
   assert.deepEqual(errors,[]);
-  console.log('Inquiry checks passed for question context, reference search and privacy, node-only answers, shared audiences, save retries, reason reuse and stale drafts.');
+  console.log('Inquiry checks passed for question context, reference search and privacy, node-only answers, citation return after reload and browser Back, shared audiences, save retries, reason reuse and stale drafts.');
 }finally{await browser.close();}

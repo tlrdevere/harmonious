@@ -1,6 +1,7 @@
 import {outlineComparison,outlineConnections,outlineDialogue} from './outline-projection.mjs';
 import {counterpartRecords,counterpartState} from './counterparts.mjs';
-import {counterpartDisplay,nodeAssessment,interactionPresentation,conversationThreads} from './interaction-presentation.mjs';
+import {counterpartDisplay,nodeAssessment,interactionPresentation,conversationCounts} from './interaction-presentation.mjs';
+import {stableJSON} from './account-model.mjs';
 import {conversationAnchor} from './conversation-tree.mjs';
 import {dialogueRecords,dialogueTree} from './argument-dialogue.mjs';
 import {interactionOptions,canReplyArgument,interactionSource} from './interaction-grammar.mjs';
@@ -70,6 +71,7 @@ export class ComparisonOutlineUI{
  renderComparison(maps,focus){
   const d=this.d,ws=this.c.workspace,thread=d.thread(),links=thread?counterpartRecords(ws,thread.id):[],projection=outlineComparison(maps,links);
   this.projection=projection;
+  this.counts=conversationCounts(ws,thread?.id);
   const topics=[];for(const side of ['a','b'])for(const row of projection.maps[side]?.allRows||[])if(row.depth===1)topics.push({value:topicNodeKey(row.mapId,row.id),label:`${d.name(maps[side].ownerId)} · ${row.node.title}`});
   const topicSignature=JSON.stringify(topics);if(topicSignature!==this.topicSignature){this.topicSignature=topicSignature;this.topicSelect.replaceChildren(new Option('All topics',''),...topics.map(t=>new Option(t.label,t.value)));if(!topics.some(t=>t.value===this.topic))this.topic='';this.topicSelect.value=this.topic;}
   if(!maps.a||!maps.b){this.listHost.append(coEl('p','Choose two maps to view their comparison.','field-help'));return;}
@@ -117,11 +119,18 @@ export class ComparisonOutlineUI{
     const roots=d.allEntries().filter(r=>r.kind==='interaction'&&r.action==='dispute'&&r.target?.mapId===mapId&&r.target?.nodeId===id),active=roots.filter(r=>r.status==='active'),responses=d.allEntries().filter(r=>r.kind==='interaction'&&r.action==='respond'&&roots.some(root=>root.id===r.target?.entryId));
     card.append(coEl('strong',`${active.length} ${active.length===1?'dispute':'disputes'} · ${responses.length} ${responses.length===1?'response':'responses'}`,'outline-dispute-count'));
     actions.append(coButton('Open dialogue',()=>this.run(()=>d.dialogue.open(target),{detail:false})));
-   }else{
-    const count=conversationThreads(d.allEntries(),{mode:d.mode()}).filter(r=>coTargetKey(conversationAnchor(ws.discussions,r))===coTargetKey(target)).length;if(count)card.append(coEl('p',`${count} attached ${count===1?'interaction':'interactions'}`,'field-help'));
    }
+   this.conversationButton(actions,target);
   }
   card.append(actions);return card;
+ }
+ conversationButton(host,target){
+  const key=stableJSON(target),count=this.counts.get(key);
+  if(!count)return;
+  const control='conversations:'+key;
+  const button=coButton(count+(count===1?' conversation':' conversations'),()=>this.d.list({target,control}),'outline-conversations');
+  button.dataset.outlineControl=control;
+  host.append(button);
  }
  renderConnections(maps,projection){
   const d=this.d,box=coEl('details');box.dataset.outlineConnections='true';box.append(coEl('summary','Source connections'));if(d.target?.type==='edge')this.connectionsOpen=true;
@@ -142,6 +151,7 @@ export class ComparisonOutlineUI{
    const append=()=>{more.remove();for(const {connection,map,selected,excluded}of connections.slice(shown,shown+60)){
     const {from,to}=connection,row=coEl('div','','outline-connection');row.append(coEl('p',`${d.name(map.ownerId)} · ${connection.structural?'Parent structure':'Source relationship'}`,'field-help'));
     const label=`${from.node.title} ${connection.directed?'→':'↔'} ${to.node.title} · ${connection.forward||connection.label}`,button=coButton(label,()=>this.run(()=>d.selectTarget(connection.target)));button.dataset.outlineControl=coTargetKey(connection.target);button.setAttribute('aria-current',selected?'true':'false');row.append(button);if(excluded)row.append(coEl('p','Selected connection outside the current filters','field-help'));if(connection.edge.note)row.append(coEl('p',connection.edge.note,'outline-full-text'));body.append(row);
+    this.conversationButton(row,connection.target);
    }shown+=60;if(shown<connections.length)body.append(more);};
    if(!connections.length)body.append(coEl('p','No connections match these filters.','field-help'));else append();
   };
