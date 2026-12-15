@@ -18,6 +18,8 @@ The runner uses installed runtimes directly; npm is not needed to run it. It nev
 
 The order is deliberate: browsers read fresh portable artifacts, and the final asset checks read a fresh production build. Failure stops the run and leaves later stages marked `not_run`. A successful preflight or a subset run outside this entry point is not a complete release pass.
 
+The [Phase 1F assessment](security-assessment.md) adds two account checks. The [database suite](../tests/security-database.test.mjs) checks application privileges at the Worker 73 migration and after each later migration. Review the expected grants alongside any new table or sequence. The [session suite](../tests/security-session.test.mjs) uses a simulated identity provider. Include new protected routes in its access checks. The [assembled Worker test](../tests/account-build.test.mjs) checks the response policy on allowed assets, API responses and errors. Review any policy change before updating the expectations.
+
 ```text
 node scripts/verify.mjs --list
 node scripts/verify.mjs --preflight

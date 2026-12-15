@@ -51,6 +51,8 @@ The frontend modules are in `dist/`, account APIs in `worker/`, and the database
 
 See [Backups and recovery](docs/recovery.md) for the fictional recovery drills, backup coverage, operator setup and remaining live recovery decisions.
 
+The [security assessment](docs/security-assessment.md) documents access rules, the local verification evidence and the outstanding decisions before a release or a wider beta.
+
 ### Preview with fictional data
 
 Open the [map](https://tlrdevere.github.io/harmonious/), [compass](https://tlrdevere.github.io/harmonious/index.html?view=compass#library=comparisons&browse=compass) or [discussion](https://tlrdevere.github.io/harmonious/discussion.html) on a phone or computer. These public examples use fictional data, have no account connection and reset on reload. Open another tab to keep unsaved edits when switching examples.
