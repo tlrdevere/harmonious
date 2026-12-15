@@ -12,9 +12,11 @@ The [U.S. questionnaire pilot and compass](questionnaire-pilot.md) shipped in Wo
 
 ### Proposed next phases
 
-The owner approved [Phase 1A](map-capacity.md), [Phase 1B](scalability-assessment.md) and [Phase 1C](selective-loading.md). All three are complete locally on `feature/phase-1-scalability` through implementation `97e4ebd`, with the documentation from `main` at `87b3129` integrated. All 88 local release checks passed. The branch removes the installation-wide 100-map and 500-participant checks. The database now skips unrelated private libraries when loading and validating a workspace. Shared maps and participant names still add to each view. The live release remains unchanged.
+The owner approved [Phase 1A](map-capacity.md), [Phase 1B](scalability-assessment.md), [Phase 1C](selective-loading.md) and [Phase 1D](simultaneous-saves.md). All four are complete locally on `feature/phase-1-scalability` through implementation `768c30a`, including `main` at `87b3129`. All 91 local release checks passed. The branch removes the installation-wide 100-map and 500-participant checks and skips unrelated private libraries during workspace loading and validation. Shared maps and participant names still add to each view. The live release remains unchanged.
 
-The next decision is whether to approve Phase 1D for simultaneous saves. In a controlled test, four of eight edits to separate maps exhausted the retry budget. Preserve atomic saves, ownership, source freshness and recovery of unsaved work. Backups and the security assessment remain pending.
+Independent edits to separate maps now save on the first attempt in the eight-session PostgreSQL test. Edits to the same map still require conflict review. The browser retains the unsaved draft for download. Operations that depend on other records can still need a fresh read under heavy activity.
+
+The next decision is whether to approve Phase 1E for operational backups and restore testing. The security assessment and a production rollout remain separate decisions.
 
 1. Address the installation-wide 100-map limit, load only the records each view needs, and review permissions, recovery and security.
 2. Improve mobile map building in Outline. Explore a conversation view with direct replies, linked source claims and a page for ongoing exchanges.

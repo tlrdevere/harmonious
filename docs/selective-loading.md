@@ -91,8 +91,8 @@ For a future owner-approved release, rehearse the database changes in a separate
 
 Before any rollout, prepare a fallback build compatible with the new limits and readers. Reverting to Worker 73 can block saves above 100 maps or 500 people. Reverting to the Phase 1B reader can fail on combined content limits or database size. Keep the database functions in place during a Worker rollback. Recheck first sign-in, privacy withdrawal, Activity, facilitation, saved work and older tabs with disposable accounts.
 
-## Next decision
+## Save conflicts observed in Phase 1C
 
 The [controlled save races](../scripts/measure-save-conflicts.mjs) aligned initial reads for unrelated edits. Two of two and four of four committed. At eight simultaneous starts, four committed and four exhausted the existing retry budget. Competing edits to one map produced a single commit and one conflict. Identical retries produced a single commit and one acknowledgement. PGlite queues these requests, so these counts describe the forced ordering only.
 
-Review Phase 1D for independent saves before changing the generation lock or retry contract. Preserve atomic batches, stale-edit protection and exact replay. Operational backups, recovery drills, the security assessment and deployment remain separate work.
+[Phase 1D](simultaneous-saves.md) subsequently changed how independent saves use the generation lock and added a fifth migration on this branch. Use `97e4ebd` to reproduce the original Phase 1C results. Operational backups, recovery drills, the security assessment and deployment remain separate work.

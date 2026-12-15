@@ -69,7 +69,7 @@ See [Cloudflare's GitHub deployment guide](https://developers.cloudflare.com/wor
 
 ## Storage and migration behavior
 
-Maps, wording histories, co-sign records, comparisons, and profiles have independent stored revisions and owners. A save sends only changed owned records. PostgreSQL commits a batch atomically; an ownership or revision failure rolls back the entire batch. A short generation lock ensures the source wording validated for a co-sign cannot change during that commit. Unrelated writes can retry automatically; a stale write to the same record requires review instead of silently overwriting data.
+Maps, wording histories, co-sign records, comparisons, and profiles have independent stored revisions and owners. A save sends only changed records the participant can edit. PostgreSQL commits a batch atomically. An ownership or revision failure rolls back the entire batch. A short generation lock ensures the source wording validated for a co-sign cannot change during that commit. On the development branch, [Phase 1D](simultaneous-saves.md) allows independent edits to proceed after another commit. A competing edit to the same map still requires review, and the tab keeps the participant’s work available for download.
 
 [Worker 73](deployment-status.md) reads an installation-wide snapshot and has installation-wide limits of 100 maps and 500 participants. The development branch removes the [map limit](map-capacity.md) and [participant limit](scalability-assessment.md). [Phase 1C](selective-loading.md) scopes reads to each participant and counts 15,000 wording identities per origin map and 10,000 co-signs per signer. Each map can contain up to 2,000 nodes. The Worker still checks ownership and visibility before responding.
 

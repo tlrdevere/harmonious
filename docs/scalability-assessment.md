@@ -110,7 +110,7 @@ The [save races](../scripts/measure-save-conflicts.mjs) aligned the first snapsh
 | 2 different edits to one map | 2 | 1 | 1 | 1 | 0 |
 | 2 identical edits to one map | 2 | 1 | 1 | 0 | 1 |
 
-All acknowledged values and revisions matched the final database. The four-attempt limit can leave unrelated editors needing to retry. Keep stale-edit rejection and exact replay behavior in Phase 1D.
+All acknowledged values and revisions matched the final database. The four-attempt limit could leave unrelated editors needing to retry. [Phase 1D](simultaneous-saves.md) repeats this comparison with independent commits and separate PostgreSQL connections.
 
 ## Usage and cost scenario
 
