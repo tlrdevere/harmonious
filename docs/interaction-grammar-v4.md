@@ -148,7 +148,9 @@ The child form's **This child is a reason for its parent** choice adds a node be
 
 The canvas shows one visible route per node pair. A semantic connection replaces a redundant parent line in the Map editor. Existing connection records remain distinguishable through their saved details.
 
-Point to a node selects **one** ordinary node from a map both participants can access, including an accessible third-party map. Alternatively, the author can create a new node on one of their shared maps and choose its frame. The form explicitly says that submitting creates and references this node. Selecting an existing reference does not endorse, copy, or merge it.
+In [Phase 2C](phase-2c-responses.md), **Use an existing node** searches by wording, owner, map and branch. The author may cite **one** ordinary node from a map both participants can access, including an accessible third-party map. **Create a node in my map** adds a node directly under the chosen frame of the author's shared map when the message is sent. The form explains who can see the message and who can see the node. Selecting an existing reference does not endorse, copy or merge it.
+
+The original worldview claim or connection, the addressed message and the optional citation have distinct roles. An Inquiry answer can cite a node without a comment. A continuing Argument reply still requires text. Reviewing a reason selects the exact eligible citation on the destination map and excludes the claim itself and nodes already supporting it. Creating an independent copy of the author's cited node requires a separate choice.
 
 Records capture classification, source wording, and referenced wording. Changed or unavailable material is identified; stale submissions are rejected. Revoking sharing must not expose a private reference or its saved wording through an interaction or a descendant response.
 

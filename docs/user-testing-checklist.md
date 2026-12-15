@@ -1,5 +1,16 @@
 # Harmonious: what to check on your next visit
 
+## Phase 2C · Questions and replies in Outline (development branch)
+
+Use disposable accounts and the [fictional bus example](phase-2c-responses.md). Try the steps on Android and in iPhone Safari with enlarged text and the keyboard open.
+
+- [ ] Ask two questions on one worldview node. Respond to the second and check the original claim, the author and the exact question while composing and after sending.
+- [ ] Choose **Use an existing node** and find two matching titles under different parents. Check **My nodes only**, choose the intended branch and send an Inquiry answer with no comment. Verify that neither map changes.
+- [ ] Try **Create a node in my map**. Check the frame and the two audiences. Cancel once, then send. Verify one new node. A third account should see the shared node without the conversation.
+- [ ] Open **Review adding this reason**. Check the selected node, close without applying, then reopen and apply once. Check for one link with no duplicate node.
+- [ ] Reply to a specific Argument message. Check that the reference leaves the text requirement in place. Have the other author edit the addressed message and check the version shown beside your reply.
+- [ ] Make a cited map private while a draft is open. Try to send. The cited wording should disappear, personal edits should remain and no new reply should be saved. Check keyboard access to search, remove, send and close without sideways scrolling.
+
 ## Activity and sign in cleanup
 
 Live in Worker 72 on October 23, 2026, after 75 local and 75 hosted checks passed. Refresh both browser profiles; Activity starts with new contributions after rollout. See [deployment status](deployment-status.md). The [notifications plan](notifications-plan.md) and [sign-in plan](auth-cleanup-plan.md) describe the implemented scope.

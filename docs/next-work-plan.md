@@ -41,7 +41,11 @@ The [production readiness review](production-readiness.md) on `feature/phase-1-s
 
 All 97 local release checks passed. The updated Outline suite covered saved-child reload and filtered results. Additional checks covered the standalone questionnaire and compass, 47 narrow layouts and long descriptions on deep branches. Physical phones and on-screen keyboards still need a walkthrough.
 
-**Next decision — Phase 2C approval.** Keep questions, information requests and replies tied to the original worldview node. For 2C and 2D, keep the original node, addressed message and optional referenced node distinct. Let people choose an existing node or create one in their own map. Show who can see a new map node before sending. Include questions alongside disputes while retaining each workflow’s rules.
+**Phase 2C complete, December 15.** The [response walkthrough](phase-2c-responses.md) covers `1ef74f6` on `feature/phase-2-mobile-conversations`. Replies show the original worldview claim, the addressed message and any optional citation separately. People can search accessible nodes or create a node on their own shared map after checking its audience. A separate review reuses an eligible cited reason without duplicating it.
+
+All 98 local release checks passed. Focused checks also passed after the final retry safeguard. Physical phone keyboards and Safari still need a walkthrough. The live beta is unchanged.
+
+**Next decision — Phase 2D approval.** Let people follow a citation and return to the exact response. Make questions and disputes discoverable together by original worldview node within the authorized comparison, regardless of the last mode. Open each exchange in its own workflow and preserve Activity read and mute behavior.
 
 Future group discussions may happen within pods, among followers or publicly. Keep each discussion tied to its source node and scope it to its own audience. Separate permission to read, reply and receive notifications. Sharing a node more widely must never make earlier conversations public. Audience rules and implementation remain open for a later phase.
 
