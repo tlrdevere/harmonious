@@ -27,6 +27,8 @@ node scripts/verify.mjs --preflight
 
 ## Runtime setup
 
+For Phase 1E, the account checks include [backup scope](../tests/backup.test.mjs), [encryption](../tests/backup-encryption.test.mjs) and [monitoring](../tests/backup-status.test.mjs). Run on POSIX for key and file permission coverage. Windows skips the POSIX-only checks. The two [isolated recovery drills](recovery.md#rehearse-with-fictional-data) use a local Docker daemon and run separately. No live provider access is required for either drill.
+
 Use Node 24, Python 3, the locked development dependencies, and Playwright **1.62.1**, matching the bundled runtime used for the existing walkthroughs. The Python exporter needs only Python's standard library. The runner resolves an installed `playwright` package automatically; the package and lockfile must pin its exact version for a clean checkout.
 
 On this Windows workspace, use the existing bundled runtimes without a new package installation:

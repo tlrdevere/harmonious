@@ -1,6 +1,6 @@
 # Testing and service-readiness follow-ups
 
-Recorded October 21; status updated October 23, 2026. The [Canvas / Outline presentation](off-canvas-view-plan.md) is live in Worker 71. [Notifications](notifications-plan.md) and [sign-up/sign-in cleanup](auth-cleanup-plan.md) are live together in Worker 72; see [deployment status](deployment-status.md) for release evidence. The owner has deferred pods and operational backups/recovery; the requirements below are retained for when that work resumes. Provider backup settings have not been verified by this task.
+Recorded October 21, 2026. The [Canvas / Outline presentation](off-canvas-view-plan.md) shipped in Worker 71. [Notifications](notifications-plan.md) and [sign-up/sign-in cleanup](auth-cleanup-plan.md) shipped together in Worker 72. See [deployment status](deployment-status.md) for release evidence. Pods remain deferred. The December 15 [recovery guide](recovery.md) records the Phase 1E implementation, rehearsal results and remaining operational decisions.
 
 ## Public and private pods
 
@@ -26,7 +26,7 @@ Requested cleanup: returning users sign in using email and the emailed code, wit
 
 ## Backups and recovery
 
-Current evidence establishes application autosave, revision histories, user workspace downloads and versioned source code. Those are useful layers but do not establish complete operational recovery. The project's current provider plan, backup retention, latest successful restore point, off-site job and restoration procedure have not been verified in this review. Do not present the existing workspace download as a full backup: authenticated imports create independent private map copies, and exports exclude some permissions/drafts.
+The October review established application autosave, revision histories, user workspace downloads and versioned source code. Authenticated imports create independent private map copies and exports exclude some permissions and drafts. In December, Phase 1E confirmed the Free plan and tested encrypted capture and recovery with fictional accounts. The actual provider history, off-site schedule and latest usable beta recovery point remain unverified.
 
 Before relying on the service for paid client work:
 
@@ -40,4 +40,4 @@ Before relying on the service for paid client work:
 
 Provider documentation checked October 21: [Supabase backups](https://supabase.com/docs/guides/platform/backups) describes daily backups on paid plans, free-tier off-site export guidance, point-in-time recovery, restore downtime, and Storage exclusions. At review time its seven-day PITR add-on is approximately $100/month in addition to required plan/compute charges; verify the actual account quote before enabling it. PITR supersedes the provider's separate daily-backup mode; independent logical backups remain a distinct layer.
 
-Current work order: Outline is complete; sign-in cleanup and the activity inbox are planned as separate increments. Pods and operational backups/recovery are deferred at the owner's request. The recovery recommendations above remain requirements to revisit when that work resumes; no backup job, paid provider option or recovery guarantee was enabled by this task.
+Keep the seven operational checks above for activation and periodic review. No live backup job, paid provider option or recovery guarantee was enabled during Phase 1E.

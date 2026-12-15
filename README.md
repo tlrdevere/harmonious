@@ -49,6 +49,8 @@ Windows uses installed Edge by default and can skip the Chromium download. See [
 
 The frontend modules are in `dist/`, account APIs in `worker/`, and the database migration in `supabase/migrations/`. Generated build output is ignored. The Supabase project and Cloudflare Worker are configured separately from GitHub source visibility.
 
+See [Backups and recovery](docs/recovery.md) for the fictional recovery drills, backup coverage, operator setup and remaining live recovery decisions.
+
 ### Preview with fictional data
 
 Open the [map](https://tlrdevere.github.io/harmonious/), [compass](https://tlrdevere.github.io/harmonious/index.html?view=compass#library=comparisons&browse=compass) or [discussion](https://tlrdevere.github.io/harmonious/discussion.html) on a phone or computer. These public examples use fictional data, have no account connection and reset on reload. Open another tab to keep unsaved edits when switching examples.

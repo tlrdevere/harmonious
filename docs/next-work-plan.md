@@ -12,11 +12,13 @@ The [U.S. questionnaire pilot and compass](questionnaire-pilot.md) shipped in Wo
 
 ### Proposed next phases
 
-The owner approved [Phase 1A](map-capacity.md), [Phase 1B](scalability-assessment.md), [Phase 1C](selective-loading.md) and [Phase 1D](simultaneous-saves.md). All four are complete locally on `feature/phase-1-scalability` through implementation `768c30a`, including `main` at `87b3129`. All 91 local release checks passed. The branch removes the installation-wide 100-map and 500-participant checks and skips unrelated private libraries during workspace loading and validation. Shared maps and participant names still add to each view. The live release remains unchanged.
+The owner approved [Phase 1A](map-capacity.md), [Phase 1B](scalability-assessment.md), [Phase 1C](selective-loading.md), [Phase 1D](simultaneous-saves.md) and [Phase 1E](recovery.md). Local development on `feature/phase-1-scalability` is complete through implementation `a580d2d`, including `main` at `87b3129`. All 94 local release checks passed. The branch removes the installation-wide 100-map and 500-participant checks and skips unrelated private libraries during workspace loading and validation. Shared maps and participant names still add to each view. The live release remains unchanged.
 
 Independent edits to separate maps now save on the first attempt in the eight-session PostgreSQL test. Edits to the same map still require conflict review. The browser retains the unsaved draft for download. Operations that depend on other records can still need a fresh read under heavy activity.
 
-The next decision is whether to approve Phase 1E for operational backups and restore testing. The security assessment and a production rollout remain separate decisions.
+Phase 1E adds encrypted database backups, freshness and retention checks, and a [recovery guide](recovery.md). Separate PostgreSQL and Supabase Auth drills passed with fictional data for Worker 73 and the Phase 1D schema. Both recovered the selected snapshot, verified sign-ins and permissions, and recovered one deleted private map idea without overwriting later work. The Free plan is confirmed. The live recovery point and hosted restore path remain unverified.
+
+The next development decision is whether to approve Phase 1F, the security assessment. Before activating backups, agree on acceptable lost work, downtime, budget, off-site storage, key custody, retention and who receives alerts. No live backup job, paid upgrade, migration or production release was authorized by this development work.
 
 1. Address the installation-wide 100-map limit, load only the records each view needs, and review permissions, recovery and security.
 2. Improve mobile map building in Outline. Explore a conversation view with direct replies, linked source claims and a page for ongoing exchanges.
