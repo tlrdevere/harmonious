@@ -12,7 +12,7 @@ The [U.S. questionnaire pilot and compass](questionnaire-pilot.md) shipped in Wo
 
 ### Proposed next phases
 
-Phase 1 awaits owner approval. The remaining sequence is open for discussion.
+The owner approved Phase 1A and baseline measurements for 1B. See [map capacity and measurements](map-capacity.md) for the development branch, limits and next decision. The remaining sequence is open for discussion.
 
 1. Address the installation-wide 100-map limit, load only the records each view needs, and review permissions, recovery and security.
 2. Improve mobile map building in Outline. Explore a conversation view with direct replies, linked source claims and a page for ongoing exchanges.
