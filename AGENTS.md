@@ -2,6 +2,8 @@
 
 Start at the repository root. Check `git status -sb` and the task's branch before editing. Read the latest sections of [deployment status](docs/deployment-status.md) and the [work plan](docs/next-work-plan.md) for the current release, open decisions and deferred features. Continue from the branch or pull request named in the task. Keep the Status Quo timeline experiment on `feature/status-quo-subframes` separate until the owner requests integration.
 
+For the reasoning behind interaction choices and ideas still under discussion, consult [product vision and decisions](docs/product-vision-and-decisions.md) as needed.
+
 ## Project boundaries
 
 - Edit the client source in `dist/` and the account API in `worker/`. Preserve the existing technology stack. The Cloudflare build lists client files in `scripts/client-assets.mjs`. The file-mode demo bundles them via `scripts/export-standalone.py`. Update both when adding shared modules or styles.

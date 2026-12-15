@@ -2,6 +2,8 @@
 
 Harmonious maps, compares, and helps people reconcile worldviews. This repository contains the public framework and the working software prototype.
 
+See [product vision and decisions](docs/product-vision-and-decisions.md) for a worked example, the reasoning behind the interface and open design questions.
+
 ## Software prototype
 
 The application includes:
