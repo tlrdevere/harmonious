@@ -33,23 +33,24 @@ The [account access guide](phase-4b-accounts.md) covers the local changes at `01
 
 The owner chose removal of the account and its data. Content already on another person’s map stays there under **[Deleted User]**. A disposable database rehearsal removed the private thread for both parties while keeping independent copies editable. Review that consequence before introducing a member-facing deletion action. The local app has no deletion endpoint for accounts.
 
-## Proposed work after 4B
+## 4C · Reporting, blocking and moderation
+
+In the development app, choose **Report or block** on a shared node or conversation entry. **Account menu → Safety** also lets a member block someone by name and manage earlier blocks. Mute still applies to alerts for one comparison.
+
+The owner chose two-way hiding for maps, conversations and alerts while keeping independent copies. A block cannot prevent moderation. The owner’s admin account retains read-only access to current shares and submitted evidence in Safety. Inspecting a share grants no private map access or contact privileges.
+
+The owner is the sole report recipient. Members can preview one item before submitting. Reports about the admin require separate consent to send the sender’s identity and report directly to the person involved. Blocking remains available without sending a report. Read the [safety guide](phase-4c-safety.md) for the controls, proposed retention and release conditions. Submission stays off until the verified admin is explicitly configured.
+
+## Proposed work after 4C
 
 The ordering below follows the [roadmap](next-work-plan.md). No external services have been provisioned.
 
 | Step | Recommendation | Evidence needed before wider use |
 | --- | --- | --- |
-| **4C · Reporting and blocking** | Start with participant safety in node-linked conversations. See the proposed behavior below. | Test authors, recipients, unrelated members and facilitated sessions through the Worker and after refresh. Verify old links, blocked retries and notification behavior. |
 | **4D · Accessibility** | Continue from the keyboard fixes in 4A. Prioritize account entry, Outline, conversations, sharing and the questionnaire on phones. Keep desktop Canvas keyboard paths available. | Complete the [device checks](user-testing-checklist.md) with people using iPhone Safari, Android Chrome, keyboard-only input and screen readers. Automated Chromium resizing cannot verify native keyboards or spoken output. |
 | **4E · Separate testing and domain** | Use the [staging guide](phase-4-staging.md) to rehearse sign-in and saves in a separate installation. Choose the new address separately. | Confirm a distinct Worker, database, Auth and mail setup. Rehearse a fresh sign-in at the new address, old links, rollback and isolation from the beta. |
 | **4F · Operations and release decision** | Run the [availability rehearsal](phase-4-monitoring.md), assign an operator and agree on alert delivery. Revisit recovery before a migration or expansion. | Confirm live monitoring, missed-check alerts, capacity, recovery and the [existing release prerequisites](production-readiness.md). A live release still needs owner authorization. |
 
-### Proposed safety behavior
-
-- **Mute** remains a per-comparison notification preference. It stops new alerts. People can still reply, and messages remain in All.
-- **Block** should stop new contact in both directions across maps. Decide whether a block should also hide already shared maps from either account, and how each person can retain their own work. Enforce the rule on reads and writes, including old links, pending actions, co-signs, invitations and Activity. Unblocking should never send a backlog of suppressed alerts. Do not promise anonymity when other accounts can still read shared work.
-- **Report** should identify a specific map item or message. Let the reporter preview exactly what will leave the conversation. Share only the approved evidence with authorized reviewers. Decide who those reviewers are, how long evidence stays, how urgent reports are handled and how to appeal. Reconcile any proposed evidence retention with the owner’s closure rule before storing reports. Avoid forwarding entire private threads, sending reports to an unapproved address or implying that an unstaffed inbox is monitored.
-
 ### Operational boundary
 
-The [deployment record](deployment-status.md) still lists Worker 73. Phases 4A and 4B add no migration, signup change, new account provider, external messages, hosted monitoring or scheduled backups. The owner deferred backup activation. The six earlier pending migrations, recovery point, deployed build reconciliation and release review remain separate prerequisites.
+The [deployment record](deployment-status.md) still lists Worker 73. Phases 4A and 4B add no migration. The two local Phase 4C migrations bring the pending total to eight. No signup, domain, hosted database, external messages, monitoring or scheduled backups changed. The owner deferred backup activation. Recovery, reconciliation of the deployed build, a rollback that preserves blocking and the release review remain open.

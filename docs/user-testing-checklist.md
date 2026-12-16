@@ -1,5 +1,15 @@
 # Harmonious: what to check on your next visit
 
+## Phase 4C · Safety and moderation
+
+Use three fictional accounts on [isolated staging](phase-4-staging.md), including one admin. The [safety guide](phase-4c-safety.md) explains the local checks. Use invented content for every report.
+
+- [ ] Open someone else’s shared node in Outline, then a single message in a private conversation. Explain who would see a report, how much they would see and what blocking would change. Preview one message and check that its neighbors stay private. Cancel and check keyboard focus.
+- [ ] Report an item written by the admin. Identify the recipient before sending. Cancel at the last step, then repeat with the separate confirmation. Check that only the admin can read it and that the available action is **Acknowledge and remove**.
+- [ ] Compare **Mute** with **Block**. Save an independent copy, block the other member and reopen old links on both sides. Try a previously open reply. Check your copy, remove the block, then check unread alerts. Repeat with both people blocking one another.
+- [ ] Block the admin. Verify that ordinary browsing and contact stop. From **Safety → Inspect shared maps**, check that the admin can read your shared node and the selected report in the separate inbox. Make the map private and try reopening the inspection result. Check that no surrounding private messages appeared.
+- [ ] Leave reporting unconfigured. Confirm people understand that **Prepare report** only previews evidence and that they can block without submitting anything.
+
 ## Phase 4B · Getting back into an account
 
 Use fictional accounts and approved test inboxes on [isolated staging](phase-4-staging.md). The practice session below skips sign-in. The [offline checks](phase-4b-accounts.md) use simulated mail and account sessions.

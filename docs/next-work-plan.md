@@ -91,7 +91,13 @@ Before widening participation, decide whether the existing beta will continue or
 
 The release runner passed 108 checks. All ten focused checks passed after the final edits, including the [additional retained-copy test](../tests/account-erasure-copies.test.mjs) registered during the run. Together they cover all 109 registered checks. The six fictional preview checks passed at 390 and 1366 pixels. Browser checks used Chromium.
 
-**Next decision · 4C.** Agree on what blocking should hide, who can review a report and what evidence can be kept when an account closes. Keep safety controls linked to maps and nodes. The new domain remains in 4E. No signup, domain, monitoring, backup, database or release change has been made to the beta. The [earlier release prerequisites](production-readiness.md) still apply.
+**4C · [Safety and moderation](phase-4c-safety.md), December 16.** Local development at `4864149` on `feature/phase-4-public-readiness`. Members can block from a shared node, a conversation entry or **Account menu → Safety**. The owner chose two-way hiding of maps and conversations with continued access to independent copies. Mute remains separate. Unblocking restores neither unread alerts nor facilitator grants.
+
+**Owner decisions.** Reports about an individual item go only to the owner’s admin inbox. Blocking the admin cannot hide submitted evidence or current shares from read-only inspection. Private maps and the rest of private conversations stay out of that view. A report about the admin can go directly to the admin with separate, explicit consent. It can be acknowledged without implying independent review. The server requires explicit configuration for the owner. Submission is off by default.
+
+All 114 local release checks passed during development. After the final admin changes, all 24 application tests, 56 account tests, six focused browser walkthroughs, the standalone export, both Worker build checks and six fictional preview checks passed. These used Chromium and disposable fixtures. Physical devices, hosted migrations, provider retention, the cleanup schedule and rollback remain unverified.
+
+**Next step · 4D.** Check accessibility of account entry, Outline, conversations, sharing, Safety and the questionnaire with keyboards, screen readers and real phones. The [testing checklist](user-testing-checklist.md) includes the new cases. Keep the domain move in 4E. Before enabling reports, confirm the proposed 30-day limit, scheduled cleanup, response commitments and appeals. The two local migrations bring the pending total to eight. No signup, domain, monitoring, backup, database or release change has been made to the beta. The [earlier release prerequisites](production-readiness.md) still apply.
 
 ### Consensus pods as a view
 
