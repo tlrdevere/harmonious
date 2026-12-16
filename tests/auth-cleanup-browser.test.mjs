@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {clientAssets} from '../scripts/client-assets.mjs';
 import {AccountAuth} from '../worker/account-auth.mjs';
 import {handleAccountAPI,accountWorkspace} from '../worker/account-api.mjs';
-import {memoryStore,edit} from './accounts.test.mjs';
+import {memoryStore,edit,addNode} from './accounts.test.mjs';
 
 // A local Auth double exercises the real Worker and account projection. It
 // cannot send mail or create hosted identities.
@@ -48,8 +48,34 @@ try{
  const ready=page=>page.getByText('Enter your email to sign in, or choose Create account.',{exact:true}).waitFor();
  const send=async(page,email)=>{await page.locator('#account-email').fill(email);await page.locator('#account-send').click();await page.locator('#account-code').waitFor({state:'visible'});};
  const verify=async(page,code='123456')=>{await page.locator('#account-code').fill(code);await page.locator('#account-verify').click();};
- const signout=async page=>{await page.locator('.account-menu > summary').click();await page.getByRole('button',{name:'Sign out',exact:true}).click();await ready(page);};
+ const signout=async page=>{await page.locator('.account-menu > summary').click();await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.locator('#home-signin').click();await ready(page);};
  const noOverflow=async page=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'The authentication gate must fit the viewport.');
+
+ // No challenge or account data on the homepage. A transient outage must
+ // still expose an actionable error before the account form is available.
+ const entry=await makePage(390);
+ let sessionCalls=0;
+ await entry.route('**/api/session',route=>++sessionCalls===1?
+   route.fulfill({status:503,json:{error:'Temporarily unavailable.'}}):
+   route.fulfill({json:{actor:null,signup:{mode:'invite',turnstile:{siteKey:'fixture',action:'login'}}}}));
+ await entry.addInitScript(()=>{
+   window.turnstile={render(container,options){
+     const button=document.createElement('button');
+     button.textContent='Complete test challenge';button.type='button';
+     button.onclick=()=>options.callback('fixture');
+     container.append(button);return 1;
+   }};
+ });
+ await entry.goto(origin);
+ await entry.getByText('Temporarily unavailable.',{exact:true}).first().waitFor();
+ await entry.locator('#home-retry').click();await entry.locator('#home-intro').waitFor();
+ assert.equal(await entry.locator('#account-challenge button').count(),0);
+ await entry.locator('#home-signin').click();
+ await entry.getByText('Enter your invited email to sign in, or choose Create account.',{exact:true}).waitFor();
+ assert(await entry.locator('#account-send').isDisabled());
+ await entry.locator('#home-back').click();await entry.locator('#home-questionnaire').click();
+ await entry.getByRole('button',{name:'Complete test challenge'}).click();
+ assert(await entry.locator('#account-send').isEnabled());await entry.close();
 
  const page=await makePage();await page.goto(origin+'/#map='+map.id+'&node=status&layout=outline');await ready(page);
  assert.equal(await page.locator('#account-name').isVisible(),false);assert.equal(await page.locator('#account-name').getAttribute('required'),null);
@@ -60,6 +86,7 @@ try{
  let releaseVerify;holdVerify.set(existing.email,new Promise(r=>{releaseVerify=r;}));const beforeVerify=verifies.length;
  await page.locator('#account-code').fill('123456');await page.locator('#account-code-form').evaluate(form=>{form.requestSubmit();form.requestSubmit();});
  await page.waitForFunction(()=>document.getElementById('account-verify').disabled);assert(await page.locator('#account-change-email').isDisabled());assert(await page.locator('#account-intent-signup').isDisabled());assert(await page.getByRole('button',{name:'Use a test account',exact:true}).isDisabled());
+ assert(await page.locator('#home-back').isDisabled(),'Back is locked during verification');
  releaseVerify();holdVerify.delete(existing.email);await page.locator('#account-display').getByText('Saved display name',{exact:true}).waitFor();assert.equal(verifies.length,beforeVerify+1,'Double verification sends one request');
  await page.locator('body[data-presentation=outline]').waitFor();await page.locator('#map-heading').getByText('Returning map',{exact:true}).waitFor();assert.equal(new URL(page.url()).hash.includes('node=status'),true,'Sign-in keeps the selected node and presentation');
  await signout(page);await page.locator('#account-intent-signup').click();await page.locator('#account-name').fill('Unexpected replacement');await send(page,existing.email);await verify(page);await page.locator('#account-display').getByText('Saved display name',{exact:true}).waitFor();assert.equal((await store.snapshot()).records.filter(r=>r.kind==='map'&&r.ownerId===existing.id).length,1,'Duplicate signup reuses the private map');
@@ -70,14 +97,48 @@ try{
  await verify(unknown);await unknown.getByText('This code is invalid or expired. Request another code.',{exact:true}).waitFor();await unknown.locator('#account-change-email').click();assert.equal(await unknown.locator('#account-code').inputValue(),'');
  await send(unknown,existing.email);await verify(unknown);await unknown.getByText('This comparison is unavailable to this account. Its source maps may no longer be shared.',{exact:true}).waitFor();
 
- const signup=await makePage(320);await signup.goto(origin);await ready(signup);await signup.locator('#account-intent-signup').click();await signup.locator('#account-name').fill('Pending participant');await send(signup,pending.email);assert.deepEqual(sends.at(-1),{email:pending.email,create_user:true,data:{display_name:'Pending participant'}});
+ const signup=await makePage(320);await signup.goto(origin);
+ await signup.locator('#home-signin').waitFor();
+ assert.equal((await signup.locator('#home-title').innerText()).split(/\s+/).join(' '),'Think together. Act together.');
+ const lines=await signup.locator('.home-step:visible').evaluateAll(steps=>steps.map(step=>{
+  const {top,bottom}=step.getBoundingClientRect();return {top,bottom,text:step.innerText.trim()};
+ }));
+ assert.deepEqual(lines.map(line=>line.text),['Map your worldview.','Exchange ideas with others.','Build consensus and act.']);
+ assert(lines.every(({top},i)=>i===0||top>=lines[i-1].bottom),'Each step has its own line');
+ assert.equal(await signup.locator('#home-explore').count(),0);await noOverflow(signup);
+ await signup.locator('#home-how').click();await signup.getByRole('heading',{name:'How it works',exact:true}).waitFor();
+ assert.equal(await signup.locator('#home-explore').count(),0);await noOverflow(signup);
+ await signup.locator('#home-guide summary').nth(1).press('Enter');
+ assert.match(await signup.locator('#home-guide details[open]').innerText(),/Transformative Action/);
+ await signup.locator('#home-back').click();
+ assert.equal(await signup.evaluate(()=>document.activeElement.id),'home-how');
+ await signup.locator('#home-questionnaire').click();
+ assert.equal(await signup.locator('#account-intent-signup').getAttribute('aria-pressed'),'true');await noOverflow(signup);
+ await signup.locator('#account-name').fill('Abandoned name');await signup.locator('#account-email').fill('abandoned@example.test');
+ await signup.getByRole('button',{name:'Use a test account',exact:true}).click();
+ await signup.locator('#test-username').fill('discarded');await signup.locator('#test-password').fill('discarded');
+ await signup.locator('#home-back').click();
+ for(const id of ['account-name','account-email','test-username','test-password'])assert.equal(await signup.locator('#'+id).inputValue(),'');
+ await signup.locator('#home-signin').click();await ready(signup);
+ await signup.locator('#account-intent-signup').click();await signup.locator('#account-name').fill('Pending participant');await send(signup,pending.email);assert.deepEqual(sends.at(-1),{email:pending.email,create_user:true,data:{display_name:'Pending participant'}});
  await signup.locator('#account-code').fill('456789');await signup.clock.fastForward(61000);await signup.locator('#account-resend').waitFor({state:'visible'});assert.equal(await signup.locator('#account-resend').isDisabled(),false);
  // Even if hidden fields change, resend and verification use the frozen attempt.
  await signup.locator('#account-email').evaluate(input=>{input.value='wrong@example.test';});await signup.locator('#account-name').evaluate(input=>{input.value='Wrong name';});await signup.locator('#account-resend').click();await signup.getByText('If this address can sign in, a code will arrive shortly.',{exact:true}).waitFor();assert.deepEqual(sends.at(-1),{email:pending.email,create_user:true,data:{display_name:'Pending participant'}});assert.equal(await signup.locator('#account-code').inputValue(),'');
  await noOverflow(signup);await signup.evaluate(()=>document.documentElement.style.fontSize='20px');await noOverflow(signup);await signup.screenshot({path:'build/design-review/auth-code-320.png'});
  await verify(signup);await signup.locator('#account-display').getByText('Pending participant',{exact:true}).waitFor();assert.equal((await store.snapshot()).records.filter(r=>r.kind==='map'&&r.ownerId===pending.id).length,1);
 
- const race=await makePage(390);await race.goto(origin);await ready(race);let releaseSend;holdSend.set('slow@example.test',new Promise(r=>{releaseSend=r;}));await race.locator('#account-email').fill('slow@example.test');const beforeSends=sends.length;
+ await signup.locator('#library-workspace').waitFor();
+ assert.equal(await signup.locator('#account-email').inputValue(),'');
+ assert(await signup.locator('.account-card').evaluate(card=>card.hidden),'Account changes cannot redisplay the last sign-in form');
+ assert.equal(await signup.locator('#questionnaire-dialog').isVisible(),false,'Back clears the previous questionnaire request');
+ await signup.locator('#activity-open').waitFor();
+ assert(await signup.evaluate(()=>{
+   const boxes=['.brand','#activity-open','.account-menu summary'].map(selector=>document.querySelector(selector).getBoundingClientRect());
+   return boxes.every((box,i)=>box.width>=44&&box.left>=0&&box.right<=innerWidth&&(!i||box.left>=boxes[i-1].right&&box.top<boxes[i-1].bottom));
+ }),'The signed-in header should fit on one line at 320px');
+ await signup.locator('#library-create #home-explore').click();await signup.locator('#discovery-list[aria-pressed=true]').waitFor();
+
+ const race=await makePage(390);await race.goto(origin);await race.locator('#home-signin').click();await ready(race);let releaseSend;holdSend.set('slow@example.test',new Promise(r=>{releaseSend=r;}));await race.locator('#account-email').fill('slow@example.test');const beforeSends=sends.length;
  await race.locator('#account-email-form').evaluate(form=>{form.requestSubmit();form.requestSubmit();});await race.locator('#account-intent-signup').click();releaseSend();holdSend.delete('slow@example.test');await race.waitForFunction(()=>!document.getElementById('account-email').disabled);assert.equal(sends.length,beforeSends+1);assert.equal(await race.locator('#account-code-form').isVisible(),false,'A stale send cannot reopen the code stage after intent changed');assert(await race.locator('#account-name').isVisible());
  await race.locator('#account-name').fill('New participant');failSend.set('new@example.test',429);await race.locator('#account-email').fill('new@example.test');await race.locator('#account-send').click();await race.getByText('Please wait before requesting another code.',{exact:true}).waitFor();assert(await race.locator('#account-send').isDisabled());assert.equal(await race.locator('#account-name').inputValue(),'New participant');
  await race.clock.fastForward(61000);failSend.set('new@example.test',503);await race.locator('#account-send').click();await race.getByText('The sign-in email could not be sent. Please try again later.',{exact:true}).waitFor();assert.equal(await race.locator('#account-send').isDisabled(),false);failSend.delete('new@example.test');await race.locator('#account-send').click();await race.locator('#account-code').waitFor({state:'visible'});
@@ -85,5 +146,49 @@ try{
  await race.locator('#account-intent-signin').click();await noOverflow(race);await race.screenshot({path:'build/design-review/auth-signin-390.png'});await race.locator('#account-intent-signup').click();await noOverflow(race);await race.screenshot({path:'build/design-review/auth-signup-390.png'});
  const pendingCount=users.size;assert(users.has('new@example.test'));assert.equal((await store.snapshot()).records.some(r=>r.kind==='profile'&&r.id===users.get('new@example.test').id),false,'Sending a signup email does not open a profile before verification');
  await race.clock.fastForward(61000);await send(race,'new@example.test');await verify(race);await race.locator('#account-display').getByText('New participant',{exact:true}).waitFor();assert.equal(users.size,pendingCount);assert.equal((await store.snapshot()).records.filter(r=>r.kind==='map'&&r.ownerId===users.get('new@example.test').id).length,1);
- assert.deepEqual(errors,[]);console.log('Authentication browser: email-only sign-in, explicit signup, canonical names, immutable resend/verify, cooldown/errors, stale sends, duplicate submissions, test-flow switching, destination restoration, unknown-account protection and mobile layouts passed.');
+ // Exercise both starting choices through real account initialization, including
+ // switching to sign-in for a participant whose map already contains ideas.
+ let node;
+ await edit(store,existing,w=>{node=addNode(w,existing,'An idea I already wrote');});
+ const ownedMaps=async actor=>(await store.snapshot()).records.filter(r=>r.kind==='map'&&r.ownerId===actor.id);
+ const originalMaps=await ownedMaps(existing);
+ for(const choice of ['questionnaire','blank']){
+  const starter=await makePage(390),email=choice+'@example.test';
+  await starter.goto(origin);await starter.locator('#home-'+choice).click();
+  assert.equal(await starter.locator('#account-intent-signup').getAttribute('aria-pressed'),'true');
+  await starter.locator('#account-name').fill('Starter');await send(starter,email);await verify(starter);
+  await starter.locator('#editor-main').waitFor();
+  if(choice==='questionnaire'){
+   await starter.locator('#questionnaire-dialog[open]').getByRole('heading',{name:'Worldview questionnaire',exact:true}).waitFor();
+   await starter.locator('#questionnaire-dialog').getByRole('button',{name:'Close',exact:true}).click();
+  }
+  assert.equal(await starter.locator('#questionnaire-dialog').isVisible(),false);
+  const actor=users.get(email),maps=await ownedMaps(actor);assert.equal(maps.length,1);
+  assert.equal(new URLSearchParams(new URL(starter.url()).hash.slice(1)).get('map'),maps[0].id);
+  assert.equal(maps[0].value.visibility,'private');assert.equal(maps[0].revision,1);assert.equal(maps[0].value.questionnaire,undefined);
+  await starter.evaluate(()=>history.replaceState(null,'','/'));await starter.reload();
+  await starter.locator('#library-workspace').waitFor();await starter.locator('#home-explore').waitFor();
+  assert.deepEqual(await ownedMaps(actor),maps,'A fresh visit opens the library without saving or duplicating the starter');
+  await starter.close();
+
+  const returning=await makePage();
+  await returning.goto(origin);await returning.locator('#home-'+choice).click();
+  await returning.locator('#account-intent-signin').click();await send(returning,existing.email);await verify(returning);
+  await returning.locator('#map-dialog[open]').waitFor();
+  assert.equal(await returning.locator('#map-start-input').inputValue(),choice==='questionnaire'?'questionnaire':'');
+  await returning.locator('#close-map-dialog').click();
+  assert.deepEqual(await ownedMaps(existing),originalMaps,'Cancelling leaves existing ideas intact and creates no map');
+  await returning.close();
+ }
+ // A shared link must first authenticate the reader, then restore the selected node.
+ await edit(store,existing,w=>{w.maps.find(m=>m.id===map.id).visibility='shared';});
+ const reader=await makePage(390);
+ await reader.goto(origin+'/#'+new URLSearchParams({source:map.id,node:node.id,layout:'outline'}));await ready(reader);
+ assert.equal(await reader.getByText(node.title,{exact:true}).count(),0);
+ await reader.locator('#home-back').click();await reader.locator('#home-blank').click();
+ await reader.locator('#account-intent-signin').click();
+ await send(reader,pending.email);await verify(reader);
+ await reader.locator('#outline-source').waitFor();
+ assert((await reader.locator('#reference-detail').innerText()).includes(node.title));
+ assert.deepEqual(errors,[]);console.log('Authentication browser: signed-out home, starter choices, authenticated discovery, email-only sign-in, explicit signup, canonical names, immutable resend/verify, cooldown/errors, stale sends, duplicate submissions, test-flow switching, destination restoration, unknown-account protection and mobile layouts passed.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

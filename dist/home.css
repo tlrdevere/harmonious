@@ -1,0 +1,92 @@
+/* Account entry is a normal scrolling page, independent of the map viewport. */
+body.accounts.account-locked {display:block;overflow:auto;height:auto;min-height:100dvh}
+.accounts.account-locked .topbar {display:none}
+.accounts.account-locked #account-gate {
+  display:block;width:100%;height:auto;min-height:100dvh;padding:0 0 42px;
+  background:#fbfaf5;--edge:clamp(16px,6vw,110px);
+}
+.home-header,.home-header nav,.home-choices,.home-private {
+  display:flex;align-items:center;justify-content:center;gap:clamp(18px,3vw,40px);
+}
+.home-header {
+  min-height:clamp(76px,8vw,96px);margin:0 var(--edge);
+  justify-content:space-between;border-bottom:1px solid var(--line);
+}
+.home-brand {font:600 clamp(28px,3.4vw,39px)/1 var(--serif);letter-spacing:-.047em;padding-top:6px}
+.home-header button,.home-choices button {
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:44px;padding:0;border:0;background:none;
+  color:var(--ink);font:580 clamp(14px,1.5vw,16px)/1.35 var(--sans);
+}
+#home-signin,#home-back {padding:0 22px;border-radius:28px;border:1px solid var(--ink)}
+#home-signin:hover,#home-back:hover {background:var(--accent-soft)}
+#home-how:hover,#home-blank {text-decoration:underline;text-underline-offset:5px}
+#home-how:hover,#home-blank:hover {color:var(--accent)}
+.home-status,#home-intro {text-align:center;padding:clamp(40px,6vh,72px) var(--edge) 0}
+.home-logo {
+  display:block;width:clamp(72px,10vw,112px);height:auto;aspect-ratio:1;object-fit:cover;
+  margin:0 auto clamp(25px,3vh,34px);border-radius:50%;mix-blend-mode:multiply;
+}
+#home-title {margin:0;color:var(--ink);font:500 clamp(42px,min(9.5vw,13vh),110px)/1.05 var(--serif);letter-spacing:-.055em}
+#home-title em {font-weight:455;letter-spacing:-.05em;color:var(--accent)}
+#home-intro p {font-size:clamp(17px,1.97vw,22px);line-height:1.5;color:#364e48;margin:clamp(18px,2.5vh,26px) auto 0}
+.home-step {display:block}
+.home-choices {flex-wrap:wrap;gap:8px clamp(20px,3vw,34px);margin-top:clamp(26px,4vh,40px)}
+#home-questionnaire {
+  gap:14px;min-height:54px;padding:15px clamp(20px,2.6vw,30px);border-radius:32px;
+  background:var(--ink);color:white;font-size:clamp(15px,1.52vw,17px);font-weight:620;
+}
+#home-questionnaire:hover {background:var(--accent)}
+#home-blank {font-size:clamp(15px,1.46vw,16px);font-weight:620}
+.home-private {color:var(--muted);font-size:clamp(13px,1.32vw,14px);line-height:1.4;margin-top:19px;gap:7px}
+.home-private svg {flex:none}
+#home-guide,.account-card {margin:clamp(24px,5vh,56px) auto 0;width:min(660px,100% - 2 * var(--edge))}
+#home-guide h1,.account-card h1 {font:540 clamp(34px,5vw,58px)/1.07 var(--serif);letter-spacing:-.045em;margin:0}
+#home-guide h2 {font:580 clamp(23px,2.4vw,28px)/1.2 var(--serif);letter-spacing:-.02em;margin:1.1em 0 .25em}
+#home-guide p,.account-card p {margin:0;color:var(--muted);line-height:1.55}
+#home-guide details {border-bottom:1px solid var(--line)}
+#home-guide summary {display:flex;align-items:center;gap:12px;cursor:pointer;font-weight:600;min-height:52px;padding:10px 0}
+#home-guide summary::-webkit-details-marker {display:none}
+#home-guide summary::before {content:'';flex:none;width:13px;height:13px;border-radius:50%;background:#edaaa7}
+#home-guide details:nth-of-type(2) summary::before {background:#a4c7eb}
+#home-guide details:nth-of-type(3) summary::before {background:#a9cfa8}
+#home-guide summary::after {content:'+';margin-left:auto;font-size:22px;color:var(--accent)}
+#home-guide details[open] summary::after {content:'−'}
+#home-guide details p {padding:0 0 16px 25px}
+.account-card {
+  width:min(490px,100% - 24px);padding:clamp(16px,4vw,34px);
+  border-color:var(--line);background:var(--surface);box-shadow:0 12px 42px #102f2b0a;
+  overflow-wrap:anywhere;
+}
+.account-card h1 {font-size:clamp(30px,4vw,37px);margin:14px 0 8px}
+.account-card form {margin:18px 0;gap:10px}
+.account-card .primary {margin-top:4px}
+.account-card .field-help {line-height:1.45}
+.account-intents button,.account-code-actions button {border-radius:24px}
+.account-intents button[aria-pressed=true] {background:var(--ink);border-color:var(--ink)}
+#account-feedback {color:var(--accent);margin:12px 0;font-size:15px}
+#account-challenge {max-width:100%;overflow:auto}
+@media(max-height:760px) and (min-width:761px){
+  .home-header {min-height:72px}
+  #home-intro {padding-top:30px}
+  .home-logo {width:80px;margin-bottom:22px}
+  #home-intro p {font-size:19px}
+}
+@media(max-width:600px){
+  .home-header {margin:0 5%;min-height:68px;gap:8px}
+  .home-brand {font-size:clamp(21px,6vw,27px)}
+  .home-header nav {gap:clamp(10px,3.5vw,18px)}
+  .home-header button {font-size:clamp(13px,3.5vw,15px)}
+  #home-signin,#home-back {padding:0 13px}
+  #home-intro {padding:36px 5% 0}
+  #home-title {font-size:clamp(42px,12vw,68px)}
+  #home-intro p {font-size:16px}
+  .home-choices {flex-direction:column;gap:5px}
+  .home-private {margin-top:12px;font-size:12px}
+  .account-intents button {font-size:15px;padding-inline:8px}
+  .account-card {margin-top:16px}
+}
+@media(max-width:360px){
+  #home-intro p {font-size:15px}
+  .account-card {width:100%;padding-inline:14px;border:0;box-shadow:none;background:transparent}
+}

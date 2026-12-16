@@ -51,6 +51,13 @@ async function checkPage(browser, viewport, route) {
     assert.equal(response.status(), 200, label);
     const csp = await page.locator('meta[http-equiv="Content-Security-Policy" i]').getAttribute('content');
     assert.match(csp, /(?:^|;)\s*connect-src\s+'none'\s*(?:;|$)/i, label);
+    assert.match(csp, /(?:^|;)\s*font-src\s+data:\s*(?:;|$)/i, label);
+    // Loading each face catches both invalid data URLs and missing declarations.
+    const faces = await page.evaluate(async () => {
+      const styles = ['600 16px "DM Sans"', '500 32px Newsreader', 'italic 500 32px Newsreader'];
+      return Promise.all(styles.map(async style => (await document.fonts.load(style)).map(face => face.style)));
+    });
+    assert.deepEqual(faces, [['normal'], ['normal'], ['italic']], label);
     const bar = page.locator('#preview-bar');
     await bar.waitFor();
     assert.equal(await page.locator('meta[name="harmonious-revision"]').getAttribute('content'), revision, label);

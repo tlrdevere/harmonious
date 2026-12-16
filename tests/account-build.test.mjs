@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {clientFiles,clientAssets} from '../scripts/client-assets.mjs';
+import {fontStylesheet} from '../scripts/embed-fonts.mjs';
 import worker from '../build/cloudflare/worker.mjs';
 const origin='https://harmonious.example',env={APP_ORIGIN:origin,SUPABASE_URL:'https://project.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',SUPABASE_SECRET_KEY:'sb_secret_never_in_a_response',BETA_INVITE_EMAILS:'alice@example.test'};
 // Check the assembled release on assets, errors and signed-out responses.
@@ -21,7 +22,7 @@ function checkHeaders(response,path){
  const self=["'self'"],none=["'none'"],challenge=[...self,'https://challenges.cloudflare.com'];
  assert.deepEqual(policy,{
    'default-src':self,'script-src':challenge,'style-src':[...self,"'unsafe-inline'"],'img-src':[...self,'data:'],
-   'connect-src':challenge,'frame-src':['https://challenges.cloudflare.com'],'object-src':none,'base-uri':none,
+   'font-src':['data:'],'connect-src':challenge,'frame-src':['https://challenges.cloudflare.com'],'object-src':none,'base-uri':none,
    'frame-ancestors':none,'form-action':self
  },path);
  if(path.startsWith('/api/'))assert.equal(headers.get('cache-control'),'no-store',path);
@@ -33,6 +34,15 @@ const get=async path=>{
 };
 const htmlResponse=await get('/'),html=await htmlResponse.text();assert.equal(htmlResponse.status,200);assert(html.includes('beta-boot.mjs'));assert(html.includes('accounts.css'));assert(!html.includes('sb_secret_never_in_a_response'));
 assert(html.includes('Overall comparisons'));assert(html.includes('comparison-back'));
+const styles=body=>[...body.matchAll(/<link rel="stylesheet" href="\.\/([^"]+)">/g)].map(m=>m[1]);
+const shared=styles((await clientAssets({accounts:false}))['/'].body);
+assert.equal(shared[0],'fonts.css');
+assert.equal(shared.at(-1),'design.css');
+assert(!shared.includes('home.css'));
+assert.deepEqual(styles(html),[...shared.slice(0,-1),'accounts.css','activity.css','design.css','home.css']);
+const fonts=await get('/fonts.css');
+assert.equal(fonts.headers.get('content-type'),'text/css; charset=utf-8');
+assert.equal((await fonts.text()).replaceAll('\r\n','\n'),await fontStylesheet(),'Run node scripts/embed-fonts.mjs after changing fonts or licenses.');
 assert(htmlResponse.headers.get('content-security-policy').includes("script-src 'self'"));assert.equal(htmlResponse.headers.get('x-frame-options'),'DENY');
 for(const [path,asset] of Object.entries(await clientAssets())){const response=await get(path);assert.equal(response.status,200,path);const body=await response.text();assert.equal(body,asset.body,path+' must match the current source');for(const match of body.matchAll(/from ['"]\.\/([^'"]+)['"]/g))assert(clientFiles.includes(match[1]),`${path} imports a missing module: ${match[1]}`);assert(!body.includes('sb_secret_never_in_a_response'));}
 assert.equal((await get('/api/workspace')).status,401);assert.equal((await (await get('/api/session')).json()).actor,null);assert.equal((await get('/.dev.vars')).status,404);assert.equal((await get('/.openai/hosting.json')).status,404);

@@ -16,7 +16,7 @@ for (const entry of await readdir(destination, { withFileTypes: true })) {
   if (!entry.isFile() || !demos.some(([, name]) => name === entry.name))
     throw new Error('Preview directory contains unexpected files. Use a fresh build.');
 }
-const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'">
 <meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">
 <meta name="harmonious-revision" content="${revision}"><link rel="icon" href="data:,">`;
 const bar = `<style>

@@ -28,6 +28,19 @@ try{
  await a.locator('#facilitator-banner').getByRole('button',{name:'Exit facilitation'}).click();assert(await a.locator('#facilitator-banner').isVisible(),'Pending contribution prevents participant switching');
  await a.locator('#facilitator-banner').getByRole('button',{name:'Review contribution'}).click();dialog=a.getByRole('dialog',{name:'Contribution for Alice'});await dialog.getByRole('checkbox').check();let lost=false;await a.route('**/api/facilitation/record',async route=>{if(!lost){lost=true;await route.fetch();return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Simulated lost facilitator acknowledgement'})});}return route.continue();});await dialog.getByRole('button',{name:'Record for Alice',exact:true}).click();await dialog.getByText('Simulated lost facilitator acknowledgement',{exact:true}).waitFor();await dialog.getByRole('button',{name:'Record for Alice',exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal((await f.store.snapshot()).records.filter(r=>r.kind==='map').flatMap(r=>r.value.nodes).filter(n=>n.title==='Entered during Alice’s assisted session').length,1);
  await a.locator('#facilitator-banner').getByRole('button',{name:'Exit facilitation'}).click();await a.locator('#facilitator-banner').waitFor({state:'hidden'});await a.locator('#account-display').getByText('Taylor',{exact:true}).waitFor();
+ // Both the delegated read and the return to the operator may be offline.
+ // The reused account gate should offer a retry without revealing a login form.
+ await menu(other,'Test accounts');
+ await other.locator('.test-account-row').filter({hasText:'Alice'}).getByRole('button',{name:'Facilitation',exact:true}).click();
+ await other.route('**/api/workspace',route=>route.fulfill({status:503,json:{error:'Simulated outage'}}));
+ await other.getByRole('button',{name:'Facilitate for Alice',exact:true}).click();
+ await other.locator('#home-retry').waitFor();
+ assert.equal(await other.locator('.account-card').isVisible(),false);
+ assert.equal(await other.locator('#library-workspace').isVisible(),false);
+ await other.unroute('**/api/workspace');
+ await other.locator('#home-retry').click();
+ await other.locator('#account-display').getByText('Taylor',{exact:true}).waitFor();
+ assert.equal(await other.locator('#facilitator-banner').isVisible(),false);
  await menu(participant,'Facilitation & drafts');participant.once('dialog',d=>d.accept());await participant.getByRole('button',{name:'Stop facilitation',exact:true}).click();await participant.getByText('Alice · Stopped',{exact:true}).waitFor();await participant.setViewportSize({width:390,height:844});assert(await participant.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await participant.screenshot({path:'build/design-review/facilitation-narrow.png'});
  assert.deepEqual(errors,[]);console.log('Facilitation browser: explicit permission, separate tab identity, unpublished node draft, participant approval, attribution, exit, revocation and narrow review passed.');
 }catch(error){for(const [i,p]of browser.contexts().flatMap(c=>c.pages()).entries()){await p.screenshot({path:'build/design-review/facilitation-failure-'+i+'.png',fullPage:true});console.error('Page',i,p.url(),(await p.locator('body').innerText()).slice(-3000));}console.error('Browser errors:',errors);throw error;}finally{await browser.close();await new Promise(r=>server.close(r));await f.db.close();}

@@ -1,3 +1,4 @@
+import {HomeUI} from './home-ui.mjs';
 import {FacilitatorUI} from './facilitator-ui.mjs';
 import {detachQuestionnaire} from './questionnaire-model.mjs';
 import {ActivityUI} from './activity-ui.mjs';
@@ -40,6 +41,7 @@ export class AccountWorkspace{
     accountUI('account-email').addEventListener('input',()=>this.renderAuth());
     accountUI('account-signout').onclick=()=>this.signOut();
     this.testAccounts=new TestAccountsUI(this);
+    this.home=new HomeUI(this,panel);
     this.renderAuth();
     const rename=document.createElement('button');rename.id='change-display-name';rename.type='button';rename.textContent='Change display name';controls.querySelector('.account-menu-content').prepend(rename);
     const profileDialog=document.createElement('dialog');profileDialog.id='display-name-dialog';profileDialog.className='account-settings-dialog';profileDialog.setAttribute('aria-labelledby','display-name-title');profileDialog.innerHTML='<form id="display-name-form"><h2 id="display-name-title">Change display name</h2><p>This name appears on your maps and contributions. Your login details stay the same.</p><label for="display-name-value">Display name</label><input id="display-name-value" autocomplete="nickname" maxlength="100" required><p id="display-name-error" role="status" aria-live="polite"></p><div class="dialog-actions"><button id="display-name-cancel" type="button">Cancel</button><button id="display-name-save" class="primary" type="submit">Save display name</button></div></form>';document.body.append(profileDialog);
@@ -194,6 +196,7 @@ export class AccountWorkspace{
     accountUI('account-code-destination').textContent=pending?'Enter the code sent to '+pending.email+'.':'';
     const waitLabel=accountUI('account-code-wait');waitLabel.textContent=wait?`You can request another code in ${wait} second${wait===1?'':'s'}.`:'';waitLabel.hidden=test||!wait;
     if(this.testAccounts)this.testAccounts.switchButton.disabled=locked;
+    if(this.home)this.home.back.disabled=locked;
     clearTimeout(this.codeCooldownTimer);if(wait&&!test)this.codeCooldownTimer=setTimeout(()=>this.renderAuth(),1000);
   }
   async sendCode(resend=false){
@@ -225,13 +228,13 @@ export class AccountWorkspace{
       const session=await this.request('/api/session');this.signup=session.signup;this.testAccounts.session(session);this.facilitator?.session(session);
       const publicSignup=this.signup?.mode==='public';
       accountUI('account-signup-help').textContent=publicSignup?'Anyone can create an account with their email. Personal maps start private.':'Invited participants can create an account with their email. Personal maps start private.';
-      if(!session.actor&&this.signup?.turnstile)await this.challenge.mount(this.signup.turnstile);
       this.renderAuth();
-      if(!session.actor){document.body.classList.add('account-locked');accountUI('account-feedback').textContent=publicSignup?'Enter your email to sign in, or choose Create account.':'Enter your invited email to sign in, or choose Create account.';this.status('Sign in to open your maps');return;}
-      const data=await this.request('/api/workspace');c.message();if(this.accept(data,true)===false){c.ready=previousReady;return;}this.blocked=false;
+      if(!session.actor){document.body.classList.add('account-locked');this.home.signedOut();this.status('Sign in to open your maps');return;}
+      const data=await this.request('/api/workspace'),restoreDestination=this.home.hasDestination();c.message();if(this.accept(data,true)===false){c.ready=previousReady;return;}this.blocked=false;
       this.authEpoch++;this.pendingCode=null;accountUI('account-code').value='';accountUI('account-name').value='';clearTimeout(this.codeCooldownTimer);
       document.body.classList.remove('account-locked');accountUI('account-display').textContent=this.actor.name;accountUI('account-feedback').textContent='';this.facilitator?.render();this.status();
-    }catch(error){accountUI('account-feedback').textContent=error.message;c.message(error.message);this.status('Account unavailable');}
+      this.home.signedIn(restoreDestination);
+    }catch(error){this.home.unavailable(error.message);accountUI('account-feedback').textContent=error.message;c.message(error.message);this.status('Account unavailable');}
     finally{this.loading=false;this.activity?.sync();}
   }
   accept(data,reset=false){
@@ -308,7 +311,7 @@ export class AccountWorkspace{
   }
   async signOut(){
     const c=this.controller;await this.save();if((c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft())&&!confirm('Some work has not been saved. Sign out and discard it?'))return;
-    try{await this.request('/api/auth/logout',{});c.ready=false;this.actor=null;this.activity?.sync();c.workspaceDirty=false;c.comparisonDirty=false;c.editor.discardDraft();location.reload();}catch(error){c.message(error.message);}
+    try{await this.request('/api/auth/logout',{});c.ready=false;this.actor=null;this.activity?.sync();c.workspaceDirty=false;c.comparisonDirty=false;c.editor.discardDraft();history.replaceState(null,'',location.pathname+location.search);location.reload();}catch(error){c.message(error.message);}
   }
   async importFile(file){
     const c=this.controller;if(this.facilitator?.context){c.message('Exit facilitation before importing maps.');return;}if(!file)return;
