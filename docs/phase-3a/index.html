@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Harmonious · Phase 3A design review</title>
+  <link rel="stylesheet" href="concepts.css">
+  <link rel="stylesheet" href="review.css">
+</head>
+<body>
+  <main id="hm-review">
+    <header class="review-tools">
+      <div class="review-line">
+        <div class="review-caption">Harmonious <span>/</span> Design review</div>
+        <div role="group" aria-label="Layout" class="layout-tools">
+          <button data-layout="auto" aria-pressed="true">Full width</button>
+          <button data-layout="phone" aria-pressed="false">Phone</button>
+        </div>
+      </div>
+      <div class="design-tools" role="group" aria-label="Visual direction">
+        <button data-design="calm" aria-pressed="true"><b>A</b>Calm</button>
+        <button data-design="social" aria-pressed="false"><b>B</b>Social</button>
+        <button data-design="editorial" aria-pressed="false"><b>C</b>Editorial</button>
+        <button data-design="blend" aria-pressed="false"><b>D</b>Blend</button>
+      </div>
+      <div role="group" aria-label="Screen" class="screen-tools">
+        <button data-screen="discover" aria-pressed="true">Discover</button>
+        <button data-screen="node" aria-pressed="false">Map node</button>
+        <button data-screen="conversation" aria-pressed="false">Conversation</button>
+        <button data-screen="worldview" aria-pressed="false">My worldview</button>
+      </div>
+    </header>
+    <div class="review-stage">
+      <section class="hm-app calm" aria-label="Calm and contemplative"></section>
+      <section class="hm-app social" aria-label="Modern and social" hidden></section>
+      <section class="hm-app editorial" aria-label="Editorial and intellectual" hidden></section>
+      <section class="hm-app blend" aria-label="Proposed combination" hidden></section>
+    </div>
+    <div class="review-footer">Phase 3A · Fictional examples · No real maps or messages</div>
+  </main>
+  <script src="concepts.js"></script>
+  <script src="review.js"></script>
+</body>
+</html>

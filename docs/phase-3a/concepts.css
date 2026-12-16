@@ -1,0 +1,470 @@
+/* Type and colors belong to the studies only. */
+@font-face { font-family:'HM Sans'; src:url(assets/dm-sans.woff2); font-weight:100 1000; font-display:swap }
+@font-face { font-family:'HM Fraunces'; src:url(assets/fraunces.woff2); font-weight:100 900; font-display:swap }
+@font-face { font-family:'HM News'; src:url(assets/newsreader.woff2); font-weight:200 800; font-display:swap }
+@font-face { font-family:'HM News'; src:url(assets/newsreader-italic.woff2); font-weight:200 800; font-style:italic; font-display:swap }
+#hm-review .hm-app {
+  --sans:'HM Sans',sans-serif;
+  --serif:'HM News',Georgia,serif;
+  --heading:var(--serif);
+  --bold:580;
+  --paper:light-dark(#f6f7f2,#14211f);
+  --surface:light-dark(#fffefa,#1d2c29);
+  --ink:light-dark(#163831,#e5efe9);
+  --soft:light-dark(#526760,#b2c4bc);
+  --line:light-dark(#d8ded6,#354843);
+  --brand:light-dark(#146452,#94d8be);
+  --tint:light-dark(#dfefe5,#294440);
+  --reverse:light-dark(#fff,#122123);
+  --round:16px;
+  --measure:940px;
+  --scale:1;
+  font:15px/1.48 var(--sans);
+  text-align:left;
+  color:var(--ink);
+  background:var(--paper);
+  container:product / inline-size;
+  width:100%;
+  margin:auto;
+  border-radius:14px;
+  box-shadow:inset 0 0 0 1px var(--line);
+  box-sizing:border-box;
+  isolation:isolate;
+  overflow:clip;
+}
+#hm-review.hm-phone .hm-app { max-width:390px; border-radius:24px }
+#hm-review .hm-app.calm {
+  --heading:'HM Fraunces',Georgia,serif;
+  --bold:440;
+  --paper:light-dark(#faf7ef,#262520);
+  --surface:light-dark(#fffcf6,#2f3029);
+  --ink:light-dark(#293c30,#eff0df);
+  --soft:light-dark(#60695b,#c7cabc);
+  --line:light-dark(#deddd0,#494c40);
+  --brand:light-dark(#405f45,#b7d8ad);
+  --tint:light-dark(#e9eddf,#384934);
+  --round:22px;
+  --measure:736px;
+}
+#hm-review .hm-app.social {
+  --heading:var(--sans);
+  --bold:760;
+  --paper:light-dark(#f5f7fc,#131720);
+  --surface:light-dark(#fff,#1e2431);
+  --ink:light-dark(#182136,#f1f5ff);
+  --soft:light-dark(#526077,#b6bfd9);
+  --line:light-dark(#dce1ed,#343e54);
+  --brand:light-dark(#3456cc,#a5baff);
+  --tint:light-dark(#e8efff,#263558);
+  --round:14px;
+  --measure:692px;
+}
+#hm-review .hm-app.editorial {
+  --paper:light-dark(#faf9f4,#211e1c);
+  --surface:var(--paper);
+  --ink:light-dark(#242323,#f5efe3);
+  --soft:light-dark(#645d57,#cabeb6);
+  --line:light-dark(#cfcac1,#56514c);
+  --brand:light-dark(#a03624,#ffa78d);
+  --tint:light-dark(#efe3da,#382c25);
+  --round:0;
+  --bold:540;
+  --measure:1000px;
+}
+.hm-app *, .hm-app *::before, .hm-app *::after { box-sizing:border-box; min-width:0 }
+.hm-app :is(h1,h2,p,figure) { margin:0; color:inherit; padding:0 }
+.hm-app button {
+  font:inherit;
+  text-align:inherit;
+  color:inherit;
+  background:transparent;
+  padding:0;
+  border:0;
+  border-radius:0;
+  letter-spacing:inherit;
+  cursor:pointer;
+  text-transform:none;
+  overflow-wrap:anywhere;
+}
+.hm-app img { max-width:100%; display:block }
+.hm-app strong { font-weight:690 }
+.hm-app .hm-shell { display:flex; flex-direction:column; min-height:var(--stageHeight,610px) }
+.hm-app .hm-icon { height:19px; width:19px; flex:none }
+.hm-app .hm-bar, .hm-app .hm-menu, .hm-app :is(.hm-wordmark,.hm-me,.hm-navlink) {
+  display:flex; align-items:center; gap:8px
+}
+.hm-app .hm-bar {
+  width:100%; justify-content:space-between; padding:0 clamp(20px,4cqw,48px); min-height:74px;
+  border-bottom:1px solid var(--line);
+}
+.hm-app .hm-wordmark {
+  color:var(--ink); font:650 25px/1 var(--heading); letter-spacing:-.04em; min-height:44px;
+}
+.hm-app .hm-logo { width:34px; height:34px; object-fit:cover; object-position:center; border-radius:50% }
+.hm-app .hm-menu { gap:clamp(9px,2.9cqw,36px) }
+.hm-app .hm-navlink { font-size:14px; font-weight:520; color:var(--soft); min-height:44px; justify-content:center }
+.hm-app .hm-navlink[aria-current], .hm-app .hm-navlink:hover { color:var(--brand); font-weight:730 }
+.hm-app .hm-me { justify-content:center; font-size:14px; font-weight:620; min-width:44px; min-height:44px }
+.hm-app .hm-me span { display:none }
+.hm-app .hm-avatar { height:36px; width:36px; flex:none; border-radius:50% }
+.hm-app .hm-mobile { display:none; order:3 }
+.hm-app .hm-content {
+  padding:clamp(24px,3.6cqw,44px) 0 40px;
+  width:min(var(--measure),92%);
+  margin:0 auto;
+}
+.hm-app h1, .hm-app h2 {
+  font:var(--bold) calc(clamp(34px,4.6cqw,50px) * var(--scale))/1.035 var(--heading);
+  color:var(--ink); letter-spacing:-.033em; text-wrap:balance;
+}
+.hm-app h2 { font-size:24px; line-height:1.16 }
+.hm-app .hm-heading, .hm-app .hm-meta, .hm-app .hm-context, .hm-app .hm-actions, .hm-app .hm-reply {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px
+}
+.hm-app .hm-heading { margin-bottom:22px }
+.hm-app .hm-heading h2 { font-size:36px; line-height:1 }
+.hm-app .hm-titlelink:hover { text-decoration:underline; text-underline-offset:.13em; text-decoration-thickness:.045em }
+.hm-app .hm-eyebrow, .hm-app .hm-kicker {
+  font:690 11px/1.4 var(--sans); text-transform:uppercase; letter-spacing:.14em; color:var(--brand)
+}
+.hm-app .hm-frame {
+  display:inline-flex; gap:8px; align-items:center; color:var(--soft);
+  font:640 13px/1.4 var(--sans); letter-spacing:0; vertical-align:middle;
+}
+.hm-app .f0 { --dot:light-dark(#b24742,#edaaa7); --frame:light-dark(#fae8e5,#442825); --frame-text:light-dark(#96342e,#f9c5c2) }
+.hm-app .f1 { --dot:light-dark(#346bb3,#a4c7eb); --frame:light-dark(#e3eefb,#203b5a); --frame-text:light-dark(#235394,#bddbff) }
+.hm-app .f2 { --dot:light-dark(#39774b,#a9cfa8); --frame:light-dark(#e1f0df,#233d2a); --frame-text:light-dark(#33693a,#baedc2) }
+.hm-app .hm-frame::before { content:""; width:9px; height:9px; background:var(--dot); border-radius:50%; flex:none }
+.hm-app .hm-frame + h1 { margin-top:16px }
+.hm-app .hm-lead { font:430 17px/1.55 var(--sans); margin:12px 0 0; color:var(--soft); text-wrap:pretty }
+.hm-app .hm-art { width:100%; object-fit:cover; object-position:center 60%; border-radius:var(--round) }
+.hm-app .hm-author, .hm-app .hm-access { display:flex; align-items:center; gap:10px; color:var(--soft); font:460 13px/1.35 var(--sans) }
+.hm-app .hm-author strong { font-size:14px; color:var(--ink); display:block; margin-bottom:1px }
+.hm-app .hm-access { gap:6px; font-weight:520 }
+.hm-app .hm-access .hm-icon { width:16px; height:16px }
+.hm-app :is(.hm-primary,.hm-back,.hm-text,.hm-cite) {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  font:650 14px/1.3 var(--sans); letter-spacing:0; min-height:44px;
+  color:var(--brand);
+}
+.hm-app .hm-primary { background:var(--brand); color:var(--reverse); padding:11px 18px; border-radius:10px }
+.hm-app .hm-primary:hover { background:color-mix(in srgb,var(--brand),var(--ink) 22%) }
+.hm-app :is(.hm-back,.hm-text,.hm-navlink):hover { text-decoration:underline; text-underline-offset:4px }
+.hm-app .hm-related { margin-top:30px }
+.hm-app .hm-pair { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:14px }
+.hm-app .hm-link, .hm-app .hm-source {
+  display:flex; justify-content:space-between; gap:12px; padding:18px 20px; width:100%;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--round);
+}
+.hm-app :is(.hm-link,.hm-source) strong {
+  display:block; margin-top:8px; font:var(--bold) 23px/1.17 var(--heading); letter-spacing:-.02em; text-wrap:pretty;
+}
+.hm-app :is(.hm-link,.hm-source) .hm-icon { color:var(--soft); margin-top:2px }
+.hm-app :is(.hm-link,.hm-source,.hm-entry,.hm-cite):hover { border-color:var(--brand); background:var(--tint) }
+.hm-app .hm-columns { display:grid; grid-template-columns:1.5fr 1fr; gap:5cqw }
+.hm-app .hm-back { margin:-12px 0 18px }
+.hm-app .hm-context { margin-bottom:20px }
+.hm-app .hm-columns .hm-context { align-items:start; flex-direction:column; padding-bottom:22px; border-bottom:1px solid var(--line) }
+.hm-app .hm-columns .hm-pair { grid-template-columns:1fr; gap:12px }
+.hm-app .hm-reason { margin-top:26px; max-width:56ch }
+.hm-app .hm-reason p { margin-top:8px; font-size:16px; line-height:1.6 }
+.hm-app .hm-talk { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:26px }
+.hm-app .view-conversation .hm-heading h1 { font-size:34px }
+.hm-app .view-conversation .hm-columns { grid-template-columns:1fr 1.6fr }
+.hm-app .hm-columns .hm-source { margin:14px 0 20px }
+.hm-app .hm-turn { display:flex; gap:12px }
+.hm-app .hm-turn p { font-size:16px; line-height:1.5 }
+.hm-app .hm-who { display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 10px; color:var(--soft); font-size:13px; margin-bottom:6px }
+.hm-app .hm-who strong { font-size:15px; color:var(--ink) }
+.hm-app .hm-cite { font-size:13px; justify-content:start; background:var(--surface); margin-top:12px; padding:9px 12px; border:1px solid var(--line); border-left:3px solid light-dark(#39774b,#a9cfa8); border-radius:0 8px 8px 0 }
+.hm-app .hm-cite .hm-icon { width:16px }
+.hm-app .hm-turn + .hm-turn { margin-top:24px }
+.hm-app .hm-reply { margin-top:22px; padding-top:12px; border-top:1px solid var(--line); font-size:14px; font-weight:600; gap:4px }
+.hm-app .hm-reply > div { display:flex; flex-wrap:wrap; gap:4px 16px }
+.hm-app .hm-reply button[aria-pressed=true] { text-decoration:underline; text-underline-offset:5px }
+.hm-app .hm-draft { padding:14px; background:var(--tint); border-radius:var(--round) }
+.hm-app .hm-draft p { margin:4px 0 10px }
+.hm-app .view-worldview h1 { margin-top:12px }
+.hm-app .hm-outline { display:grid; gap:14px; margin-top:30px }
+.hm-app .hm-entry { background:var(--surface); border-radius:var(--round); border:1px solid var(--line); padding:0 24px }
+.hm-app .hm-row { display:grid; width:100%; grid-template-columns:1fr auto; align-items:center; padding:20px 0; gap:6px 12px }
+.hm-app .hm-row strong { font:var(--bold) 25px/1.25 var(--heading); letter-spacing:-.02em; grid-column:1 }
+.hm-app .hm-row .hm-frame { justify-self:start }
+.hm-app .hm-row .hm-icon { grid-column:2; grid-row:1/3 }
+.hm-app [aria-expanded=true] .hm-icon { transform:rotate(180deg) }
+.hm-app .hm-entry p { color:var(--soft); font-size:16px; margin:-6px 0 20px; max-width:58ch }
+
+/* A · A quiet centered reading path. */
+.calm .hm-wordmark { font-weight:500 }
+.calm .hm-navlink .hm-icon { display:none }
+.calm .hm-navlink[aria-current] { text-decoration:underline; text-underline-offset:6px; text-decoration-thickness:1px }
+.calm .hm-kicker { display:flex; align-items:center; justify-content:center; gap:9px; font-weight:620 }
+.calm .hm-feature { text-align:center }
+.calm .hm-feature h1 { max-width:19ch; margin:14px auto 0; font-size:calc(clamp(38px,5.5cqw,54px) * var(--scale)) }
+.calm .hm-feature .hm-lead { margin:14px auto 24px; max-width:47ch; text-wrap:balance }
+.calm .hm-art { height:clamp(168px,24cqw,240px); border-radius:55% 55% 18px 18px / 32% 32% 18px 18px }
+.calm .hm-meta { margin-top:18px; text-align:left }
+.calm .hm-primary { border-radius:28px; padding-inline:22px }
+.calm .hm-related { border-top:1px solid var(--line); padding-top:20px; margin-top:26px }
+.calm .hm-pair { gap:28px }
+.calm .hm-link { padding:2px 0; border:0; background:none }
+.calm .hm-link strong { font-size:19px }
+.calm .hm-link:hover { background:none; color:var(--brand); text-decoration:underline }
+.calm .hm-reading { text-align:center; padding-top:12px }
+.calm .hm-reading h1 { max-width:20ch; margin-inline:auto }
+.calm .hm-reason { margin-inline:auto }
+.calm .hm-talk { justify-content:center }
+.calm .hm-source { background:var(--tint) }
+.calm .hm-thread { margin-top:28px }
+.calm .hm-turn p { font:430 21px/1.38 var(--serif) }
+.calm .hm-outline { padding-left:16px; gap:0; position:relative }
+.calm .hm-entry { border:0; background:none; border-radius:0; border-left:1px solid var(--line) }
+.calm .hm-entry .hm-frame::before { margin-left:-30px; box-shadow:0 0 0 5px var(--paper) }
+.calm .hm-entry .hm-frame { gap:20px }
+.calm .hm-row:hover strong { color:var(--brand); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:4px }
+
+/* B · Compact feed, sidebar on desktop, inline replies. */
+.social .hm-shell { display:grid; grid-template-columns:clamp(176px,21cqw,228px) 1fr }
+.social .hm-bar { background:var(--surface); padding:24px 14px; flex-direction:column; align-items:stretch; justify-content:flex-start; gap:26px; border:0; border-right:1px solid var(--line) }
+.social .hm-wordmark { font-size:clamp(17px,2cqw,22px); font-weight:760; justify-content:center; gap:4px }
+.social .hm-logo { width:29px; height:29px }
+.social .hm-menu { flex-direction:column; align-items:stretch; gap:6px }
+.social .hm-navlink { justify-content:flex-start; gap:10px; padding:10px 9px; border-radius:11px }
+.social .hm-navlink[aria-current] { background:var(--tint) }
+.social .hm-me { margin-top:auto; justify-content:flex-start; padding:16px 8px 0; border-top:1px solid var(--line); gap:10px }
+.social .hm-me span { display:block }
+.social .hm-content { width:min(var(--measure),90%); padding-top:28px }
+.social .hm-heading { margin-bottom:16px }
+.social .hm-heading h2 { font-size:26px }
+.social .hm-feature,.social .hm-reading,.social .hm-thread { border-radius:var(--round); background:var(--surface); padding:20px; border:1px solid var(--line) }
+.social .hm-feature { padding-bottom:6px }
+.social .hm-frame, .blend .hm-frame { background:var(--frame); color:var(--frame-text); font-size:12px; padding:4px 9px; border-radius:8px; font-weight:670; gap:6px }
+.social .hm-frame::before,.blend .hm-frame::before { width:7px; height:7px }
+.social h1 { font-size:calc(clamp(26px,3.1cqw,33px)*var(--scale)); line-height:1.12 }
+.social h2 { font-size:19px }
+.social .hm-feature h1 { margin-top:16px }
+.social .hm-lead { margin-top:8px; font-size:16px; color:var(--ink) }
+.social .hm-art { height:clamp(158px,22cqw,218px); margin-top:16px; border-radius:10px }
+.social .hm-actions { margin:10px 0 4px; gap:4px 10px }
+.social .hm-actions .hm-primary { min-height:40px; padding:8px 14px; border-radius:28px }
+.social .hm-related { margin-top:20px }
+.social .hm-pair { margin-top:10px; gap:10px }
+.social .hm-link { padding:14px; gap:6px }
+.social .hm-link strong,.social .hm-source strong,.social .hm-row strong { font-size:17px; line-height:1.3; font-weight:690 }
+.social .hm-source { margin-bottom:12px; background:var(--tint) }
+.social .hm-turn > div { padding:12px 16px; background:var(--paper); border-radius:0 16px 16px }
+.social .hm-turn.alex { flex-direction:row-reverse }
+.social .hm-turn.alex > div { border-radius:16px 0 16px 16px; background:var(--tint) }
+.social .hm-turn p { font-size:15px }
+.social .hm-outline { gap:10px; margin-top:20px }
+.social .hm-entry { padding-inline:16px }
+.social .hm-row { padding:16px 0; gap:10px }
+
+/* C · Print hierarchy, columns and an annotated transcript. */
+.editorial .hm-bar {
+  width:min(var(--measure),92%); margin:0 auto; padding:0; flex-wrap:wrap;
+  border-bottom:3px double var(--ink); gap:0; align-items:center;
+}
+.editorial .hm-wordmark { min-height:88px; font-size:clamp(38px,5.8cqw,64px); letter-spacing:-.055em; font-weight:600; padding-top:12px }
+.editorial .hm-logo { margin-top:-12px; width:46px; height:46px }
+.editorial .hm-me { flex-direction:row-reverse; gap:12px }
+.editorial .hm-me span { display:block }
+.editorial .hm-menu { border-top:1px solid var(--ink); width:100%; gap:36px }
+.editorial .hm-navlink { font:620 12px/1.3 var(--sans); letter-spacing:.085em; text-transform:uppercase; color:var(--ink) }
+.editorial .hm-navlink .hm-icon { display:none }
+.editorial .hm-navlink[aria-current] { color:var(--brand); text-decoration:underline; text-underline-offset:5px }
+.editorial .hm-content { padding-top:24px }
+.editorial .hm-heading { margin-bottom:26px }
+.editorial .hm-heading .hm-eyebrow + .hm-eyebrow { color:var(--soft) }
+.editorial .hm-feature { display:grid; grid-template-columns:1fr 1.2fr; gap:3.5cqw }
+.editorial h1 { font-size:calc(clamp(36px,5.3cqw,60px) * var(--scale)); line-height:.99; letter-spacing:-.04em; margin-top:12px }
+.editorial .hm-frame { font:700 11px/1.5 var(--sans); color:var(--ink); letter-spacing:.1em; text-transform:uppercase }
+.editorial .hm-frame::before { border-radius:0 }
+.editorial .hm-lead { font:italic 430 23px/1.23 var(--serif); color:var(--ink); margin-top:14px }
+.editorial .hm-primary { background:none; color:var(--brand); padding:4px 0; border-radius:0; margin-top:12px; text-decoration:underline; text-underline-offset:6px }
+.editorial .hm-primary:hover { background:none; color:var(--ink) }
+.editorial figure { display:flex; flex-direction:column }
+.editorial .hm-art { flex:1 1 0; min-height:210px; filter:grayscale(1) sepia(.35) contrast(1.04) }
+.editorial figcaption { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 16px; padding-top:10px; color:var(--soft); font:italic 500 16px/1.3 var(--serif) }
+.editorial figcaption span { color:var(--ink); font-style:normal }
+.editorial .hm-related { padding-top:18px; border-top:1px solid var(--ink); margin-top:26px }
+.editorial .hm-related h2,.editorial aside h2 { font:700 12px/1.4 var(--sans); color:var(--brand); letter-spacing:.13em; text-transform:uppercase }
+.editorial .hm-pair { gap:0 }
+.editorial .hm-link,.editorial .hm-source { border:0; padding:0 18px 0 0 }
+.editorial .hm-link + .hm-link { border-left:1px solid var(--line); padding-left:20px }
+.editorial .hm-link strong { font-size:25px }
+.editorial .hm-columns aside { padding-left:24px; border-left:1px solid var(--line) }
+.editorial .hm-columns .hm-context { border:0; padding:0 }
+.editorial .hm-columns .hm-link { padding:0; border:0 }
+.editorial .hm-reason p,.editorial .hm-turn p,.editorial .hm-entry p { font:430 21px/1.4 var(--serif) }
+.editorial .hm-talk .hm-primary { margin-top:0 }
+.editorial .view-conversation aside { border:0; border-right:1px solid var(--line); padding:0 24px 0 0 }
+.editorial .hm-turn img,.editorial .hm-author img { display:none }
+.editorial .hm-turn + .hm-turn { border-top:1px solid var(--line); padding-top:16px; margin-top:16px }
+.editorial .hm-cite { padding:6px 12px; border:0; border-radius:0; font:italic 520 18px/1.25 var(--serif); color:var(--brand) }
+.editorial .hm-indexrow { display:grid; grid-template-columns:10% 1fr; align-items:start; border-top:1px solid var(--ink) }
+.editorial .hm-indexrow > span { font:italic 400 36px/1 var(--serif); color:var(--brand); padding-top:20px }
+.editorial .hm-entry { border:0; padding:0 4px }
+.editorial .hm-row strong { font-size:30px }
+
+/* D · Direct navigation and a readable split between the idea and its context. */
+.blend .hm-bar { background:var(--surface) }
+.blend .hm-wordmark { font-weight:620; padding-top:4px; font-size:28px }
+.blend .hm-logo { margin-top:-4px }
+.blend .hm-navlink { min-height:74px; border-bottom:3px solid transparent; padding-top:3px }
+.blend .hm-navlink[aria-current] { border-color:var(--brand) }
+.blend .hm-feature { display:grid; grid-template-columns:1.13fr 1fr; background:var(--surface); border-radius:var(--round); border:1px solid var(--line); overflow:clip }
+.blend .hm-art { width:100%; height:100%; border-radius:0 }
+.blend .hm-story { padding:clamp(22px,3.1cqw,36px) }
+.blend .hm-story h1 { font-size:calc(clamp(34px,4.3cqw,46px)*var(--scale)); margin-top:20px }
+.blend .hm-story .hm-meta { margin-top:26px }
+.blend .hm-story .hm-primary { padding-inline:14px }
+.blend .hm-related h2 { font-size:26px }
+.blend .hm-reason { padding:18px 20px; border-left:3px solid var(--brand); background:var(--surface); border-radius:0 12px 12px 0 }
+.blend .hm-columns .hm-link strong { font-size:20px }
+.blend .hm-thread { background:var(--surface); border:1px solid var(--line); padding:24px; border-radius:var(--round) }
+.blend .hm-entry { border-left:4px solid var(--dot) }
+
+
+@container product (max-width:830px) {
+  .hm-app .hm-bar { padding-inline:20px }
+  .hm-app .hm-menu { gap:16px }
+  .hm-app .hm-navlink { font-size:13px }
+  .calm .hm-wordmark,.blend .hm-wordmark { font-size:23px }
+  .social .hm-bar { padding-inline:12px }
+  .social .hm-menu { gap:6px }
+  .social .hm-content { width:93% }
+  .editorial .hm-bar { padding:0 }
+  .editorial .hm-menu { gap:28px }
+  .editorial .hm-navlink { font-size:12px }
+  .editorial .hm-feature { grid-template-columns:1fr 1fr }
+  .editorial .hm-lead { font-size:21px }
+  .blend .hm-feature { grid-template-columns:1.25fr 1fr }
+  .blend .hm-story .hm-meta { gap:8px }
+  .blend .hm-story .hm-avatar { display:none }
+  .blend .hm-thread { padding:18px }
+}
+@container product (max-width:679px) {
+  .hm-app .hm-shell { display:flex; flex-direction:column; min-height:var(--stageHeight,650px) }
+  .hm-app .hm-bar {
+    width:100%; padding:0 5%; min-height:62px; align-items:center; justify-content:space-between; flex-direction:row;
+    border:0; border-bottom:1px solid var(--line); gap:8px
+  }
+  .hm-app .hm-menu,.hm-app .hm-me span { display:none }
+  .hm-app .hm-me { margin:0; padding:0; justify-content:center; border:0 }
+  .hm-app .hm-me .hm-avatar { width:32px; height:32px }
+  .hm-app .hm-wordmark { font-size:24px; min-height:44px }
+  .hm-app .hm-logo { width:30px; height:30px }
+  .hm-app .hm-mobile {
+    display:grid; grid-template-columns:.86fr 1fr 1.1fr;
+    margin-top:auto; padding:7px 4px; width:100%;
+    border-top:1px solid var(--line); background:var(--surface)
+  }
+  .hm-app .hm-navlink { font:560 12px/1.2 var(--sans); letter-spacing:0; text-transform:none; flex-direction:column; min-height:50px; gap:4px; padding:4px 0; border:0; justify-content:center }
+  .hm-app .hm-navlink[aria-current] { font-weight:760; text-decoration:none }
+  .hm-app .hm-navlink .hm-icon { display:block; width:21px; height:21px }
+  .hm-app .hm-navlink[aria-current] .hm-icon { stroke-width:2.5 }
+  .hm-app .hm-content { width:90%; padding:22px 0 26px }
+  .hm-app .hm-heading { gap:8px; margin-bottom:16px }
+  .hm-app .hm-heading h2 { font-size:29px }
+  .hm-app h1 { font-size:calc(34px * var(--scale)) }
+  .hm-app .hm-eyebrow { font-size:10px; letter-spacing:.11em }
+  .hm-app .hm-lead { font-size:16px; line-height:1.44; margin-top:10px }
+  .hm-app .hm-meta { gap:10px }
+  .hm-app .hm-primary { padding-inline:13px; font-size:13px; gap:6px }
+  .hm-app .hm-author { gap:8px; font-size:12px }
+  .hm-app .hm-author .hm-avatar { width:32px; height:32px }
+  .hm-app .hm-frame { font-size:12px }
+  .hm-app .hm-related { margin-top:22px }
+  .hm-app .hm-pair { grid-template-columns:1fr; gap:10px; margin-top:12px }
+  .hm-app .hm-link,.hm-app .hm-source { padding:12px 14px }
+  .hm-app .hm-link strong,.hm-app .hm-source strong { font-size:20px; margin-top:7px }
+  .hm-app .hm-columns, .hm-app .view-conversation .hm-columns { grid-template-columns:1fr; gap:20px }
+  .hm-app .view-node .hm-columns aside { display:contents }
+  .hm-app .view-node .hm-columns .hm-context { order:-1; margin:0; flex-direction:row; align-items:center }
+  .hm-app .view-node .hm-columns .hm-related { margin-top:0 }
+  .hm-app .hm-back { margin-bottom:8px }
+  .hm-app .hm-reason { margin-top:18px }
+  .hm-app .hm-talk { margin-top:18px; gap:8px }
+  .hm-app .hm-access { font-size:12px }
+  .hm-app .hm-columns .hm-context { padding-bottom:0; border-bottom:0; gap:12px }
+  .hm-app .hm-columns .hm-source { margin:0 }
+  .hm-app .hm-columns aside h2 + .hm-source { margin-top:8px }
+  .hm-app .view-conversation aside .hm-author { display:none }
+  .hm-app .hm-turn { gap:9px }
+  .hm-app .hm-turn + .hm-turn { margin-top:18px }
+  .hm-app .hm-turn .hm-avatar { width:30px; height:30px }
+  .hm-app .hm-turn p { font-size:15px }
+  .hm-app .hm-reply { margin-top:16px }
+  .hm-app .hm-reply button { font-size:13px; gap:6px }
+  .hm-app .hm-reply > div { gap:4px 12px }
+  .hm-app .view-worldview .hm-heading { flex-direction:column; align-items:start }
+  .hm-app .hm-outline { margin-top:22px }
+  .hm-app .hm-entry { padding:0 16px }
+  .hm-app .hm-row { padding:16px 0; gap:8px }
+  .hm-app .hm-row strong { font-size:21px }
+  .hm-app .hm-entry p { font-size:15px; margin-bottom:16px }
+  .calm .hm-feature h1 { margin-top:12px; font-size:calc(35px * var(--scale)) }
+  .calm .hm-feature .hm-lead { margin:12px auto 18px }
+  .calm .hm-art { height:clamp(140px,41cqw,210px) }
+  .calm .hm-related { padding-top:16px }
+  .calm .hm-link { padding:0 }
+  .calm .hm-link strong { font-size:18px; margin-top:3px }
+  .calm .hm-entry { padding-left:24px }
+  .calm .hm-turn p { font-size:19px }
+  .social .hm-content { width:94%; padding-top:16px }
+  .social .hm-wordmark { font-size:21px }
+  .social .hm-feature,.social .hm-reading,.social .hm-thread { padding:14px }
+  .social .hm-heading h2 { font-size:25px }
+  .social h1,.social .view-conversation .hm-heading h1 { font-size:calc(24px * var(--scale)) }
+  .social .hm-art { height:clamp(136px,41cqw,206px) }
+  .social .hm-feature { padding-bottom:4px }
+  .social .hm-meta .hm-frame { padding:0; background:none; font-size:11px; gap:5px }
+  .social .hm-meta .hm-author span span { display:none }
+  .social .hm-actions .hm-primary { padding:8px; min-height:44px; color:var(--brand); background:none }
+  .social .hm-actions button { font-size:13px }
+  .social .hm-link strong,.social .hm-source strong,.social .hm-row strong { font-size:17px }
+  .social .hm-turn .hm-avatar { display:none }
+  .social .hm-turn > div { padding:12px }
+  .editorial .hm-bar { border-bottom:3px double var(--ink) }
+  .editorial .hm-wordmark { font-size:32px; padding-top:6px }
+  .editorial .hm-logo { margin-top:-6px }
+  .editorial .hm-feature { grid-template-columns:1fr; gap:12px }
+  .editorial .hm-heading .hm-eyebrow + .hm-eyebrow { display:none }
+  .editorial h1 { font-size:calc(40px * var(--scale)) }
+  .editorial .hm-lead { font-size:20px; line-height:1.22 }
+  .editorial .hm-primary { margin-top:3px; padding:0 }
+  .editorial .hm-art { min-height:0; height:clamp(132px,42cqw,220px); flex:auto }
+  .editorial .hm-frame { font-size:10px }
+  .editorial .hm-link,.editorial .hm-source,.editorial .hm-link + .hm-link { padding:0; border:0 }
+  .editorial .hm-columns aside,.editorial .view-conversation aside { border:0; padding:0 }
+  .editorial .hm-source { padding-bottom:12px; border-bottom:1px solid var(--line) }
+  .editorial .hm-turn p,.editorial .hm-entry p { font-size:19px }
+  .editorial .hm-indexrow > span { font-size:24px }
+  .editorial .hm-entry { padding-right:0 }
+  .editorial .hm-row strong { font-size:24px }
+  .blend .hm-feature { display:flex; flex-direction:column }
+  .blend .hm-story { padding:18px }
+  .blend .hm-story h1 { font-size:calc(31px * var(--scale)); margin-top:14px }
+  .blend .hm-story .hm-meta { margin-top:16px }
+  .blend .hm-story .hm-avatar { display:block }
+  .blend .hm-art { order:-1; height:clamp(126px,39cqw,210px) }
+  .blend .hm-thread { padding:14px }
+  .blend .hm-columns aside h2 { font:620 14px/1.4 var(--sans); letter-spacing:0 }
+  .blend .hm-related h2 { font-size:23px }
+  .blend .hm-reason { padding:14px }
+}
+@container product (max-width:367px) {
+  .hm-app .hm-navlink { font-size:11px }
+  .hm-app .hm-meta .hm-author span span { display:none }
+  .hm-app .hm-heading h2 { font-size:26px }
+  .hm-app .hm-author .hm-avatar { width:27px; height:27px }
+  .hm-app .hm-primary { padding-inline:10px }
+  .social .hm-actions button { gap:5px; padding:0; font-size:12px }
+  .editorial .hm-primary { padding:0 }
+  .blend .hm-turn .hm-avatar { display:none }
+  .blend .hm-reply button { font-size:12px }
+}
+@media (pointer:coarse) {
+  .hm-app button { min-height:44px }
+}

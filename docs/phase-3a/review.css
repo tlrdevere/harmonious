@@ -1,0 +1,36 @@
+html { color-scheme: light dark }
+body { margin:0; background:light-dark(#f0f1f3,#131416); color:light-dark(#1c2026,#f0f2f6); font:14px 'HM Sans',sans-serif }
+#hm-review { max-width:1120px; margin:auto; padding:18px clamp(10px,2.5vw,32px) }
+.review-tools { max-width:790px; margin:auto; display:grid; gap:12px }
+.review-line,.screen-tools,.layout-tools,.design-tools,.design-tools button { display:flex; align-items:center }
+.review-line { justify-content:space-between; gap:6px; flex-wrap:wrap }
+.review-caption { font-weight:670; letter-spacing:-.015em }
+.review-caption span { opacity:.4; padding-inline:3px }
+.review-tools button { font:inherit; cursor:pointer; color:inherit; background:none; border:1px solid transparent; font-weight:540; border-radius:8px; min-height:38px }
+.review-tools button:hover { background:light-dark(#e0e3e6,#303238) }
+.review-tools button:focus-visible { outline:3px solid light-dark(#3755e1,#b1bdff) }
+.design-tools { gap:6px }
+.design-tools button { justify-content:center; gap:10px; background:light-dark(white,#22242a); flex:1; height:44px; border-color:light-dark(#dcdee1,#393b40) }
+.design-tools b { font-size:11px; width:20px; line-height:20px; background:light-dark(#eff0f3,#414349); border-radius:50% }
+.design-tools [aria-pressed=true] { background:light-dark(#232830,#e6eaf1); color:light-dark(white,#1c2026) }
+.design-tools [aria-pressed=true] b { background:light-dark(#48505c,#c6cdd7) }
+.screen-tools { justify-content:center; gap:4px; flex-wrap:wrap }
+.screen-tools button { color:light-dark(#595e68,#c4c6cf); padding:4px 14px }
+.layout-tools { font-size:12px; padding:2px; border-radius:9px; background:light-dark(#e2e5e9,#23252f) }
+.layout-tools button { min-height:30px; padding:0 10px }
+.layout-tools [aria-pressed=true],.screen-tools [aria-pressed=true] { background:light-dark(white,#3b3d46); color:inherit; font-weight:700; box-shadow:0 1px 3px #0001 }
+.review-stage { margin-top:16px }
+.review-stage .hm-app { box-shadow:0 5px 25px #161f2710 }
+.review-footer { text-align:center; color:light-dark(#626774,#c4c6cf); padding:18px 0 8px; font-size:12px }
+@media(max-width:570px){
+  #hm-review { padding:10px 4px }
+  .review-tools { gap:6px; padding:0 5px; font-size:12px }
+  .review-caption { font-size:11px }
+  .review-line { justify-content:space-evenly }
+  .design-tools { gap:3px }
+  .design-tools b { display:none }
+  .screen-tools { gap:2px }
+  .screen-tools button { padding:0 4px; flex:1 0 auto; font-size:11px }
+  .review-stage { margin-top:8px }
+}
+@media(pointer:coarse) { .review-tools button { min-height:44px } }
