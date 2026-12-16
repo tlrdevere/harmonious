@@ -101,7 +101,13 @@ All 114 local release checks passed during development. After the final admin ch
 
 All 115 release checks passed during development. The final accessibility, Activity, account keyboard and sign-in browser tests also passed, as did all six fictional previews at 390 and 1366 pixels. The [device walkthrough](user-testing-checklist.md#phase-4d--accessibility-walkthrough) remains open for iPhone Safari with VoiceOver, Android Chrome with TalkBack and a desktop screen reader. Include software keyboards, enlarged text and changes in orientation.
 
-**Next step · 4E.** Plan [separate testing and the new domain](phase-4-staging.md). Confirm the address and isolation from the beta before provisioning services. Rehearse sign-in, saves, existing links and rollback before a separately authorized switch. Eight migrations remain pending. Before enabling reports, confirm the proposed 30-day limit, scheduled cleanup, response commitments and appeals. Backups remain deferred by owner choice. No signup, domain, monitoring, database or release change has been made to the beta. The [earlier release prerequisites](production-readiness.md) still apply.
+**4E · [Separate testing and the new domain](phase-4-staging.md), December 16.** The owner bought `projectharmonious.app` at Porkbun and reports no existing services on it. Local development at `9b58d48` on `feature/phase-4-public-readiness` prepares a separate invitation-only Worker. It uses the same app bundle and a different database. The [plan template](../ops/staging/plan.example.json) needs a confirmed signup mode and an approved test project reference. The staging build refuses both planned public addresses and the known beta project.
+
+All 117 local release checks passed during development, along with six preview checks and three Wrangler dry runs. A local test of the archived Worker 73 account code also retained fictional maps and private comparisons across an origin switch and return. No hosted services were changed.
+
+**Continue 4E.** Start with Cloudflare domain setup. Obtain the assigned nameservers, review records and DNSSEC, then coordinate the Porkbun change with the owner. Keep the existing Supabase project for an address-only move. A separate hosted test installation for the newer software still needs a price check and approval. Verify the certificate, sign-in emails, saved changes, old bookmarks, blocking and return to the temporary address on hosted staging. A live switch requires a separate decision. Keep the beta audience unchanged. Phase 4F covers operations and the release decision.
+
+Eight migrations remain pending. Before enabling reports, confirm the proposed 30-day limit, scheduled cleanup, response commitments and appeals. Backups remain deferred by owner choice. No signup, domain, monitoring, database or release change has been made to the beta. The [earlier release prerequisites](production-readiness.md) still apply.
 
 ### Consensus pods as a view
 

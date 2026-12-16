@@ -47,13 +47,18 @@ The [accessibility pass](phase-4d-accessibility.md) covers account entry, Map Li
 
 The [device walkthrough](user-testing-checklist.md#phase-4d--accessibility-walkthrough) remains open. Check iPhone Safari with VoiceOver, Android Chrome with TalkBack and a desktop screen reader. Record actual speech, keyboard visibility, zoom, orientation and the ability to finish each task with assistive technology before making a wider release decision.
 
-## Proposed work after 4D
+## 4E · Separate testing and the domain
+
+The owner registered `projectharmonious.app` at Porkbun. The [setup guide](phase-4-staging.md) keeps the registration there and uses the existing Cloudflare account. A separate invite-only test build can move from a temporary address to `staging.projectharmonious.app` and back. It cannot serve the planned public addresses. The local rehearsal uses fictional accounts. No domain or hosting settings have been changed.
+
+**Next owner step.** Add the domain on Cloudflare's Free plan and record the two assigned nameservers before changing anything at Porkbun. Confirm the cost and approve the separate test installation before provisioning. Test actual sign-in, mail, private saves, bookmarks and rollback with fictional accounts before any decision on a live switch.
+
+## Proposed work after 4E
 
 The ordering below follows the [roadmap](next-work-plan.md). No external services have been provisioned.
 
 | Step | Recommendation | Evidence needed before wider use |
 | --- | --- | --- |
-| **4E · Separate testing and domain** | Use the [staging guide](phase-4-staging.md) to rehearse sign-in and saves in a separate installation. Choose the new address separately. | Confirm a distinct Worker, database, Auth and mail setup. Rehearse a fresh sign-in at the new address, old links, rollback and isolation from the beta. |
 | **4F · Operations and release decision** | Run the [availability rehearsal](phase-4-monitoring.md), assign an operator and agree on alert delivery. Revisit recovery before a migration or expansion. | Confirm live monitoring, missed-check alerts, capacity, recovery and the [existing release prerequisites](production-readiness.md). A live release still needs owner authorization. |
 
 ### Operational boundary
