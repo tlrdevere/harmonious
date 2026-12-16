@@ -1,5 +1,15 @@
 # Harmonious: what to check on your next visit
 
+## Phase 4A · Sharing and account access
+
+Use only fictional content. For a local sharing walkthrough, run `node scripts/review-phase-3f.mjs` and select **Returning visit**. That practice session is already signed in. Start a fresh practice session before repeating Phase 3F tasks.
+
+- [ ] Ask who can see Robin’s work, including someone joining tomorrow. Find **Review sharing** from the account menu. Only *Our neighborhood* should appear. Check that *Work and care* and the unfinished *January reflections* stay private.
+- [ ] Cancel a privacy change with the keyboard. Check focus and that the map stays shared. Make it private, reopen the list and check the original map is still editable. Check the result again after refreshing.
+- [ ] On a fictional account with a shared questionnaire, check the answer and note counts and the Compass indicator. Ask what someone who copied an answer earlier could keep. Check the [later-member case](phase-4-public-readiness.md) in a separate test installation.
+- [ ] With a screen reader and the keyboard, check sign-in versus signup, field names, visible focus, status announcements, Escape and dialog return. Repeat with enlarged text and a phone keyboard. Check that muting and deletion explain what remains available.
+- [ ] On an isolated installation, check invited and open signup separately. Verify who can join, what a guest sees and how display names differ from email addresses. Never change the live beta to run this exercise.
+
 ## Phase 3F · Participant review (development branch)
 
 Use the [fictional sessions and neutral task prompts](phase-3f/field-guide.md) before showing a participant the steps below. Keep [scripted observations](phase-3f-usability.md) separate from participant results. Use made-up content throughout.

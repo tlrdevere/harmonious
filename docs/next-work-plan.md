@@ -27,7 +27,7 @@ The [production readiness review](production-readiness.md) on `feature/phase-1-s
 1. Address the installation-wide 100-map limit, load only the records each view needs, and review permissions, recovery and security.
 2. Improve mobile map building in Outline. Keep questions, requests and conversations connected to a specific worldview claim. People can respond with an existing node or create one in their own map. See the [Phase 2A assessment](phase-2a-usability.md).
 3. Develop the visual direction with the owner. Explore profile visibility, onboarding, compass-led discovery, searchable directories and a simpler map chooser. The Ideas page is deferred.
-4. Prepare for public use. Review the audience for existing beta maps, sign-in options, the new domain, account controls, reporting and blocking, accessibility, service monitoring and a separate testing environment.
+4. [Prepare for public use](phase-4-public-readiness.md). Review the audience for existing beta maps, sign-in options, the new domain, account controls, reporting and blocking, accessibility, service monitoring and a separate testing environment.
 5. Design invite-only communities with scoped maps, questionnaires, compasses, conversations, facilitator roles and membership controls.
 6. Explore additional questionnaires, authoring tools, scoring versions and participant feedback on how accurately the compass represents them.
 7. Test the interaction process and Argument canvases. Consider additional question and request types, map revision history, and ways to learn whether people understand one another more accurately after a discussion.
@@ -74,6 +74,16 @@ All 100 active local release checks passed across runs, along with the six stand
 All 101 local release checks passed in one run, including the new timed refresh test and the packaged Worker. All six preview checks passed. A separate three-account walkthrough verified access before sharing, after sharing and after withdrawal. A standalone download check validated both saved files from a partial questionnaire and its later additions. These checks used fictional data and Chromium. Worker 73 remains live. No migration or backfill is needed for this follow-up.
 
 **Next decision.** Use the [updated walkthrough](phase-3f/field-guide.md) with participants on iPhone Safari, Android Chrome and desktop keyboards before revisiting navigation. Keep Library first. The owner deferred search for older conversations and broader interaction and comparison management. Leave Pods in place and keep Ideas, profile expansion and backup activation deferred.
+
+### Phase 4 — Preparing for public use
+
+**4A · [Existing audiences and account controls](phase-4-public-readiness.md), December 16.** Local development continues on `feature/phase-4-public-readiness` from the Phase 3F follow-up at `37ba316`. The [account menu](../dist/sharing-review-ui.mjs) at `8474f0a` lets people review shared maps and make one private. Account creation and sharing explain who can join, what others can see and what survives in copies. Keyboard controls, mute and deletion guidance have also been updated.
+
+The [later-member test](../tests/beta-audience.test.mjs) at `629d95d` confirmed that both invited members and people who join through open signup can see earlier shared maps. Making a map private removes the shared source. Independent copies can still include written notes and ratings. A private conversation stays limited to its pair. The [staging plan checker](phase-4-staging.md) and [availability rehearsal](phase-4-monitoring.md) work offline.
+
+All 106 local release checks and all six preview checks passed. Fictional returning sessions at 390 and 1366 pixels also passed cancellation, withdrawal, reloading and deliberate re-sharing. These were Chromium checks. Physical devices, screen readers, hosted staging, mail and live operations remain unverified.
+
+**Next decision.** Before widening participation, decide whether the existing beta will continue or whether to introduce a separately authorized audience. For a new audience, require a fresh choice per map and keep private history separate. Next review email-code access, account recovery and closure, then reporting and blocking. No signup, domain, monitoring, backup, database or release change has been made to the beta. The [earlier release prerequisites](production-readiness.md) still apply.
 
 ### Consensus pods as a view
 
