@@ -10,18 +10,22 @@ function button(text,run){
   const el=element('button',text);el.type='button';el.onclick=run;return el;
 }
 function coordinate(value){return value.toFixed(1);}
+function pointKey({x,y}){return [x,y].join(',');}
 function groupPoints(points){
   const groups=new Map();
   for(const point of points){
-    const key=[point.x,point.y].join(',');
+    const key=pointKey(point);
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(point);
   }
-  return groups.values();
+  return groups;
 }
 
 // Points use their unrounded scores. Labels alone round to one decimal.
 export function compassPlot(points,onSelect=null,selectedKey=null){
+  return plotGroups(groupPoints(points),onSelect,selectedKey);
+}
+function plotGroups(groups,onSelect,selectedKey,selectedPoint=null){
   const figure=element('figure','','compass-chart');
   figure.setAttribute('aria-label','Political compass. Economic left to right, social libertarian to authoritarian.');
   const plot=element('div','','compass-grid');
@@ -30,14 +34,14 @@ export function compassPlot(points,onSelect=null,selectedKey=null){
   for(const [side,text] of [['north','Authoritarian +10'],['south','Libertarian −10'],['west','Economic left −10'],['east','Economic right +10']]){
     figure.append(element('span',text,'compass-axis compass-'+side));
   }
-  for(const group of groupPoints(points)){
+  for(const [key,group] of groups){
     const {x,y}=group[0],many=group.length>1;
     const label=(many?group.length+' maps':group[0].label)+' at economic '+coordinate(x)+', social '+coordinate(y);
     const mark=element(onSelect?'button':'span',many?String(group.length):'','compass-point');
     mark.title=label;mark.setAttribute('aria-label',label);
     mark.style.left=(x+10)*5+'%';mark.style.top=(10-y)*5+'%';
     if(onSelect){
-      mark.type='button';mark.setAttribute('aria-pressed',String(group.some(p=>p.mapId===selectedKey)));
+      mark.type='button';mark.setAttribute('aria-pressed',String(key===selectedPoint||group.some(p=>p.mapId===selectedKey)));
       mark.onclick=()=>onSelect(group);
     }else mark.setAttribute('role','img');
     plot.append(mark);
@@ -55,6 +59,7 @@ export function renderCompassDiscovery(host,library,maps){
     const point={mapId:map.id,label:map.name+' · '+library.name(map),x:score.x,y:score.y};
     points.push(point);byMap.set(map.id,{map,point,answers,score});
   }
+  const groups=groupPoints(points);
   const plotHost=element('div'),detail=element('section','','compass-detail');
   detail.setAttribute('aria-label','Maps on the compass');
   function mapButton(point){
@@ -64,13 +69,13 @@ export function renderCompassDiscovery(host,library,maps){
     if(move){const h=detail.querySelector('h3');h.tabIndex=-1;h.focus({preventScroll:true});h.scrollIntoView({block:'nearest'});}
   }
   function draw(){
-    plotHost.replaceChildren(compassPlot(points,group=>{
+    plotHost.replaceChildren(plotGroups(groups,group=>{
       if(group.length===1)showMap(group[0].mapId,true);
       else showChoices(group,true,true);
-    },library.compassSelected));
+    },library.compassSelected,library.compassPoint));
   }
   function showChoices(group,coincident=false,move=false){
-    library.compassSelected=null;
+    library.compassSelected=null;library.compassPoint=coincident?pointKey(group[0]):null;
     detail.replaceChildren(element('h3',coincident?'Maps at this point':'Plotted maps'));
     const list=element('div','','compass-map-list');for(const point of group)list.append(mapButton(point));
     if(group.length)detail.append(list);
@@ -81,15 +86,19 @@ export function renderCompassDiscovery(host,library,maps){
   function showMap(id,move=false){
     const entry=byMap.get(id);
     if(!entry){showChoices(points);return;}
-    const {map,answers,score}=entry;library.compassSelected=id;
+    const {map,point,answers,score}=entry,key=pointKey(point),group=groups.get(key);
+    library.compassSelected=id;library.compassPoint=group.length>1?key:null;
     const title=element('h3',map.name);detail.replaceChildren(title,element('p','By '+library.name(map)));
     detail.append(element('p','Economic '+coordinate(score.x)+' · Social '+coordinate(score.y),'compass-coordinates'),
       element('p','Coverage: economic '+score.xCount+'/3 · social '+score.yCount+'/3','field-help'));
-    const open=button('Open worldview map',()=>{
-      const fresh=library.c.workspace.maps.find(m=>m.id===id&&!m.unavailable&&!m.deletedAt&&m.visibility==='shared'&&m.questionnaire?.status==='submitted');
-      if(fresh)library.openSource(id);
-      else{library.render();library.c.message('This shared map is no longer available.');}
-    });open.className='primary';detail.append(open);
+    const open=button('Open worldview map',()=>library.readSharedMap(id));
+    open.className='primary';open.dataset.returnKey='compass-view:'+id;
+    const actions=element('div','','library-actions');actions.append(open);
+    if(map.ownerId!==library.comparisonActor()){
+      const compare=button('Compare with my map',()=>library.compareWithMine(id));
+      compare.dataset.returnKey='compass-compare:'+id;actions.append(compare);
+    }
+    detail.append(actions);
     const responseList=element('details','','compass-answers');
     const answered=PILOT_ITEMS.filter(item=>answers[item.id]);
     responseList.append(element('summary','Shared answers ('+answered.length+')'));
@@ -99,10 +108,17 @@ export function renderCompassDiscovery(host,library,maps){
       if(answer.note)row.append(element('p',answer.note,'compass-note'));
       responseList.append(row);
     }
-    detail.append(responseList,button('All plotted maps',()=>showChoices(points,false,true)));
+    const back=element('div','','library-actions');
+    if(group.length>1)back.append(button('Maps at this point',()=>showChoices(group,true,true)));
+    back.append(button('All plotted maps',()=>showChoices(points,false,true)));
+    detail.append(responseList,back);
     draw();focusHeading(move);
   }
   panel.append(plotHost,detail);host.append(panel);
+  // Restore from the current visible maps only. A refresh can remove a map
+  // from a group or change its coordinates while the reader is open.
+  const group=groups.get(library.compassPoint);
   if(byMap.has(library.compassSelected))showMap(library.compassSelected);
+  else if(group?.length>1)showChoices(group,true);
   else showChoices(points);
 }

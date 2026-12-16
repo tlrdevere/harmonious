@@ -117,7 +117,7 @@ export class AccountWorkspace{
       if(unfinished())throw Error('Finish saving or cancel your current edit before opening activity. Your work and unread status are unchanged.');
       if(this.accept(data.workspaceEnvelope)===false)return false;
       const route=data.item.route,d=c.discussion;
-      if(route.source)return c.library.openSource(route.source,route.node);
+      if(route.source)return c.library.openSource(route.source,route.node,{from:{kind:'activity',id,scroll:this.activity.dialog.scrollTop}});
       const thread=c.workspace.comparisonThreads.find(item=>item.id===route.comparison);
       if(!thread||d.dialogue.active&&!d.dialogue.close({route:false})||!c.showMode('compare')||!c.openComparisonPair(comparisonPairKey(thread)))return false;
       if(route.view==='dialogue'){
@@ -244,7 +244,7 @@ export class AccountWorkspace{
     const c=this.controller,workspace=validateWorkspace(data.workspace),oldMap=c.activeMap(),oldContent=oldMap?stableJSON(oldMap):'';
     const d=c.discussion,visibleEntries=new Set(workspace.discussions.map(r=>r.id)),available=target=>!target||(['entry','inference'].includes(target.type)?visibleEntries.has(target.entryId):!!discussionSource(workspace,target));
     const lostConversation=(c.workspace.discussions||[]).some(r=>!visibleEntries.has(r.id));
-    if(reset)c.argument?.reset();
+    if(reset){c.argument?.reset();c.library.resetVisit();}
     if(d&&(reset||!d.dirty&&(lostConversation||!available(d.target)||!available(d.groupTarget)||d.viewId&&!visibleEntries.has(d.viewId)))){d.dirty=false;d.viewId=null;d.target=null;d.groupTarget=null;d.overview=null;d.overviewTrail=null;d.reasoning?.reset();if(d.host){d.host.hidden=true;d.host.replaceChildren();}}
     c.workspace=workspace;this.revisions=data.revisions;this.ownedKeys=data.ownedKeys;this.actor=data.actor;
     this.renderAccountName();this.facilitator?.render();

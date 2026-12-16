@@ -16,31 +16,60 @@ export class LibraryUI{
     const section=libEl('section','','library-workspace');section.id='library-workspace';section.hidden=true;
     section.innerHTML='<div class="library-heading"><div><div class="eyebrow">YOUR WORKSPACE</div><h1>Map Library</h1><p>Choose where to begin, or return to a conversation.</p></div><div id="library-create" class="library-actions"></div></div><nav id="library-sections" class="library-sections" aria-label="Library sections"></nav><label for="library-search">Find in this section</label><input id="library-search" type="search" placeholder="Search by map name or person"><div id="library-results" class="library-grid"></div>';
     libUI('editor-main').before(section);
+    this.sections=libUI('library-sections');
     for(const [key,label]of [['maps','My maps'],['comparisons','Comparisons & arguments'],['pods','Pods'],['definitions','Philosophy']])libUI('library-sections').append(libButton(label,()=>this.open(key),`library-section-${key}`));
-    libUI('library-search').oninput=()=>{this.query=libUI('library-search').value.trim().toLowerCase();this.render();};
+    libUI('library-search').oninput=()=>{
+      this.query=libUI('library-search').value.trim().toLowerCase();
+      this.compassPoint=this.compassSelected=null;
+      this.render();
+    };
     this.createMapButton=libButton('Create map',()=>this.c.showMapDialog(),'primary');
     this.questionnaireButton=libButton('Choose a questionnaire',()=>this.c.account.home.choose(),'primary');
     this.questionnaireButton.id='library-questionnaire';
-    libUI('library-create').append(this.createMapButton,libButton('Create comparison',()=>this.createComparison()));
+    this.createComparisonButton=libButton('Create comparison',()=>this.createComparison());
+    this.exploreButton=libButton('Explore maps',()=>this.openDiscovery());
+    this.exploreButton.id='home-explore';
+    this.exploreButton.dataset.returnKey='explore';
+    this.blankButton=libButton('Start from scratch',()=>this.c.account.home.begin('blank'));
+    libUI('library-create').append(this.createMapButton,this.createComparisonButton);
     const tabs=document.querySelector('.mode-tabs');tabs.prepend(libUI('discover-mode'));libUI('comparison-mode').textContent='Comparisons';
     const shell=libEl('section','','comparison-context');shell.id='comparison-context';shell.hidden=true;
     shell.innerHTML='<div class="context-heading"><button id="comparison-library" type="button">← Comparisons</button><div class="comparison-context-copy"><h1 id="comparison-context-title"><span id="comparison-identity-a" class="comparison-identity" data-side="a"><strong>Choose a map</strong><small>First source</small></span><span class="comparison-between">with</span><span id="comparison-identity-b" class="comparison-identity" data-side="b"><strong>Choose a map</strong><small>Second source</small></span></h1><p id="comparison-context-question"></p></div><span id="comparison-context-state" role="status"></span><div id="comparison-view-modes" class="view-modes" role="group" aria-label="Earlier comparison views"></div></div>';
     libUI('comparison-workspace').before(shell);
     const setup=libEl('section','','comparison-map-setup');setup.id='comparison-map-setup';setup.setAttribute('aria-label','Choose comparison maps');
+    this.mapFilter=libEl('input');this.mapFilter.type='search';this.mapFilter.id='comparison-map-search';this.mapFilter.placeholder='Search my maps';
+    this.mapFilter.setAttribute('aria-label','Search my maps');this.mapFilter.setAttribute('aria-controls','compare-map-a');
+    this.mapFilter.oninput=()=>{
+      if(!this.fixedSourceId||this.c.startingComparison)return;
+      this.c.populateComparisonChoices();this.c.renderComparison();
+    };
     const choices=libEl('div','','comparison-map-choices');
     for(const [side,label]of [['a','First source map'],['b','Second source map']]){
-      const field=libEl('div','','comparison-map-choice'),caption=libEl('label',label),select=libUI(`compare-map-${side}`);caption.htmlFor=select.id;select.setAttribute('aria-label',label);select.setAttribute('aria-describedby','comparison-map-help');
-      document.querySelector(`label[for="${select.id}"]`).htmlFor=`compare-frame-${side}`;field.append(caption,select);choices.append(field);
+      const field=libEl('div','','comparison-map-choice'),caption=libEl('label',label),select=libUI(`compare-map-${side}`);caption.htmlFor=select.id;
+      const details=libEl('small','','field-help');details.id='comparison-map-details-'+side;
+      select.setAttribute('aria-describedby',details.id+' comparison-map-help');
+      document.querySelector(`label[for="${select.id}"]`).htmlFor=`compare-frame-${side}`;field.append(caption,select,details);choices.append(field);
     }
     const help=libEl('p','','field-help');help.id='comparison-map-help';help.setAttribute('role','status');
-    setup.append(choices,libUI('start-comparison'),help);shell.append(setup);
+    this.cancelSetup=libButton('Cancel',()=>this.returnFromSetup());this.cancelSetup.id='cancel-comparison-setup';
+    this.startMyMap=libButton('Create my first map',()=>this.c.showMapDialog(),'primary');
+    const setupActions=libEl('div','','comparison-setup-actions');
+    setupActions.append(libUI('start-comparison'),this.startMyMap,this.cancelSetup);
+    setup.append(this.mapFilter,choices,setupActions,help);shell.append(setup);
     libUI('comparison-library').onclick=()=>this.open('comparisons');
     const compare=libButton('Compare',()=>this.c.showMode('compare'));compare.id='compare-view-mode';libUI('comparison-view-modes').append(compare,libUI('argument-mode'));
     libUI('argument-mode').onclick=()=>this.c.argument.open();
-    for(const side of ['a','b'])libUI(`edit-source-${side}`).after(libButton('View source map',()=>{const state=this.c.sides[side];if(state.mapId)this.openSource(state.mapId,state.nodeId);},'text-button'));
+    for(const side of ['a','b']){
+      const view=libButton('View source map',()=>{
+        const state=this.c.sides[side];if(state.mapId)this.openSource(state.mapId,state.nodeId);
+      },'text-button');
+      view.id='library-view-source-'+side;
+      libUI('edit-source-'+side).after(view);
+    }
     libUI('pod-explore').textContent='View source map';
-    // Contribution browsing is a detail reached from a comparison's sources.
-    const back=libButton('← Comparisons',()=>this.open('comparisons'));libUI('discover-workspace').prepend(back);
+    this.backSource=libButton('← Map Library',()=>this.returnFromSource());
+    this.backSource.id='library-back-source';
+    libUI('discover-workspace').prepend(this.backSource);
     this.backToConversation=libButton('Back to conversation',()=>{
       this.returningCitation=history.state?.citation;
       history.back();
@@ -52,13 +81,186 @@ export class LibraryUI{
     document.querySelector('.participation-heading p').textContent='Read the source, co-sign its wording, or copy a section to adapt.';
     document.querySelector('.discovery-catalog').hidden=true;
     document.querySelector('.discovery-layout').classList.add('library-map-detail');
-    document.querySelector('.participation-subnav > div').append(libButton('Compare this map',()=>this.createComparison(this.c.participation.mapId)));
+    this.sourceAction=libButton('Compare with my map',()=>this.compareWithMine(this.c.participation.mapId));
+    this.sourceAction.dataset.returnKey='reader-compare';
+    document.querySelector('.participation-subnav > div').append(this.sourceAction);
     libUI('browse-endorsements').textContent='Source map';libUI('new-reference').hidden=true;
     const podHeading=document.querySelector('#pods-workspace h1');if(podHeading)podHeading.textContent='Derived pod maps';
     const podNote=libEl('p','This prototype derives shared nodes from recorded co-signs. Pod authoring will be designed separately.','field-help');libUI('pods-workspace').prepend(libButton('← Pods in Library',()=>this.open('pods')),podNote);
   }
+  resetVisit(){
+    this.sourceOrigin=this.discoveryOrigin=this.setupOrigin=null;
+    this.compassSelected=this.compassPoint=this.fixedSourceId=null;
+    this.section='maps';this.home=true;this.browsing=false;this.query='';
+    this.discoveryView='list';this.returningCitation=null;
+    libUI('library-search').value='';
+    this.backToConversation.hidden=this.citationAlert.hidden=true;
+  }
+  // Keep only transient navigation state. Names and map contents are always
+  // read again from the current participant's access-filtered workspace.
+  captureLocation(){
+    const c=this.c,kind=c.mode,active=document.activeElement;
+    const place={kind,focus:active?.dataset.returnKey,elementId:active?.id,scroll:window.scrollY};
+    if(kind==='library')return {...place,section:this.section,home:this.home,browsing:this.browsing,
+      view:this.discoveryView,query:libUI('library-search').value,point:this.compassPoint,selected:this.compassSelected,
+      answers:document.querySelector('.compass-answers')?.open,offset:libUI('library-workspace').scrollTop};
+    if(kind==='discover')return {...place,id:c.participation.mapId,node:c.participation.nodeId,from:this.sourceOrigin,
+      offset:libUI('discover-workspace').scrollTop,citation:history.state?.citation};
+    if(kind==='pods')return {...place,id:c.participation.podMapId,node:c.participation.podNodeId,
+      people:[...c.participation.peopleSelection],threshold:libUI('pod-threshold').value};
+    if(kind==='individual')return {...place,id:c.activeMapId,route:location.hash};
+    if(kind==='compare'||kind==='argument')return {...place,route:location.hash,pair:c.activeComparisonPair};
+    return place;
+  }
+  restorePosition(place,container){
+    const host=libUI(container),answer=host.querySelector('.compass-answers');
+    if(answer&&place.answers)answer.open=true;
+    const byKey=place.focus&&[...host.querySelectorAll('[data-return-key]')].find(el=>el.dataset.returnKey===place.focus);
+    const target=byKey||(place.elementId&&libUI(place.elementId))||host.querySelector('input[type=search], button:not([hidden])');
+    host.scrollTop=place.offset||0;window.scrollTo(0,place.scroll||0);
+    target?.focus({preventScroll:true});
+    if(target){
+      const rect=target.getBoundingClientRect();
+      if(rect.bottom<0||rect.top>=innerHeight)target.scrollIntoView({block:'nearest'});
+    }
+  }
+  restoreLibrary(place){
+    if(!place)return this.open('maps',{home:true});
+    if(!this.c.showMode('library'))return false;
+    this.section=place.section;this.home=place.home;this.browsing=place.browsing;
+    this.discoveryView=place.view;this.compassPoint=place.point;this.compassSelected=place.selected;
+    libUI('library-search').value=place.query;this.query=place.query.trim().toLowerCase();
+    this.render();this.c.message();
+    this.route({library:this.section,...(this.home?{home:'1'}:{}),...(this.browsing?{browse:this.discoveryView}:{})});
+    this.restorePosition(place,'library-workspace');
+    return true;
+  }
+  async returnFromSetup(){
+    const place=this.setupOrigin,c=this.c;
+    if(!place||c.startingComparison||this.returningSetup)return;
+    // Consent may have changed since the chooser opened, even if the
+    // participant never presses Create. Do not reopen a cached reader.
+    if(c.account){
+      this.returningSetup=place;this.context();
+      let ok;
+      try{ok=await c.account.refreshForNavigation();}
+      finally{
+        this.returningSetup=null;
+        if(c.mode==='compare'&&!c.activeComparisonPair)this.context();
+      }
+      if(c.mode!=='compare'||this.setupOrigin!==place||c.activeComparisonPair)return;
+      if(!ok){
+        this.open('maps',{home:true});
+        c.message('Could not confirm access to the shared map. Try Explore maps again when connected.');
+        return;
+      }
+    }
+    this.setupOrigin=this.fixedSourceId=null;
+    if(place?.kind==='discover'){
+      if(!this.c.workspace.maps.some(m=>m.id===place.id&&!m.unavailable&&!m.deletedAt)){
+        this.restoreLibrary(place.from?.kind==='library'?place.from:null);
+        this.c.message('This shared map is no longer available.');
+        return;
+      }
+      if(!this.openSource(place.id,place.node,{from:place.from,citation:place.citation}))return;
+      if(place.citation){
+        const source=presentationRoute({source:place.id,node:place.node});
+        history.replaceState({citation:place.citation},'','#'+source);
+      }
+      this.restorePosition(place,'discover-workspace');
+    }else this.restoreLibrary(place);
+  }
+  sourceTab(){
+    if(this.sourceOrigin?.kind==='pods')return 'pods';
+    if(this.sourceOrigin?.kind==='individual')return 'individual';
+    if(['compare','argument'].includes(this.sourceOrigin?.kind)||!this.backToConversation.hidden)return 'compare';
+    return 'library';
+  }
+  updateSourceAction(){
+    const map=this.c.participation.source();
+    this.sourceAction.hidden=!map||this.c.participation.history;
+    this.sourceAction.textContent=map?.ownerId===(this.c.account?.actor?.id||this.c.participation.actorId)?'Compare this map':'Compare with my map';
+  }
+  sourceUnavailable(){
+    const place=this.sourceOrigin;
+    if(place?.kind==='library')this.restoreLibrary(place);
+    else this.open('maps',{home:true});
+    this.c.message('This source map is no longer available.');
+  }
+  async returnFromSource(){
+    const c=this.c,place=this.sourceOrigin;
+    if(!place)return this.open('maps',{home:true});
+    if(place.kind==='library'){
+      const id=c.participation.mapId;
+      const ok=!c.account||await c.account.refreshForNavigation();
+      if(c.mode!=='discover'||place!==this.sourceOrigin||id!==c.participation.mapId)return;
+      if(!ok){this.navigationError();return;}
+      return this.restoreLibrary(place);
+    }
+    if(place.kind==='activity'){
+      const activity=c.account?.activity;
+      if(!activity)return;
+      await activity.open();
+      if(!activity.dialog.open)return;
+      activity.dialog.scrollTop=place.scroll;
+      const button=[...activity.dialog.querySelectorAll('[data-activity-control]')].find(el=>el.dataset.activityControl==='open-'+place.id);
+      button?.focus({preventScroll:true});
+      return;
+    }
+    if(place.kind==='pods'){
+      if(!c.workspace.maps.some(m=>m.id===place.id&&!m.unavailable&&!m.deletedAt))return this.open('pods');
+      c.participation.podMapId=place.id;c.participation.podNodeId=place.node;
+      const visible=new Set(c.workspace.participants.map(p=>p.id));
+      c.participation.peopleSelection=new Set(place.people.filter(id=>visible.has(id)));
+      c.participation.requestedThreshold=place.threshold;
+      if(c.showMode('pods')){this.route({pod:place.id});this.restorePosition(place,'pods-workspace');}
+      return;
+    }
+    if(place.kind==='individual'&&c.activeMapId!==place.id)return this.open('maps');
+    if(place.pair&&!c.workspace.comparisonThreads.some(t=>comparisonPairKey(t)===place.pair)){
+      this.open('comparisons');c.message('This comparison is no longer available.');return;
+    }
+    const route=new URLSearchParams(place.route.slice(1));route.delete('layout');
+    // Starting and then cancelling a different pair clears the active pair.
+    // In that case restore the original proposal/entry through its own route.
+    if(place.pair&&c.activeComparisonPair!==place.pair&&route.has('comparison')){
+      this.route(Object.fromEntries(route));
+      c.openComparisonRoute();
+    }else{
+      if(!c.showMode(place.kind))return;
+      if(place.kind==='individual')libUI('map-select').value=place.id;
+      this.route(Object.fromEntries(route));
+    }
+    this.restorePosition(place,place.kind==='individual'?'editor-main':place.kind==='argument'?'argument-workspace':'comparison-workspace');
+  }
+  navigationError(){
+    if(libUI('workspace-message').hidden)this.c.message('Could not check access. Finish any pending changes or check your connection and try again.');
+  }
+  async readSharedMap(id){
+    const place=this.captureLocation(),url=location.href,c=this.c;
+    const ok=!c.account||await c.account.refreshForNavigation();
+    if(c.mode!=='library'||!this.browsing||location.href!==url||place.query!==libUI('library-search').value||
+      place.selected!==this.compassSelected&&this.compassSelected)return;
+    if(!ok){this.navigationError();return;}
+    const map=c.workspace.maps.find(m=>m.id===id&&!m.unavailable&&!m.deletedAt&&m.visibility==='shared');
+    if(!map){this.restoreLibrary(place);c.message('This shared map is no longer available.');return;}
+    return this.openSource(id,null,{from:place});
+  }
   open(section=this.section,{home=false}={}){
-    if(!this.c.showMode('library'))return false;this.c.message();this.section=section;this.home=home;this.browsing=false;this.query='';libUI('library-search').value='';this.render();this.route({library:section,...(home?{home:'1'}:{})});return true;
+    if(!this.c.showMode('library'))return false;
+    this.c.message();this.section=home?'maps':section;this.home=home;this.browsing=false;
+    this.discoveryOrigin=this.sourceOrigin=this.setupOrigin=this.fixedSourceId=null;
+    this.compassPoint=this.compassSelected=null;
+    this.query='';libUI('library-search').value='';this.render();
+    this.route({library:this.section,...(home?{home:'1'}:{})});
+    this.focusLibrary();
+    return true;
+  }
+  focusLibrary(){
+    libUI('library-workspace').scrollTop=0;
+    window.scrollTo(0,0);
+    const title=document.querySelector('.library-heading h1');
+    title.tabIndex=-1;title.focus({preventScroll:true});
   }
   route(values){const hash=presentationRoute(values);history.replaceState(null,'',`${location.pathname}${location.search}#${hash}`);}
   ownedMaps(){return this.c.workspace.maps.filter(map=>!map.unavailable&&this.c.canEditMap(map));}
@@ -67,37 +269,120 @@ export class LibraryUI{
   card(title,description,action,label='Open'){
     const card=libEl('article','','library-card');card.append(libEl('h2',title),libEl('p',description),libButton(label,action));return card;
   }
+  mapCard(map,{compact=false}={}){
+    const c=this.c,draft=map.questionnaire?.status==='draft',resume=draft&&c.questionnaire?.editable(map);
+    const kind=map.mapType==='reference'?'Reference map':draft?'Questionnaire draft':map.questionnaire?'U.S. questionnaire':'Personal worldview';
+    const updated=map.updatedAt?' · Updated '+new Date(map.updatedAt).toLocaleDateString():'';
+    const visibility=map.visibility==='shared'?(c.fileMode?'Shared in this file':'Shared with beta participants'):'Private';
+    const last=map.id===c.activeMapId?' · Last opened':'';
+    const card=this.card(map.name,`${this.name(map)} · ${kind}${updated}${last}`,()=>this.openMap(map.id),'Open map');
+    card.dataset.map=map.id;
+    const actions=libEl('div','','library-actions'),badge=libEl('span',visibility,'library-visibility');
+    badge.dataset.shared=String(map.visibility==='shared');
+    actions.append(card.querySelector('button'));
+    if(resume)actions.prepend(libButton('Resume questionnaire',()=>{if(this.openMap(map.id)!==false)c.questionnaire.open(map.id);}));
+    if(!compact){
+      if(!draft)actions.append(libButton('Copy map',()=>c.showMapDialog(false,{fromMapId:map.id}),'text-button'));
+      if(c.account&&!c.account.facilitator?.context&&map.ownerId===c.account.actor?.id)
+        actions.append(libButton('Delete map',()=>c.account.confirmMapDeletion(map.id),'text-button danger'));
+    }
+    card.append(badge,actions);
+    return card;
+  }
+  pairCard({thread,title,description}){
+    const ws=this.c.workspace;
+    const owners=[thread.aMapId,thread.bMapId].map(id=>{
+      const map=ws.maps.find(m=>m.id===id&&!m.unavailable&&!m.deletedAt);
+      return map?this.name(map):null;
+    });
+    const card=this.card(title,description,()=>this.c.discussion.openLibraryPair(thread.id),'Open comparison');
+    card.dataset.comparison=thread.id;
+    const actions=libEl('div','','library-actions');
+    if(owners.every(Boolean)){
+      card.querySelector('h2').after(libEl('p',owners.join(' · '),'library-owners'));
+    }
+    actions.append(card.querySelector('button'));card.append(actions);
+    return card;
+  }
+  renderHome(host,maps,suggest){
+    const summary=libEl('div','','library-home-summary');
+    const mine=libEl('section','','library-recent-maps');
+    const row=libEl('div','','library-row');
+    row.append(libEl('h2','My maps'),libButton('View all maps →',()=>this.open('maps'),'library-section-maps text-button'));
+    mine.append(row);
+    const recent=maps.slice(0,2);
+    const last=maps.find(map=>map.id===this.c.activeMapId);
+    if(last&&!recent.includes(last))recent[1]=last;
+    for(const map of recent)mine.append(this.mapCard(map,{compact:true}));
+    if(!recent.length)mine.append(libEl('p','Your first map starts private. You choose when to share it.','library-empty'));
+    summary.append(mine);
+    if(!suggest){
+      const feature=libEl('section','','library-feature');
+      feature.append(libEl('h2','Explore maps'),libEl('p','Find a shared worldview by name or see where maps meet on the compass.'),this.exploreButton);
+      summary.append(feature);
+    }
+    host.append(summary);
+    const pairs=libraryComparisonOrder(this.c.workspace);
+    if(pairs.length){
+      const heading=libEl('div','','library-row');
+      heading.append(libEl('h2','Recent comparison'),libButton('View all comparisons →',()=>this.open('comparisons'),'text-button'));
+      host.append(heading,this.pairCard(pairs[0]));
+    }
+    const links=libEl('div','','library-actions library-home-links');
+    links.append(libButton('Philosophy bank',()=>this.open('definitions'),'library-section-definitions text-button'),this.createComparisonButton);
+    host.append(links);
+  }
   render(){
-    if(!libUI('library-results'))return;
+    const host=libUI('library-results');
+    if(!host)return;
+    const ws=this.c.workspace,section=libUI('library-workspace'),actions=libUI('library-create');
     if(this.c.mode==='library')this.c.updateTopNavigation();
-    for(const button of libUI('library-sections').children)button.setAttribute('aria-current',String(button.className===`library-section-${this.section}`));
-    const host=libUI('library-results');host.replaceChildren();const ws=this.c.workspace;
-    if(this.section==='definitions')this.definitions.render(host,this.query);
-    const owned=this.section==='maps'?this.ownedMaps():null;
-    // Guide new participants without adding another step for existing maps.
+    const headings={maps:'My maps',comparisons:'Comparisons',pods:'Pods',definitions:'Philosophy bank'};
+    const title=this.home?'Map Library':this.browsing?'Explore maps':headings[this.section];
+    section.querySelector('h1').textContent=title;
+    const search=libUI('library-search'),nav=this.sections;
+    section.classList.toggle('is-home',this.home);
+    section.classList.toggle('is-exploring',this.browsing);
+    if(this.home||this.browsing)nav.remove();
+    else{
+      if(!nav.isConnected)section.querySelector('label').before(nav);
+      for(const button of nav.children)button.setAttribute('aria-current',String(button.className==='library-section-'+this.section));
+    }
+    const label=section.querySelector('label[for="library-search"]');
+    search.hidden=label.hidden=this.home;
+    label.textContent=this.browsing?'Search shared maps':'Find in this section';
+    search.placeholder=this.browsing?'Search by map or owner name':this.section==='maps'?'Search my maps':'Search by name';
+    host.replaceChildren();
+    const owned=this.section==='maps'?libraryMapOrder(this.ownedMaps()):null;
     const suggest=owned&&this.c.account?.actor&&!this.c.account.facilitator?.context&&
       (owned.length===0||owned.length===1&&canStartQuestionnaire(owned[0]));
-    if(suggest&&!this.questionnaireButton.isConnected)this.createMapButton.before(this.questionnaireButton);
-    if(!suggest)this.questionnaireButton.remove();
+    const intro=section.querySelector('.library-heading p');
+    intro.hidden=!suggest;
+    intro.textContent=suggest?'The U.S. questionnaire has 12 core statements and 18 optional ones. Save a private draft, review your answers and turn them into a map you can edit. Sharing is a separate choice.':'';
     this.createMapButton.classList.toggle('primary',!suggest);
-    if(owned)for(const map of libraryMapOrder(owned)){
-      if(!this.matches(`${map.name} ${this.name(map)}`))continue;
-      const updated=map.updatedAt?new Date(map.updatedAt).toLocaleDateString():'';
-      const card=this.card(map.name,`${this.name(map)} · ${map.visibility==='shared'?(this.c.fileMode?'Shared in this file':'Shared with beta participants'):'Private'}${updated?' · Updated '+updated:''}`,()=>this.openMap(map.id),'Open map'),actions=libEl('div','','library-actions');card.dataset.map=map.id;actions.append(card.querySelector('button'));
-      if(map.questionnaire?.status!=='draft')actions.append(libButton('Copy map',()=>this.c.showMapDialog(false,{fromMapId:map.id}),'text-button'));
-      if(map.questionnaire?.status==='draft'&&this.c.questionnaire?.editable(map))actions.append(libButton('Resume questionnaire',()=>{if(this.openMap(map.id)!==false)this.c.questionnaire.open(map.id);}));
-      if(this.c.account&&!this.c.account.facilitator?.context&&map.ownerId===this.c.account.actor?.id)actions.append(libButton('Delete map',()=>this.c.account.confirmMapDeletion(map.id),'text-button danger'));
-      card.append(actions);host.append(card);
+    // The signed-out homepage has no Explore control. Keep navigation and
+    // these entry points independent from questionnaire eligibility.
+    actions.replaceChildren();this.exploreButton.className='';
+    section.classList.toggle('is-chooser',!!owned&&!this.home);
+    if(!this.browsing){
+      if(suggest)actions.append(this.questionnaireButton,this.blankButton);
+      if(!suggest||!this.home)actions.append(this.createMapButton);
+      if(!this.home&&!owned)actions.append(this.createComparisonButton);
+      if(owned&&(!this.home||suggest))actions.append(this.exploreButton);
     }
-    libUI('library-search').placeholder=this.browsing?'Search shared maps by name or person':'Search by map name or person';
-    if(this.section==='comparisons'&&this.browsing){this.renderDiscovery(host);return;}
+    if(this.home){this.renderHome(host,owned,suggest);return;}
+    if(this.browsing){this.renderDiscovery(host);return;}
+    if(this.section==='definitions')this.definitions.render(host,this.query);
+    if(owned)for(const map of owned){
+      if(this.matches(`${map.name} ${this.name(map)}`))host.append(this.mapCard(map));
+    }
     if(this.section==='comparisons'){
-      if(!this.query)host.append(this.card('Start a comparison','Choose one of your maps and another accessible map. Or find another person’s shared map below.',()=>this.createComparison(),'Choose maps'));
-      host.append(libButton('Find a shared map',()=>this.openDiscovery('list'),'library-browse'));
-      for(const {thread,title,description}of libraryComparisonOrder(ws)){
-        const maps=ws.maps.filter(m=>[thread.aMapId,thread.bMapId].includes(m.id));
-        if(!this.matches(title+' '+maps.map(m=>this.name(m)).join(' ')))continue;
-        host.append(this.card(title,description,()=>{if(this.c.showMode('compare'))this.c.openComparisonPair(comparisonPairKey(thread));},'Open comparison'));
+      if(!this.query)host.append(this.card('Start a comparison','Choose two maps or find a shared map to compare with yours.',()=>this.createComparison(),'Choose maps'));
+      this.exploreButton.className='library-browse';host.append(this.exploreButton);
+      for(const summary of libraryComparisonOrder(ws)){
+        const {thread,title}=summary;
+        const maps=ws.maps.filter(m=>[thread.aMapId,thread.bMapId].includes(m.id)&&!m.unavailable&&!m.deletedAt);
+        if(this.matches(title+' '+maps.map(m=>this.name(m)).join(' ')))host.append(this.pairCard(summary));
       }
     }
     if(this.section==='pods')for(const map of ws.maps.filter(m=>!m.unavailable)){
@@ -106,31 +391,41 @@ export class LibraryUI{
     }
     if(!host.children.length||[...host.children].every(child=>child.classList.contains('library-browse'))){const empty=libEl('div','','library-empty');empty.append(libEl('h2',this.query?'No matching work':'Choose your starting point'),libEl('p',this.query?'Try another name or clear the search.':'Create your first map. It starts private; you can share it when ready.'));if(!this.query)empty.append(libButton('Create your first map',()=>this.c.showMapDialog()));host.append(empty);}
   }
-  openDiscovery(view='list'){
+  openDiscovery(view='list',{from=this.captureLocation()}={}){
     if(!this.c.showMode('library'))return false;
-    this.section='comparisons';this.home=false;this.browsing=true;this.discoveryView=view;this.compassSelected=null;this.query='';
-    libUI('library-search').value='';this.render();this.route({library:'comparisons',browse:view});libUI('library-search').focus();return true;
+    this.discoveryOrigin=from?.kind==='library'&&!from.browsing?from:null;
+    this.section='comparisons';this.home=false;this.browsing=true;this.discoveryView=view;
+    this.compassPoint=this.compassSelected=null;this.query='';
+    libUI('library-search').value='';this.render();this.route({library:'comparisons',browse:view});
+    this.focusLibrary();libUI('library-search').focus({preventScroll:true});return true;
   }
   renderDiscovery(host){
     const heading=libEl('div','','library-discovery-heading');
     const controls=libEl('div','','compass-view-switch');controls.setAttribute('role','group');controls.setAttribute('aria-label','Browse shared maps');
     for(const [view,label] of [['list','List'],['compass','Compass']]){
       const toggle=libButton(label,()=>{
-        this.discoveryView=view;this.compassSelected=null;this.render();this.route({library:'comparisons',browse:view});
+        this.discoveryView=view;this.compassPoint=this.compassSelected=null;this.render();this.route({library:'comparisons',browse:view});
         libUI('discovery-'+view).focus();
       });
       toggle.id='discovery-'+view;toggle.setAttribute('aria-pressed',String(this.discoveryView===view));controls.append(toggle);
     }
-    heading.append(libButton('← Saved comparisons',()=>this.open('comparisons')),libEl('h2','Find a shared map'),controls);
+    const origin=this.discoveryOrigin;
+    const back=origin?.home||!origin?'Map Library':origin.section==='maps'?'My maps':'Comparisons';
+    heading.append(libButton('← '+back,()=>this.restoreLibrary(origin)),controls);
     heading.append(libEl('p',this.discoveryView==='compass'?'U.S. pilot · Select a point to explore a map and its shared answers.':'Shared maps, ordered by name. Choose a map to read it or compare it with one of your own.'));
     host.append(heading);
     const actor=this.c.account?.actor?.id||this.c.participation.actorId;
     const maps=this.c.workspace.maps.filter(m=>!m.unavailable&&!m.deletedAt&&m.visibility==='shared'&&(m.ownerId!==actor||m.questionnaire?.status==='submitted')&&this.matches(`${m.name} ${this.name(m)}`)).sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base',numeric:true})||this.name(a).localeCompare(this.name(b),'en')||a.id.localeCompare(b.id));
     if(this.discoveryView==='compass'){renderCompassDiscovery(host,this,maps);return;}
-    for(const map of maps){const card=this.card(map.name,`By ${this.name(map)}`,()=>this.openSource(map.id),'View map');card.dataset.map=map.id;if(map.ownerId!==actor)card.append(libButton('Compare with my map',()=>{
-      const current=this.c.workspace.maps.find(m=>m.id===map.id&&!m.unavailable&&m.visibility==='shared');if(!current){this.render();this.c.message('This map is no longer available.');return;}
-      this.createComparison(null,null,current.id);
-    }));host.append(card);}
+    for(const map of maps){
+      const card=this.card(map.name,`By ${this.name(map)}`,()=>this.readSharedMap(map.id),'View map');
+      card.dataset.map=map.id;card.querySelector('button').dataset.returnKey='view:'+map.id;
+      if(map.ownerId!==actor){
+        const compare=libButton('Compare with my map',()=>this.compareWithMine(map.id));
+        compare.dataset.returnKey='compare:'+map.id;card.append(compare);
+      }
+      host.append(card);
+    }
     if(!maps.length)host.append(libEl('p',this.query?'No shared maps match. Try another map name or person.':'No other shared maps are available yet.','library-empty'));
   }
   openMap(id,nodeId=null,{edit=true}={}){
@@ -139,13 +434,30 @@ export class LibraryUI{
     if(!this.c.editor.beforeLeave()||!this.c.showMode('individual'))return false;
     this.c.captureActive();this.c.loadMap(id);this.c.showMode('individual');this.c.populateMaps();this.c.updateNavigation();if(nodeId&&map.nodes.some(n=>n.id===nodeId)){if(edit)this.c.editor.focusNode(nodeId);else this.c.editor.outlineAction(nodeId,'select');}this.route({map:id,...(nodeId?{node:nodeId}:{})});return true;
   }
-  openSource(id,nodeId=null,{citation=null,origin=null}={}){
-    if(!this.c.showMode('discover'))return false;
+  openSource(id,nodeId=null,{citation=null,origin=null,from=this.captureLocation()}={}){
+    if(!this.c.workspace.maps.some(m=>m.id===id&&!m.unavailable&&!m.deletedAt)){
+      this.c.message('This source map is unavailable.');return false;
+    }
+    const p=this.c.participation,previous=p.mapId;
+    p.mapId=id;
+    if(!this.c.showMode('discover')){p.mapId=previous;return false;}
+    this.sourceOrigin=citation?null:from?.kind==='discover'?from.from:from;
+    const label={library:'Explore maps',individual:'my map',compare:'comparison',argument:'Argument',pods:'pod',activity:'Activity'};
+    this.backSource.textContent='← Back to '+(label[this.sourceOrigin?.kind]||'Map Library');
+    this.backSource.hidden=!!citation;
     this.citationAlert.hidden=true;
     this.backToConversation.hidden=!citation;
+    this.c.updateTopNavigation();
+    this.c.message();
     this.c.participation.openMap(id,nodeId);
     const source={source:id,...(nodeId?{node:nodeId}:{})};
-    if(!citation){this.route(source);return true;}
+    if(!citation){
+      this.route(source);
+      libUI('discover-workspace').scrollTop=0;
+      window.scrollTo(0,0);
+      this.backSource.focus({preventScroll:true});
+      return true;
+    }
     // Keep the comparison and entry IDs out of a shared source link. The
     // browser's Back action and the visible button reach the same entry.
     if(origin){
@@ -195,12 +507,36 @@ export class LibraryUI{
     if(location.href!==url||d.host.hidden)return;
     this.openSource(mapId,nodeId,{citation,origin});
   }
-  createComparison(mapId=null,nodeId=null,otherMapId=null){
+  async compareWithMine(id){
+    const c=this.c,origin=this.captureLocation(),url=location.href;
+    const ok=!c.account||await c.account.refreshForNavigation();
+    if(c.mode!==origin.kind||location.href!==url)return;
+    if(origin.kind==='library'&&(!this.browsing||origin.query!==libUI('library-search').value||
+      origin.selected!==this.compassSelected&&this.compassSelected))return;
+    if(origin.kind==='discover'&&(c.participation.mapId!==id||origin.node!==c.participation.nodeId))return;
+    if(!ok){this.navigationError();return;}
+    const map=c.workspace.maps.find(m=>m.id===id&&!m.unavailable&&!m.deletedAt);
+    if(map&&map.ownerId===this.comparisonActor())return this.createComparison(id);
+    if(!map||map.visibility!=='shared'){
+      if(origin.kind==='library')this.restoreLibrary(origin);
+      else this.sourceUnavailable();
+      c.message('This shared map is no longer available.');return false;
+    }
+    return this.createComparison(null,null,id,origin);
+  }
+  comparisonActor(){return this.c.account?.actor?.id||this.c.participation.actorId;}
+  createComparison(mapId=null,nodeId=null,otherMapId=null,origin=null){
     if(this.c.discussion?.dialogue?.active&&!this.c.discussion.dialogue.close())return;
     if(!this.c.showMode('compare')||!this.c.canLeaveComparison()||!this.c.argument.canLeave())return;
     this.c.argument.reset();this.c.clearComparison();this.c.activeComparisonPair=null;
+    this.setupOrigin=origin;this.fixedSourceId=origin?otherMapId:null;this.mapFilter.value='';
     this.c.sides={a:{mapId,nodeId},b:{mapId:otherMapId,nodeId:null}};this.c.populateMaps();this.c.renderComparison(true);this.c.setComparisonRoute();
-    this.c.message('Choose two source maps, then select Start / open comparison. Shared maps are listed with their owners.');libUI('compare-map-a').focus();
+    this.c.message();
+    const first=libUI('compare-map-a');
+    if(!first.disabled)first.focus();
+    else if(!this.startMyMap.hidden)this.startMyMap.focus();
+    else (this.cancelSetup.hidden?libUI('comparison-library'):this.cancelSetup).focus();
+    return true;
   }
   changeComparisonMaps(){const {a,b}=this.c.sides;this.createComparison(a.mapId,a.nodeId,b.mapId);}
   context(){
@@ -213,15 +549,40 @@ export class LibraryUI{
       identity.dataset.identity=ordered.indexOf(map?.id)===1?'two':'one';identity.title=map?`${map.name} by ${owner}`:'Choose a source map';
       for(const letter of document.querySelectorAll(`#comparison-workspace .map-letter[for$="-${side}"],#comparison-workspace .source-picker[aria-label$="map ${side.toUpperCase()}"] .map-letter`)){letter.dataset.identity=identity.dataset.identity;letter.title=identity.title;}
     }
-    const choosing=c.mode==='compare'&&!c.activeComparisonPair,error=c.comparisonSelectionError(),available=c.workspace.maps.filter(m=>!m.unavailable);
+    const choosing=c.mode==='compare'&&!c.activeComparisonPair;
     libUI('comparison-map-setup').hidden=!choosing;libUI('comparison-context').classList.toggle('choosing-maps',choosing);
     if(libUI('change-comparison-maps'))libUI('change-comparison-maps').hidden=choosing;
-    libUI('start-comparison').disabled=!!error||!!c.startingComparison;
-    for(const side of ['a','b'])libUI(`compare-map-${side}`).disabled=!available.length||!!c.startingComparison;
-    libUI('comparison-map-help').textContent=!available.length?'No accessible maps are available. Return to the Library to create a map or find a shared map.':available.length<2?'A comparison needs two different maps. Return to the Library to create another map or find a shared map.':error||'Ready to start. Opening an existing pair returns to its saved comparison. Map sharing stays unchanged.';
+    // A preview cannot bypass the explicit comparison choice by posting a
+    // reply or creating a thread from a node while the picker is still open.
+    libUI('comparison-workspace').inert=choosing;
+    c.discussion.conversationsButton.disabled=c.discussion.search.button.disabled=c.discussion.recordsToggle.disabled=choosing;
+    if(choosing)this.setupContext(maps);
     libUI('comparison-context-question').textContent=version?`Proposal ${version.revision} · ${version.question}`:choosing?'Choose both source maps below.':'Select nodes or connections to relate, inquire, or argue.';
     const status=proposal?comparisonConsensus(c.workspace,proposal):null;libUI('comparison-context-state').textContent=status?.label||(choosing?'Choose source maps':'Shared conversation');libUI('comparison-context-state').dataset.state=status?.state||'pending';
     for(const [id,mode]of [['compare-view-mode','compare'],['argument-mode','argument']])libUI(id).setAttribute('aria-pressed',String(c.mode===mode));
+  }
+  setupContext(maps){
+    const c=this.c,fixed=!!this.fixedSourceId,busy=!!(c.startingComparison||this.returningSetup);
+    const available=c.workspace.maps.filter(m=>!m.unavailable&&!m.deletedAt);
+    const missingOwn=(fixed||c.accountMode)&&!available.some(m=>m.ownerId===this.comparisonActor());
+    this.mapFilter.hidden=!fixed||missingOwn;this.mapFilter.disabled=busy;
+    this.cancelSetup.hidden=!fixed;this.cancelSetup.disabled=busy;
+    this.startMyMap.hidden=!missingOwn||!!c.account?.facilitator?.context;this.startMyMap.disabled=busy;
+    for(const side of ['a','b']){
+      const select=libUI('compare-map-'+side),map=maps[side];
+      const title=fixed?(side==='a'?'Your map':'Shared map'):(side==='a'?'First source map':'Second source map');
+      select.labels[0].textContent=title;select.setAttribute('aria-label',title);
+      select.disabled=busy||select.options.length<2||(fixed&&side==='b');
+      const details=libUI('comparison-map-details-'+side);
+      details.textContent=map&&!map.unavailable&&!map.deletedAt?`${this.name(map)} · ${map.visibility==='shared'?'Shared':'Private'}`:'';
+    }
+    const error=c.comparisonSelectionError(),saved=!error&&c.selectedComparison(),start=libUI('start-comparison');
+    start.disabled=!!error||busy;start.hidden=!this.startMyMap.hidden;
+    start.textContent=busy?'Checking maps…':saved?'Open comparison':'Create comparison';
+    libUI('comparison-map-help').textContent=missingOwn?(fixed?'Start a map of your own to compare, or cancel to continue browsing.':'Start a map of your own before comparing with a shared map.'):
+      !fixed&&available.length<2?'A comparison needs two different maps. Return to the Library to create another map or explore shared maps.':
+      fixed&&this.mapFilter.value&&libUI('compare-map-a').options.length===1?'No maps match your search. Try a different name.':
+      error||(saved?'This comparison is already saved. Open it to continue.':'Creating this comparison keeps each map’s current visibility.');
   }
   openRoute(){
     const route=new URLSearchParams(location.hash.slice(1));
@@ -235,9 +596,14 @@ export class LibraryUI{
     if(route.has('comparison'))return false;
     // A saved selection restores reading; explicit editing commands still open the form.
     if(route.has('map'))this.openMap(route.get('map'),route.get('node'),{edit:false});
-    else if(route.has('source')){const id=route.get('source');if(this.c.workspace.maps.some(m=>m.id===id&&!m.unavailable))this.openSource(id,route.get('node'));else{this.open('comparisons');this.c.message('This source map is unavailable.');}}
+    else if(route.has('source')){
+      const id=route.get('source');
+      // A cancelled leave prompt must keep the editor and its draft intact.
+      if(this.c.workspace.maps.some(m=>m.id===id&&!m.unavailable&&!m.deletedAt))this.openSource(id,route.get('node'),{from:null});
+      else if(this.open('comparisons'))this.c.message('This source map is unavailable.');
+    }
     else if(route.has('pod')){const id=route.get('pod');if(this.c.workspace.maps.some(m=>m.id===id&&!m.unavailable)){this.c.participation.podMapId=id;this.c.showMode('pods');}else this.open('pods');}
-    else if(route.get('library')==='comparisons'&&['list','compass'].includes(route.get('browse')))this.openDiscovery(route.get('browse'));
+    else if(route.get('library')==='comparisons'&&['list','compass'].includes(route.get('browse')))this.openDiscovery(route.get('browse'),{from:null});
     else this.open(['maps','comparisons','pods','definitions'].includes(route.get('library'))?route.get('library'):'maps',{home:!route.has('library')||route.get('home')==='1'});
     return true;
   }

@@ -167,6 +167,17 @@ try{
   await add.tap();await focused(m.locator('#child-title'));await onScreen(parent);await onScreen(m.locator('#child-title'));
   assert.equal(await outline(m).locator('[data-outline-node]').count(),count,'The unfinished child has no selectable card.');
   await m.locator('#child-title').fill('Disposable draft');
+  const beforeLink=m.url(),prompts=[];
+  const decline=dialog=>{prompts.push(dialog.type());return dialog.dismiss();};
+  m.on('dialog',decline);
+  await m.evaluate(id=>new Promise(resolve=>{
+    window.addEventListener('hashchange',()=>resolve(),{once:true});
+    location.hash=new URLSearchParams({source:id,layout:'outline'});
+  }),bMap.id);
+  m.off('dialog',decline);
+  assert.deepEqual(prompts,['confirm'],'Declining a shared link asks only once');
+  assert.equal(m.url(),beforeLink);
+  assert.equal(await m.locator('#child-title').inputValue(),'Disposable draft');
   m.once('dialog',d=>d.dismiss());await mapCard(m,'goal').locator('[data-outline-action=edit]').tap();
   assert.equal(await m.locator('#child-title').inputValue(),'Disposable draft');
   await m.locator('#cancel-child').tap();await focused(add);

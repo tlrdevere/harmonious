@@ -130,6 +130,7 @@ export class HomeUI{
     return ['comparison','map','source','pod','library'].some(key=>route.has(key));
   }
   signedOut(){
+    this.account.controller.library.resetVisit();
     homeElement('home-explore')?.remove();
     if(this.hasDestination())this.authenticate();
     else this.show('intro');
@@ -156,17 +157,11 @@ export class HomeUI{
     }
   }
   signedIn(restoreDestination){
-    const c=this.account.controller,start=this.start;
+    const start=this.start;
     this.start=null;
     this.clearForms();
     // The account gate is reused while switching facilitator workspaces.
     this.show('loading');
-    if(!homeElement('home-explore')){
-      const explore=document.createElement('button');
-      explore.type='button';explore.id='home-explore';explore.textContent='Explore maps';
-      explore.onclick=()=>{if(this.account.actor&&c.ready)c.library.openDiscovery('list');};
-      homeElement('library-create').append(explore);
-    }
     // Restore the exact destination first, including a selected shared node.
     if(start&&!restoreDestination)this.begin(start);
   }

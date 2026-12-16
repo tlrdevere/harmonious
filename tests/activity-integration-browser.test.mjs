@@ -7,7 +7,7 @@ import {alice,bob,memoryStore,seedActor,edit,addNode,view} from './accounts.test
 import {handleAccountAPI} from '../worker/account-api.mjs';
 import {makeDiscussion} from '../dist/discussion.mjs';
 import {standstillProposalMetadata} from '../dist/standstill.mjs';
-import {synchronizeIdeas} from '../dist/adoption.mjs';
+import {endorseNodes,synchronizeIdeas} from '../dist/adoption.mjs';
 
 const {chromium}=await import(process.env.HARMONIOUS_PLAYWRIGHT?pathToFileURL(process.env.HARMONIOUS_PLAYWRIGHT).href:pathToFileURL(resolve('node_modules/playwright/index.mjs')).href);
 const store=memoryStore(),refs={},errors=[],requests=[];let origin,holdOpen=false,openRelease,openWaiting=false;
@@ -58,6 +58,26 @@ try{
  await openInbox();await card(edgeEvent.id).getByRole('button',{name:'Open activity',exact:true}).click();await page.waitForFunction(()=>!document.getElementById('activity-dialog').open);await idle();let route=new URLSearchParams(new URL(page.url()).hash.slice(1));assert.equal(route.get('entry'),edgeDispute.id);assert.equal(route.get('view'),'argument');assert.equal(route.get('layout'),'canvas');assert.match(await page.locator('.discussion-popover').innerText(),/actual cause/);assert.equal(await page.evaluate(()=>activityTestController.discussion.dialogue.active),false);assert.equal(await readState(edgeEvent.id),true);
  // Standstill opens its exact point and explanation, retaining the chosen view.
  await openInbox();await card(standstillEvent.id).getByRole('button',{name:'Open activity',exact:true}).click();await page.waitForFunction(()=>!document.getElementById('activity-dialog').open);await idle();route=new URLSearchParams(new URL(page.url()).hash.slice(1));assert.equal(route.get('entry'),standstill.id);assert.equal(route.get('view'),'dialogue');assert.match(await page.locator('.discussion-popover').innerText(),/threshold for adequate evidence/);assert.equal(await readState(standstillEvent.id),true);
+ // A co-sign alert has a map destination. Its return action reopens the
+ // current activity list without a second open or another read request.
+ await edit(store,bob,ws=>{
+   const {mapId,nodeId}=refs.Alice;
+   const co=endorseNodes(ws,{participantId:bob.id,sourceMapId:mapId,scope:'section',nodeIds:[nodeId],anchorId:nodeId});
+   co.method='authenticated';
+ });
+ const endorsement=(await api(a,'/api/activity')).items.find(item=>item.eventType==='cosigned');
+ assert(endorsement);
+ await openInbox();await card(endorsement.id).getByRole('button',{name:'Open activity'}).click();
+ await activity.waitFor({state:'hidden'});await idle();
+ assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('source'),refs.Alice.mapId);
+ assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('node'),refs.Alice.nodeId);
+ const actions=()=>requests.filter(r=>['/api/activity/open','/api/activity/read'].includes(r.path)).length;
+ const opened=actions();
+ await page.locator('#library-back-source').filter({hasText:'Activity'}).click();
+ await activity.waitFor();await idle();
+ await card(endorsement.id).locator('button:focus').waitFor();
+ assert.equal(actions(),opened);
+ await activity.getByRole('button',{name:'Close',exact:true}).click();
  // A draft started after Open was sent must still win over its held response.
  await api(a,'/api/activity/read',{ids:[replyEvent.id],read:false});await page.goto(mapURL('outline'));await page.locator('#outline-map').waitFor();await openInbox();holdOpen=true;await card(replyEvent.id).getByRole('button',{name:'Open activity',exact:true}).click();for(let n=0;n<100&&!openWaiting;n++)await new Promise(r=>setTimeout(r,20));assert(openWaiting);await activity.getByRole('button',{name:'Close',exact:true}).click();await addChild();holdOpen=false;openRelease();await idle();assert.equal(await page.locator('#child-title').inputValue(),'Keep this unfinished child');assert.equal(await readState(replyEvent.id),false);assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('map'),refs.Alice.mapId);await page.locator('#cancel-child').click();
  // The list was authorized for Alice; replacing the cookie with Bob before Open

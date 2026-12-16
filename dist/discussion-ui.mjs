@@ -111,6 +111,9 @@ export class DiscussionUI{
   name(id){return this.c.workspace.participants.find(p=>p.id===id)?.name||'Participant';}
   mode(){return this.reasoning?.mode||'compare';}
   syncRoute(){
+    // Two selected sources can match a saved pair before the person has
+    // opened it. Keep the chooser out of that comparison's route.
+    if(!this.c.activeComparisonPair)return;
     const thread=this.thread();
     if(!globalThis.location||!this.c.ready||this.c.mode!=='compare'||this.c.restoringComparisonRoute||this.dialogue?.active||this.c.editingRecord||!thread)return;
     const route=presentationRoute({comparison:thread.id,view:this.mode()}),target=this.target;
@@ -310,6 +313,33 @@ export class DiscussionUI{
     this.interactions.list(target,selected.flatMap(g=>g.entries),{category:kind});
   }
   listArguments(){this.activateMode('argument');this.interactions.list();}
+  async openLibraryPair(id,{conversations=false}={}){
+    const c=this.c,locationAtClick=location.href,query=c.library.query;
+    if(!c.ready||c.mode!=='library'||this.saving)return false;
+    if(c.account){
+      const refreshed=await c.account.refreshForNavigation();
+      if(!c.ready||c.mode!=='library'||this.saving||location.href!==locationAtClick||c.library.query!==query)return false;
+      if(!refreshed){c.library.navigationError();return false;}
+    }
+    // The current projection may keep an earlier comparison as personal
+    // history after one of its source maps and the discussion become private.
+    const thread=c.workspace.comparisonThreads.find(item=>item.id===id);
+    const visible=source=>c.workspace.maps.some(m=>m.id===source&&!m.unavailable&&!m.deletedAt);
+    if(!thread||conversations&&![thread.aMapId,thread.bMapId].every(visible)){
+      c.library.focusLibrary();
+      c.message('This comparison or its conversations are unavailable. One of the source maps may no longer be shared.');
+      return false;
+    }
+    if(!c.showMode('compare')||!c.openComparisonPair(comparisonPairKey(thread))||this.thread()?.id!==id)return false;
+    c.message();
+    if(conversations){
+      // Mount the current pair’s Outline before the overview moves focus.
+      c.presentation?.refresh();
+      this.list();
+      if(!c.presentation?.outline)this.host.querySelector('header button')?.scrollIntoView({block:'nearest'});
+    }
+    return true;
+  }
   list(options){new ConversationOverviewUI(this).open(options);}
   restoreOverviewLink(id){
     // Keep the search and selection in memory only, including a round trip

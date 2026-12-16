@@ -33,3 +33,24 @@ body[data-presentation=outline] .comparison-stage{background:var(--paper);border
 .outline-placement select{max-width:100%;}
 .comparison-outline button{white-space:normal;overflow-wrap:anywhere;}
 @media(max-width:700px){.outline-pair-cards,.outline-comparison-filters{grid-template-columns:minmax(0,1fr);}.outline-group-heading>details{margin-left:0;width:100%;}}
+
+/* Pair selection is shared by Outline and Canvas. */
+#comparison-context.choosing-maps{flex-wrap:wrap;}
+#comparison-context.choosing-maps .context-heading{flex:1 1 100%;}
+#comparison-map-setup{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem 1rem;align-items:center;flex:1 1 100%;min-width:0;}
+#comparison-map-search{grid-column:1/-1;width:min(100%,32rem);}
+.comparison-map-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;}
+.comparison-map-choice label{display:block;margin:0 0 .3rem;}
+.comparison-map-choice small{display:block;color:var(--muted);margin:.25rem 0 0;overflow-wrap:anywhere;}
+.comparison-map-choice small:empty{display:none;}
+#comparison-map-setup :is(select,input,button){min-width:0;max-width:100%;min-height:44px;}
+#comparison-map-setup select{width:100%;}
+#comparison-map-help{grid-column:1/-1;margin:0;color:var(--muted);}
+.comparison-setup-actions{display:flex;gap:.5rem;align-items:center;}
+.comparison-setup-actions button{margin:0;width:auto;white-space:normal;}
+@media(max-width:900px){
+  #comparison-map-setup,.comparison-map-choices{display:flex;flex-direction:column;align-items:stretch;gap:.75rem;}
+  .comparison-setup-actions{flex-wrap:wrap;}
+  .comparison-setup-actions .primary{flex:1 1 auto;}
+  #comparison-map-setup :is(input,select){font-size:1rem;}
+}

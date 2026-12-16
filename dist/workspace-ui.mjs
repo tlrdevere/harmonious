@@ -51,10 +51,34 @@ export class WorkspaceController{
     this.questionnaire?.refresh();ui('map-select').value=id;ui('map-heading').textContent=map.name;ui('map-person').textContent=`${this.workspace.participants.find(p=>p.id===map.ownerId)?.name||map.person} · ${map.mapType==='reference'?'Authored reference map':'Personal worldview'}`;
   }
   populateMaps(){
-    for(const id of ['map-select','compare-map-a','compare-map-b']){const select=ui(id);select.replaceChildren(wsOption('','Choose a map…'));for(const map of this.workspace.maps.filter(m=>!m.unavailable))select.append(wsOption(map.id,`${map.mapType==='reference'?'Reference: ':''}${map.name} · ${this.library.name(map)}`+(map.visibility==='shared'?' · Shared':'')));}
-    ui('map-select').value=this.activeMapId;
-    for(const side of ['a','b']){if(!this.workspace.maps.some(m=>m.id===this.sides[side].mapId))this.sides[side]={mapId:null,nodeId:null};ui(`compare-map-${side}`).value=this.sides[side].mapId||'';}
+    const select=ui('map-select');select.replaceChildren(wsOption('','Choose a map…'));
+    for(const map of this.workspace.maps.filter(m=>!m.unavailable))select.append(wsOption(map.id,`${map.mapType==='reference'?'Reference: ':''}${map.name} · ${this.library.name(map)}`+(map.visibility==='shared'?' · Shared':'')));
+    select.value=this.activeMapId;
+    this.populateComparisonChoices();
     this.library?.render();this.questionnaire?.refresh();
+  }
+  populateComparisonChoices(){
+    const library=this.library;
+    if(this.mode!=='compare'||this.activeComparisonPair){
+      library.fixedSourceId=library.setupOrigin=null;library.mapFilter.value='';
+    }
+    const fixed=library.fixedSourceId,actor=library.comparisonActor(),query=library.mapFilter.value.trim().toLowerCase();
+    for(const side of ['a','b']){
+      const select=ui('compare-map-'+side);
+      select.replaceChildren(wsOption('','Choose a map…'));
+      for(const map of this.workspace.maps){
+        if(map.unavailable||map.deletedAt)continue;
+        if(fixed&&side==='b'&&(map.id!==fixed||map.visibility!=='shared'))continue;
+        if(fixed&&side==='a'&&(map.ownerId!==actor||map.id===fixed||!map.name.toLowerCase().includes(query)))continue;
+        const visibility=map.visibility==='shared'?'Shared':'Private';
+        select.append(wsOption(map.id,`${map.mapType==='reference'?'Reference: ':''}${map.name} · ${library.name(map)} · ${visibility}`));
+      }
+      select.value=this.sides[side].mapId||'';
+      if(select.selectedIndex<0){
+        select.value='';
+        if(!this.activeComparisonPair)this.sides[side]={mapId:null,nodeId:null};
+      }
+    }
   }
   updateNavigation(){
     const mode=this.mode;
@@ -67,7 +91,8 @@ export class WorkspaceController{
   }
   updateTopNavigation(){
     const mode=this.mode,section=mode==='library'&&!this.library.home?this.library.section:null;
-    const selected=section?({maps:'individual',comparisons:'compare',pods:'pods'}[section]||'library'):mode;
+    const selected=mode==='discover'?this.library.sourceTab():mode==='library'&&this.library.browsing?'library':
+      section?({maps:'individual',comparisons:'compare',pods:'pods'}[section]||'library'):mode;
     for(const [id,active]of [['discover-mode',selected==='library'],['individual-mode',selected==='individual'],['comparison-mode',['compare','argument','discover'].includes(selected)],['pods-mode',selected==='pods']]){ui(id).classList.toggle('active',active);ui(id).setAttribute('aria-current',active?'page':'false');}
   }
   canLeaveComparison(){return (!this.discussion||this.discussion.canLeave())&&(!this.comparisonDirty||confirm('Discard the unrecorded comparison changes?'));}
@@ -181,6 +206,9 @@ export class WorkspaceController{
       }
     }
     this.openComparisonRoute();
+    // A declined leave prompt leaves the editor open. Keep its route as well.
+    if(!citation&&next.has('source')&&!next.has('comparison')&&this.mode!=='discover'&&location.href===url)
+      history.replaceState(null,'',event.oldURL);
   }
   openComparisonRoute(){
     if(!this.ready)return;
@@ -222,23 +250,50 @@ export class WorkspaceController{
       if(citation&&this.mode==='compare'&&this.discussion.viewId===citation.entry)history.replaceState({citation},'');
     }
   }
+  selectedComparison(){
+    const key=comparisonPairKey({aMapId:this.sides.a.mapId,bMapId:this.sides.b.mapId});
+    return this.workspace.comparisonThreads?.find(thread=>comparisonPairKey(thread)===key);
+  }
   async ensureComparison(){
-    const a=this.sides.a.mapId,b=this.sides.b.mapId;
-    const existing=this.workspace.comparisonThreads?.find(thread=>comparisonPairKey(thread)===comparisonPairKey({aMapId:a,bMapId:b}));if(existing)return existing;
+    const a=this.sides.a.mapId,b=this.sides.b.mapId,existing=this.selectedComparison();
+    if(existing)return existing;
     if(this.accountMode)return this.account.startComparison(a,b);
     const thread=startComparisonThread(this.workspace,a,b);this.markDirty();return thread;
   }
   comparisonSelectionError(){
-    const maps=['a','b'].map(side=>this.workspace.maps.find(map=>map.id===this.sides[side].mapId&&!map.unavailable));
+    const maps=['a','b'].map(side=>this.workspace.maps.find(map=>map.id===this.sides[side].mapId&&!map.unavailable&&!map.deletedAt));
+    if(this.library.fixedSourceId){
+      if(maps[1]?.id!==this.library.fixedSourceId||maps[1].visibility!=='shared')return 'This shared map is no longer available. Cancel to return to browsing.';
+      if(maps[0]?.ownerId!==this.library.comparisonActor())return 'Choose one of your maps. Its visibility will stay the same.';
+    }
     if(!maps.every(Boolean))return 'Choose a map for each source. Unavailable maps are not listed.';
     if(maps[0].id===maps[1].id)return 'Choose two different maps.';
     if(this.accountMode&&!maps.some(map=>this.canEditMap(map)))return 'Choose one of your maps and another accessible map.';
     return '';
   }
   async startComparison(){
-    if(this.startingComparison||!this.canLeaveComparison())return;const error=this.comparisonSelectionError();if(error){this.message(error);return;}this.startingComparison=true;this.library.context();ui('comparison-workspace').inert=true;
-    try{const thread=await this.ensureComparison();this.clearComparison();this.openComparisonPair(comparisonPairKey(thread));this.message(this.accountMode?'Comparison saved. Select nodes to connect them or start a conversation.':'Comparison started. Save your workspace to keep it.');}
-    catch(error){this.message(error.message);}finally{this.startingComparison=false;ui('comparison-workspace').inert=false;this.library.context();}
+    if(this.startingComparison||!this.canLeaveComparison())return;
+    const error=this.comparisonSelectionError();if(error){this.message(error);return;}
+    const actor=this.library.comparisonActor(),epoch=this.account?.facilitator?.epoch,selection=this.sides,saved=this.selectedComparison();
+    const current=()=>this.mode==='compare'&&!this.activeComparisonPair&&this.sides===selection&&
+      actor===this.library.comparisonActor()&&epoch===this.account?.facilitator?.epoch;
+    this.startingComparison=true;this.message();this.library.context();
+    try{
+      // Opening an existing pair normally involves no write. Recheck access
+      // even in that case, and never turn an Open action into a Create.
+      if(this.accountMode&&!await this.account.refreshForNavigation()){
+        if(current())this.library.navigationError();
+        return;
+      }
+      if(!current())return;
+      if(this.comparisonSelectionError()||saved&&this.selectedComparison()?.id!==saved.id){
+        this.message('A map or comparison is no longer available. Review the sources before continuing.');return;
+      }
+      const existing=this.selectedComparison(),thread=await this.ensureComparison();
+      if(!current()||!this.openComparisonPair(comparisonPairKey(thread)))return;
+      this.message(existing?'Opened the saved comparison.':this.accountMode?'Comparison saved. Select nodes to connect them or start a conversation.':'Comparison started. Save your workspace to keep it.');
+    }catch(error){if(current())this.message(error.message);}
+    finally{this.startingComparison=false;this.library.context();}
   }
   openRecord(id){
     if(!this.canLeaveComparison())return;const record=this.workspace.comparisons.find(c=>c.id===id);if(!record)return;this.activeComparisonPair=comparisonPairKey(record);this.clearComparison();this.editingRecord=id;this.discussion?.setRecordsOpen(true,{focus:false});
@@ -324,7 +379,11 @@ export class WorkspaceController{
     ui('elicitation-response').addEventListener('input',()=>{ui('divergence-confirmation').checked=false;});
     ui('shared-question').addEventListener('input',()=>this.renderElicitation(this.workspace.comparisons.find(record=>record.id===this.editingRecord)));
     ui('start-comparison').onclick=()=>this.startComparison();window.addEventListener('hashchange',event=>this.changeRoute(event));
-    ui('individual-mode').onclick=()=>this.activeMapId?this.library.openMap(this.activeMapId):this.library.open('maps');ui('comparison-mode').onclick=()=>this.library.open('comparisons');ui('discover-mode').onclick=()=>this.library.open(undefined,{home:true});ui('pods-mode').onclick=()=>this.library.open('pods');ui('explore-current').onclick=()=>this.library.open('maps');
+    ui('individual-mode').onclick=()=>this.library.open('maps');
+    ui('comparison-mode').onclick=()=>this.library.open('comparisons');
+    ui('discover-mode').onclick=()=>this.library.open('maps',{home:true});
+    ui('pods-mode').onclick=()=>this.library.open('pods');
+    ui('explore-current').onclick=()=>this.library.open('maps');
     ui('map-select').onchange=()=>{const id=ui('map-select').value;if(id)this.library.openMap(id);else this.library.open('maps');};
     ui('new-map').onclick=()=>this.showMapDialog();ui('map-settings').onclick=()=>this.showMapDialog(true);ui('close-map-dialog').onclick=()=>ui('map-dialog').close();
     ui('map-owner-input').onchange=()=>{const fresh=ui('map-owner-input').value==='new';ui('map-person-group').hidden=!fresh;ui('map-person-input').required=fresh;};

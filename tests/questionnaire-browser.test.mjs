@@ -122,12 +122,14 @@ try{
   assert.equal(nodes.filter(n=>n.parent!==null).length,6);
   assert.equal(nodes.find(n=>n.questionnaireItem===1).questionnaireRating,3);
   assert.equal(nodes.find(n=>n.questionnaireItem===12).summary,'No rating');
+  await b.clock.install();
   await compass(b);assert.equal(await b.locator('.compass-point').count(),0);
   const card=a.locator('.questionnaire-answer').filter({hasText:PILOT_ITEMS[3].statement});
   await card.getByRole('button',{name:'Change my answer'}).click();
   await fillRatings(a,{4:3});await a.locator('#questionnaire-edit-save').click();
   await a.getByText('Economic 0 (2/3) · Social 0 (2/3)',{exact:true}).waitFor();
   await share(a);assert.equal((await find(bob,name))?.visibility,'shared','Bob receives the published map from the account projection');await compass(b);
+  await b.locator('#library-search').fill('AliCe');
   await b.getByRole('button',{name:/Alice survey map .*at economic 0.0, social 0.0/}).click();
   await b.locator('.compass-answers summary').click();await b.getByText(note,{exact:true}).waitFor();
   await b.getByText('I would need a local example.',{exact:true}).waitFor();
@@ -140,6 +142,12 @@ try{
   await b.locator('#source-philosophy').click();await b.locator('[data-philosophy-node="philosophy"]').waitFor();
   assert.equal(await b.locator('#questionnaire-dialog').getByRole('button',{name:'Edit wording'}).count(),0);
   await b.locator('#questionnaire-dismiss').click();
+  await b.locator('#library-back-source').click();
+  await b.locator('.compass-detail button:focus').filter({hasText:'Open worldview map'}).waitFor();
+  assert.equal(await b.locator('#library-search').inputValue(),'AliCe');
+  assert.equal(await b.locator('#discovery-compass').getAttribute('aria-pressed'),'true');
+  assert(await b.locator('.compass-answers').getByText(note,{exact:true}).isVisible(),'Expanded answers survive a visit to the map');
+  assert(!b.url().toLowerCase().includes('alice'),'A search term stays out of the shared URL');
 
   // The account's original empty starter can also start the pilot.
   const bobStarter=(await view(store,bob)).workspace.maps.find(m=>m.ownerId===bob.id);
@@ -149,14 +157,45 @@ try{
   for(const id of [4,5,9])await b.locator('#cards .node:not(.root)').getByText(PILOT_ITEMS[id-1].statement,{exact:true}).waitFor();
   await compass(b);
   await b.getByRole('button',{name:'2 maps at economic 0.0, social 0.0'}).click();
-  await b.getByRole('heading',{name:'Maps at this point'}).waitFor();
+  const atPoint=b.getByRole('heading',{name:'Maps at this point'});
+  await atPoint.waitFor();
+  const beforeRefresh=await atPoint.elementHandle();
+  await b.clock.fastForward(31000);
+  await beforeRefresh.waitForElementState('hidden');
+  await atPoint.waitFor();
+  assert.equal(await b.locator('.compass-point').getAttribute('aria-pressed'),'true');
   assert.equal(await b.locator('.compass-map-choice').count(),2);
+  const compare=b.locator('.compass-detail').getByRole('button',{name:'Compare with my map'});
+  await b.locator('.compass-map-choice').filter({hasText:bobStarter.name}).click();
+  assert.equal(await compare.count(),0,'The viewer’s own map has no compare-with-my-map shortcut');
+  await b.getByRole('button',{name:'Maps at this point'}).click();
+  await b.setViewportSize({width:320,height:568});
   await b.getByRole('button',{name:/^Alice survey map/}).click();
   await b.locator('.compass-detail h3').filter({hasText:name}).waitFor();
+  assert(await b.locator('.compass-detail').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await compare.focus();await b.keyboard.press('Enter');
+  await b.locator('#cancel-comparison-setup').waitFor();
+  assert.equal(await b.locator('#compare-map-b').inputValue(),ready.id);
+  assert(await b.locator('#compare-map-b').isDisabled(),'The selected shared map stays fixed');
+  await b.locator('#cancel-comparison-setup').click();
+  await b.locator('.compass-detail button:focus').filter({hasText:'Compare with my map'}).waitFor();
+  await b.getByRole('button',{name:'Open worldview map'}).click();
+  await b.locator('#reference-title').filter({hasText:name}).waitFor();
+  await b.locator('#library-back-source').click();
+  await b.locator('.compass-detail button:focus').filter({hasText:'Open worldview map'}).waitFor();
+  await b.getByRole('button',{name:'Maps at this point'}).click();
+  await atPoint.waitFor();
+  assert.equal(await b.locator('.compass-map-choice').count(),2);
+  await b.getByRole('button',{name:/^Alice survey map/}).click();
+  await b.locator('.compass-answers summary').click();await b.getByText(note,{exact:true}).waitFor();
   await a.getByRole('button',{name:'Make map and answers private'}).click();
   await a.getByRole('button',{name:'Share map and questionnaire answers'}).waitFor();
-  await compass(b);assert.equal(await b.locator('.compass-map-choice').filter({hasText:name}).count(),0);
+  await b.clock.fastForward(31000);
+  await b.getByRole('heading',{name:'Plotted maps',exact:true}).waitFor();
+  assert.equal(await b.locator('.compass-map-choice').filter({hasText:name}).count(),0);
+  assert.equal(await b.locator('.compass-point').getAttribute('aria-pressed'),'false');
   assert(!(await b.locator('#library-results').innerText()).includes(note));assert.equal(await find(bob,name),undefined);
+  await b.clock.resume();
   await a.locator('#questionnaire-dismiss').click();
 
   await createPilot(a,'Just one axis');await fillRatings(a,{4:3,9:2});await submit(a);
@@ -164,6 +203,22 @@ try{
   await share(a);await compass(b);
   assert.equal(await b.locator('.compass-map-choice').filter({hasText:'Just one axis'}).count(),0);
   await b.locator('#discovery-list').click();await b.locator('#library-results').getByText('Just one axis',{exact:true}).waitFor();
+  await b.locator('#library-search').fill('one axis');
+  await b.locator('#library-results').getByRole('button',{name:'View map',exact:true}).click();
+  await b.locator('#library-back-source').click();
+  await b.locator('#library-results button:focus').filter({hasText:'View map'}).waitFor();
+  assert.equal(await b.locator('#library-search').inputValue(),'one axis');
+  assert.equal(await b.locator('#discovery-list').getAttribute('aria-pressed'),'true');
+  // An owner can retract the map before the reader returns to Explore.
+  await b.keyboard.press('Enter');
+  await b.locator('#reference-title').filter({hasText:'Just one axis'}).waitFor();
+  await a.getByRole('button',{name:'Make map and answers private'}).click();
+  await a.getByRole('button',{name:'Share map and questionnaire answers'}).waitFor();
+  await b.locator('#library-back-source').click();
+  await b.locator('#workspace-message').filter({hasText:/no longer available/}).waitFor();
+  assert.equal(await b.locator('#library-search').inputValue(),'one axis');
+  assert.equal(await b.locator('#library-results').getByText('Just one axis',{exact:true}).count(),0);
+  assert(await b.locator('#discover-workspace').isHidden());
 
   // A single note on an optional Philosophy statement creates no node in the three main frames.
   await a.setViewportSize({width:320,height:568});
@@ -200,7 +255,7 @@ try{
   await a.locator('#questionnaire-view-map').click();
   await a.locator('#editor-main [data-outline-node]:focus').filter({hasText:PILOT_ITEMS[0].statement}).waitFor();
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[]);
-  console.log('Questionnaire browser: progress, drafts, private results, mobile Outline, Philosophy, score edits, published notes, coincident points, retraction and partial coverage passed.');
+  console.log('Questionnaire browser: progress, drafts, private results, mobile Outline, Philosophy, score edits, published notes, List and Compass returns, coincident points, retraction and partial coverage passed.');
 }catch(error){
   const states=await Promise.all(pages.map(async page=>({url:page.url(),dialog:(await page.locator('dialog[open]').allTextContents()).map(s=>s.slice(-500)),status:await page.locator('#storage-status').allTextContents(),library:(await page.locator('#library-results').allTextContents()).map(s=>s.slice(0,500)),points:await page.locator('.compass-point').evaluateAll(marks=>marks.map(mark=>mark.title))})));
   console.error(JSON.stringify({states,errors,failures},null,2));throw error;

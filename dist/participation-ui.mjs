@@ -22,6 +22,12 @@ export class ParticipationUI{
     if(this.controller.accountMode)this.actorId=this.controller.account.actor?.id;
     if(!this.workspace.participants.some(p=>p.id===this.actorId))this.actorId=this.workspace.participants[0]?.id;
     const select=adUI('acting-participant');select.replaceChildren(...this.workspace.participants.map(p=>adOption(p.id,p.name)));select.value=this.actorId||'';
+    if(this.controller.mode==='discover'&&this.mapId&&(!this.source()||this.source().unavailable||this.source().deletedAt)){
+      const {library}=this.controller;
+      if(!library.backToConversation.hidden)library.citationUnavailable();
+      else library.sourceUnavailable();
+      return;
+    }
     if(!this.source()){this.mapId=(this.workspace.maps.find(m=>m.mapType==='reference')||this.workspace.maps[0])?.id;this.nodeId=null;}
     if(!this.workspace.maps.some(m=>m.id===this.podMapId))this.podMapId=this.mapId;
     if(this.controller.mode==='discover'){
@@ -35,6 +41,7 @@ export class ParticipationUI{
   }
   openMap(id,nodeId=null){this.mapId=id;this.nodeId=nodeId;this.history=false;this.renderExplore(true);if(nodeId)this.canvas.fitSelection();}
   renderExplore(fit=false){
+    this.controller.library.updateSourceAction();
     this.controller.questionnaire?.refresh();
     this.index=endorsementIndex(this.workspace);adUI('discovery-browse').hidden=this.history;adUI('endorsement-history').hidden=!this.history;
     adUI('browse-endorsements').classList.toggle('active',!this.history);adUI('my-endorsements').classList.toggle('active',this.history);
@@ -175,6 +182,6 @@ export class ParticipationUI{
     adUI('view-node-pod').onclick=()=>{this.podMapId=this.mapId;this.podNodeId=this.nodeId;this.nodeSet=new Set([this.nodeId]);this.peopleSelection=null;this.requestedThreshold='1';this.controller.showMode('pods');};
     adUI('pod-source').onchange=()=>{this.podMapId=adUI('pod-source').value;this.podNodeId=null;this.nodeSet.clear();this.renderPods();};adUI('pod-threshold').onchange=()=>this.renderPods();
     adUI('pod-add-node').onclick=()=>{if(this.podNodeId&&!roots.includes(this.podNodeId)){this.nodeSet.add(this.podNodeId);this.renderPodDetail();}};adUI('pod-clear-set').onclick=()=>{this.nodeSet.clear();this.renderPodDetail();};
-    adUI('pod-explore').onclick=()=>{if(this.controller.showMode('discover'))this.openMap(this.podMapId,this.podNodeId);};
+    adUI('pod-explore').onclick=()=>this.controller.library.openSource(this.podMapId,this.podNodeId);
   }
 }

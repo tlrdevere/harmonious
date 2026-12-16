@@ -147,6 +147,33 @@ try{
     assert.deepEqual(await a.locator('.mode-tabs button[aria-current="page"]').evaluateAll(buttons=>buttons.map(b=>b.id)),[id]);
   };
   await a.goto(origin+'/?navigation');await a.locator('#library-workspace').waitFor();await activeTop('discover-mode');
+  const library=a.locator('#library-workspace'),librarySearch=a.locator('#library-search');
+  assert.equal(await library.locator('h1').innerText(),'Map Library');
+  assert.equal(await library.locator('[data-map]').count(),1,'Shared maps stay out of the personal list');
+  assert.doesNotMatch(await library.innerText(),/Last opened/);
+  await a.locator('#home-explore').focus();await a.keyboard.press('Enter');await activeTop('discover-mode');
+  await librarySearch.fill('BoB');
+  await library.getByRole('button',{name:'View map',exact:true}).click();
+  await a.locator('#library-back-source').waitFor();await activeTop('discover-mode');
+  assert(!a.url().includes('BoB'));
+  await a.locator('#library-back-source').click();await librarySearch.waitFor();
+  assert.equal(await librarySearch.inputValue(),'BoB');
+  assert.equal(await a.evaluate(()=>document.activeElement.dataset.returnKey),'view:'+bMap.id);
+  await library.getByRole('button',{name:'← Map Library'}).click();
+  assert.equal(await a.evaluate(()=>document.activeElement.id),'home-explore');
+  await library.getByRole('button',{name:'Open map',exact:true}).click();
+  await a.locator('#individual-mode').click();await activeTop('individual-mode');
+  assert.equal(await library.locator('h1').innerText(),'My maps');
+  assert.match(await library.innerText(),/Last opened/);
+  await librarySearch.fill('Bob');assert.equal(await library.locator('[data-map]').count(),0);
+  await a.locator('#home-explore').click();assert.equal(await librarySearch.inputValue(),'');
+  await library.getByRole('button',{name:'← My maps'}).click();assert.equal(await librarySearch.inputValue(),'Bob');
+  await a.locator('#pods-mode').click();
+  await library.getByRole('button',{name:'Inspect derived pod'}).first().click();
+  const podId=new URL(a.url()).hash;
+  await a.locator('#pod-explore').click();await activeTop('pods-mode');
+  await a.locator('#library-back-source').click();assert.equal(new URL(a.url()).hash,podId);
+  assert.equal(await a.evaluate(()=>document.activeElement.id),'pod-explore');
   for(const id of ['comparison-mode','pods-mode','individual-mode','discover-mode']){await a.locator('#'+id).click();await activeTop(id);}
   await a.reload();await a.locator('#library-workspace').waitFor();await activeTop('discover-mode');
   for(const [section,id]of [['maps','individual-mode'],['comparisons','comparison-mode'],['pods','pods-mode'],['definitions','discover-mode']]){await a.locator('.library-section-'+section).click();await activeTop(id);}
@@ -172,7 +199,7 @@ try{
   await start.click();await a.waitForURL(url=>new URLSearchParams(url.hash.slice(1)).get('comparison')===thread.id);assert.equal(await setup.isVisible(),false);assert(await a.getByRole('button',{name:'Change maps',exact:true}).isVisible());
   assert.equal((await view(store,alice)).workspace.comparisonThreads.length,pairCount,'Opening the existing pair does not create another comparison');
   await a.reload();await a.getByRole('button',{name:'Change maps',exact:true}).click();assert(await setup.isVisible());assert.deepEqual((await Promise.all(['a','b'].map(side=>a.locator('#compare-map-'+side).inputValue()))).sort(),[aMap.id,bMap.id].sort());
-  await a.locator('#comparison-library').click();await a.getByRole('button',{name:'Find a shared map',exact:true}).click();await a.getByRole('button',{name:'Compare with my map',exact:true}).click();
+  await a.locator('#comparison-library').click();await a.getByRole('button',{name:'Explore maps',exact:true}).click();await a.getByRole('button',{name:'Compare with my map',exact:true}).click();await a.locator('#comparison-map-setup').waitFor();
   assert.equal(await a.locator('#compare-map-a').inputValue(),'');assert.equal(await a.locator('#compare-map-b').inputValue(),bMap.id);assert(await start.isDisabled(),'A preselected shared source still requires choosing an owned map');
   await a.locator('#compare-map-a').selectOption(aMap.id);await start.click();await a.waitForURL(url=>new URLSearchParams(url.hash.slice(1)).get('comparison')===thread.id);
   assert.deepEqual((await view(store,alice)).workspace.maps.filter(m=>[aMap.id,bMap.id].includes(m.id)).map(m=>m.visibility),['shared','shared'],'Choosing maps never changes their sharing');

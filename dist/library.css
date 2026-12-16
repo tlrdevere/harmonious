@@ -122,6 +122,113 @@
 .library-discovery-heading { gap: .75rem 1rem; }
 .library-discovery-heading h2 { flex: 1 0 min(100%, 14rem); }
 .library-discovery-heading p { flex-basis: 100%; }
+/* Library first. The same map and comparison actions also work in full lists. */
+.library-heading h1:focus { outline: none; }
+.library-heading p { max-width: 61ch; margin-top: .625rem; }
+.library-heading > *, .library-heading .library-actions, .library-row > * { min-width: 0; }
+.library-heading:has(#library-questionnaire) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+.library-heading:has(#library-questionnaire) .eyebrow { display: none; }
+.library-heading:has(#library-questionnaire) h1 { margin-top: 0; }
+.library-workspace.is-home .library-grid,
+body[data-presentation=outline] #library-workspace.is-home #library-results {
+  grid-template-columns: minmax(0, 1fr);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.library-home-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(16rem, 1fr);
+  gap: clamp(1rem, 3vw, 2rem);
+}
+.library-recent-maps:only-child { grid-column: 1 / -1; }
+.library-home-summary > * { min-width: 0; }
+.library-row {display:flex; flex-wrap:wrap; gap:.35rem 1rem; align-items:center; justify-content:space-between}
+.library-row h2, .library-feature h2 {
+  font: 550 clamp(1.6rem, 2.8vw, 2rem)/1.15 var(--serif);
+  letter-spacing: -.025em; margin: 0;
+}
+.library-row button, .library-feature button, #library-back-source {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.library-row button {font-weight:650; padding-inline:0}
+.library-recent-maps .library-row { margin-bottom: .625rem; }
+.library-recent-maps .library-card:has(+ .library-card) {border-radius:var(--radius) var(--radius) 0 0}
+.library-recent-maps .library-card + .library-card {border-top:0; border-radius:0 0 var(--radius) var(--radius)}
+.library-feature {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  padding: clamp(1.4rem, 3vw, 2.1rem);
+  background: #104f43;
+  color: white;
+  border-radius: var(--radius);
+}
+.library-feature::before {
+  content: ''; width:2rem; height:2rem; border-radius:50%; border:2px solid #bee5d3;
+  margin-bottom:1.25rem;
+  background:linear-gradient(135deg, transparent 46%, #bee5d3 47% 53%, transparent 54%) center / 50% 50% no-repeat;
+}
+.library-feature p {color:#e1f2eb; max-width:34ch; line-height:1.55; margin:.5rem 0 1.3rem}
+.library-feature button {color:var(--accent); font-weight:700; padding:.65rem 1rem; border:0}
+.library-feature button:focus-visible {outline-color:white}
+.library-visibility {color:var(--ink);background:#eef1eb;font-size:.82rem;padding:.32rem .65rem;border-radius:18px;max-width:100%}
+.library-visibility[data-shared=true] {background:var(--accent-soft)}
+.library-owners {font-weight:650}
+.is-home .library-card {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,max-content);
+  gap:.25rem 1rem; align-items:center;
+  min-height:auto; padding:clamp(1rem, 2vw, 1.5rem);
+}
+.is-home .library-card :is(h2,p) {grid-column:1; margin:0; padding:0}
+.is-home .library-card h2 {font:680 1.15rem/1.4 var(--sans); letter-spacing:0}
+.is-home .library-card .library-visibility {grid-column:1; justify-self:start; margin-top:.2rem}
+.is-home .library-card .library-actions {
+  grid-column:2; grid-row:1 / span 3; border:0; padding:0; justify-content:end;
+}
+.library-home-links {justify-content:space-between}
+.library-discovery-heading {justify-content:space-between}
+#library-back-source {align-self:flex-start; flex-shrink:0}
+@media (max-width: 56rem) {
+  .library-home-summary {grid-template-columns:minmax(0,1fr)}
+  .library-feature::before {display:none}
+}
+@media (max-width: 42rem) {
+  .is-home .library-card {display:flex;align-items:flex-start;gap:.45rem}
+  .is-home .library-card .library-actions {justify-content:start; margin-top:.3rem;gap:.5rem}
+  .is-home .library-card .library-actions button {flex:1 1 auto}
+  .library-recent-maps .library-card:not(:has(.library-actions button + button)) {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  }
+  .library-recent-maps .library-card :is(h2,p) {grid-column:1/-1}
+  .library-recent-maps .library-card .library-actions {grid-row:auto; margin:0}
+  .library-card:has(> button + button) {display:flex; align-items:stretch}
+  .library-heading:has(#library-questionnaire) .library-actions {grid-template-columns:minmax(0,1fr)}
+  .is-home .library-heading:not(:has(#library-questionnaire)) .library-actions {display:flex;width:auto}
+  .is-home .library-heading .eyebrow {display:none}
+  .library-heading h1 {overflow-wrap:anywhere}
+  .library-discovery-heading {gap:.65rem}
+}
+/* On phones, leave the repeated workspace tabs to the main navigation.
+   Presentation controls apply once a map or comparison is open. */
+body:has(#library-workspace:not([hidden])) .presentation-switch {display:none}
+body.accounts .topbar .mode-tabs button {min-height:44px}
+@media (max-width: 47.5rem) {
+  .accounts .library-workspace #library-sections {display:flex;justify-content:flex-end;padding:0}
+  .accounts #library-sections button:not(.library-section-definitions) {display:none}
+  .accounts .library-workspace .eyebrow {display:none}
+  .library-workspace.is-chooser .library-heading #home-explore {grid-column:auto}
+  .library-workspace.is-exploring .library-heading {margin-bottom:0}
+  .library-workspace.is-exploring .library-heading .library-actions {display:none}
+}
 @media (min-width: 68rem) {
   .library-workspace {
     display: grid;
@@ -134,6 +241,8 @@
   .library-sections { border: 0; padding: 0; }
   .library-workspace > :is(label, input) { margin: 0; }
   .library-grid { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 1.5rem; }
+  .is-exploring > label {grid-column:1;justify-self:start}
+  .is-exploring > input {grid-column:2 / -1}
 }
 @media (max-width: 40rem) {
   .library-heading { gap: 1rem; margin-bottom: 1rem; }
