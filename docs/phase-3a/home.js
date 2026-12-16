@@ -32,9 +32,9 @@
     how: {
       title:'How it works',
       rows:[
-        ['Make a map', 'Start with a questionnaire or write in your own words. Each idea has a place on your map, with space to explain why you hold that view.'],
-        ['Compare perspectives', 'Read a shared map alongside yours. Two people might want the same outcome and have different ideas about how to get there.'],
-        ['Ask about an idea', 'Choose a specific idea on their map to start a conversation. The two of you can point to an existing idea or add a new one when you reply.']
+        ['Map your worldview', 'Answer a questionnaire or write in your own words. Connect what you see today with the changes you’d make and the future you hope for.'],
+        ['Understand each other', 'Compare maps and ask about a specific idea. You can respond with an idea already on your map or add a new one.'],
+        ['Find a step you both support', 'You may share a goal and disagree about how to reach it. Talk through one proposed change and see which parts you can agree to try.']
       ]
     },
     guide: {
@@ -69,20 +69,20 @@
   };
   let state = {member:false, phone:false, panel:'', frame:-1};
   let previous = '';
-  const preferences = {title:100, artwork:true, privacy:true};
+  const preferences = {title:100, logo:100, privacy:true};
   const action = (where,text) => button(where,text + svg('arrow'),'hh-primary');
   const explore = button('explore',svg('compass')+'Explore maps','hh-explore');
 
   function hero() {
-    const title = state.member ? 'Welcome back,<br><em>Alex.</em>' : 'How do you<br>see <em>the world?</em>';
     const text = state.member
-      ? 'Revisit what you believe, add a new idea, or see how someone else’s map compares with yours.'
-      : 'Map what you believe and why. Explore other worldviews and ask people about the ideas on their maps.';
+      ? 'Welcome back, Alex. Revisit your map or compare it with someone else’s to find a change you both support.'
+      : 'Map your worldview and compare it with others. Build consensus on what to change and how to do it.';
     const choices = state.member
       ? action('mine','Open my map') + button('guide','Questionnaires','hh-secondary')
       : action('guide','Choose a questionnaire') + button('blank','Start from scratch','hh-secondary');
     return `<div class="hh-intro">
-      <h1>${title}</h1>
+      <img class="hh-logo" src="assets/logo.webp" alt="">
+      <h1>Think together.<br><em>Act together.</em></h1>
       <p>${text}</p>
       <div class="hh-choices">${choices}</div>
       ${privateLabel(state.member ? 'Your map is private.' : 'Your map stays private until you share it.')}
@@ -94,7 +94,7 @@
     return `<section class="hh-details">
       <div class="hh-detail-title"><h1>${view.title}</h1>
         ${button('close',svg('close'),'hh-close','aria-label="Back to homepage"')}</div>
-      ${view.rows.map(([heading,paragraph]) => `<div class="hh-explain"><h3>${heading}</h3><p>${paragraph}</p></div>`).join('')}
+      ${view.rows.map(([heading,paragraph]) => `<div class="hh-explain"><h2>${heading}</h2><p>${paragraph}</p></div>`).join('')}
       ${state.panel === 'blank' ? privateLabel('Only you can see your map until you share it.') : ''}
       ${state.panel === 'guide' ? button('blank','Start from scratch instead' + svg('arrow'),'hh-secondary') : ''}
     </section>`;
@@ -103,15 +103,14 @@
   function questions() {
     const links = frames.map(({key,label,question},i) => {
       const active = state.frame === i;
-      return button(key, `<img src="assets/${key}.svg" alt="" width="114" height="84">
-        <span class="hh-prompt"><span class="hh-frame">${label}</span>
-          <span class="hh-question">${question}</span></span>
-        ${svg(active ? 'less':'expand')}`, 'hh-part hh-' + key, `aria-expanded="${active}"`);
+      return `<div class="hh-row">${button(key,
+        `<span class="hh-frame">${label}</span><span class="hh-question">${question}</span>
+        ${svg(active ? 'less':'expand')}`, 'hh-part hh-' + key, `aria-expanded="${active}"`)}
+        ${active ? `<p class="hh-answer">${frames[i].description}</p>` : ''}</div>`;
     });
     return `<section class="hh-questions" aria-label="Explore a worldview map">
       <h2>${state.member ? 'The parts of your map' : 'Three questions to start your map'}</h2>
       <div class="hh-parts">${links.join('')}</div>
-      ${state.frame >= 0 ? `<p class="hh-answer"><strong>${frames[state.frame].label}</strong> ${frames[state.frame].description}</p>` : ''}
     </section>`;
   }
 
@@ -120,21 +119,20 @@
     for (const control of root.querySelectorAll('[data-size]')) control.setAttribute('aria-pressed', (control.dataset.size === 'phone') === state.phone);
     for (const control of root.querySelectorAll('[data-visit]')) control.setAttribute('aria-pressed', (control.dataset.visit === 'return') === state.member);
     stage.innerHTML = `<header class="hh-header">
-      ${button('home','<img class="hh-logo" src="assets/logo.webp" alt="">Harmonious','hh-brand','aria-label="Harmonious home"')}
+      ${button('home','Harmonious','hh-brand','aria-label="Harmonious home"')}
       <nav aria-label="Main">${button('how','How it works','hh-how')}${explore}
         ${button('visit', state.member ? 'Sign out' : 'Sign in','hh-sign')}
       </nav>
     </header>
     <div class="hh-main">
       ${state.panel ? detail() : hero()}
-      <img class="hh-art" src="assets/perspectives.svg" alt="Two profiles share a landscape connected by a trail of ideas." width="540" height="445">
-    </div>
-    ${questions()}`;
+      ${['how','blank','mine'].includes(state.panel) ? questions() : ''}
+    </div>`;
     if (focus) {
       const target = stage.querySelector('[data-action="'+focus+'"]');
       (target || stage.querySelector('.hh-brand')).focus({preventScroll:true});
       if (focus === 'close' && stage.getBoundingClientRect().top < 0) stage.scrollIntoView({block:'start'});
-      if (state.frame >= 0) stage.querySelector('.hh-answer').scrollIntoView({block:'nearest'});
+      stage.querySelector('.hh-answer')?.scrollIntoView({block:'nearest'});
     }
     const announcement = stage.querySelector('.hh-answer') || stage.querySelector('h1');
     root.querySelector('.hh-live').textContent = announcement.innerText;
@@ -166,7 +164,7 @@
       state.frame = -1;
       focus = key === 'close' ? previous || 'home' : 'home';
     } else if (Object.hasOwn(previews,key)) {
-      previous = key;
+      previous = state.panel === 'guide' && key === 'blank' ? 'guide' : key;
       state.panel = key;
       state.frame = -1;
       focus = 'close';
@@ -186,11 +184,11 @@
   if (globalThis.Tweak) {
     const controls = new Tweak({container:stage,onChange() {
       stage.style.setProperty('--hh-scale',preferences.title / 100);
-      stage.classList.toggle('hh-noart',!preferences.artwork);
+      stage.style.setProperty('--hh-logo-scale',preferences.logo / 100);
       stage.classList.toggle('hh-nonote',!preferences.privacy);
     }});
     controls.addSlider(preferences,'title',{label:'Headline size',min:90,max:110,step:5,unit:'%'});
-    controls.addToggle(preferences,'artwork',{label:'Illustration'});
+    controls.addSlider(preferences,'logo',{label:'Logo size',min:80,max:125,step:5,unit:'%'});
     controls.addToggle(preferences,'privacy',{label:'Privacy reminder'});
   }
 })();
