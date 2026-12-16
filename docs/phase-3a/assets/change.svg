@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="114" height="84" viewBox="0 0 114 84">
+  <defs><clipPath id="land"><path d="M6 55Q32 8 61 9q37 0 47 48Q55 91 6 55Z"/></clipPath></defs>
+  <g clip-path="url(#land)">
+    <path fill="#d2e6ee" d="M3 3h110v80H3z"/>
+    <path fill="#8db6d8" d="m0 50 25-17 10 7 7-3 14 7 25-20 26 20v25H0Z"/>
+    <path fill="#416fa1" d="M0 41q16-5 55 10 39-25 63-16v52H0Z"/>
+    <path fill="#204e77" d="M0 43q53 5 112 26v11H2Z"/>
+    <path d="M96 35C28 55 99 47 75 61s5 8 7 18H35c-5-17 66-25 26-25S80 36 96 35Z" fill="#fff9e7"/>
+  </g>
+  <g stroke="#24557a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M25 54V18M68 18q-5-4-9-3 5 0 8 5 5-7 9-7"/>
+    <path fill="#90bbde" d="M25 33H12l-7 5 7 5h13Z"/>
+    <path d="m51 20 6 5-7 5H26V20Z" fill="#5885bb"/>
+  </g>
+</svg>

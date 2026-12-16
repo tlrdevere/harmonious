@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Harmonious · Homepage study</title>
+  <link rel="stylesheet" href="home.css">
+  <style>
+    html { color-scheme:light dark }
+    body { margin:0; background:light-dark(#eeeFEB,#121918); color:light-dark(#293c34,#dce9e4); font:14px "HHome Sans",sans-serif }
+    #harmonious-home { max-width:1216px; margin:auto; padding:0 1.5vw 14px }
+    .hh-tools { padding:10px 0; display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap }
+    .hh-tools button { font:inherit; background:none; border:0; border-radius:8px; color:inherit; cursor:pointer; min-height:42px; padding:6px 12px }
+    .hh-tools [aria-pressed=true] { background:light-dark(#fff,#354544); box-shadow:0 1px 4px #0001; font-weight:650 }
+    .hh-stage button { cursor:pointer }
+    @media(max-width:560px) { .hh-tools { justify-content:center; font-size:13px } .hh-tools span { display:none } }
+  </style>
+</head>
+<body>
+  <div id="harmonious-home">
+    <div class="hh-tools">
+      <span>Harmonious &nbsp; / &nbsp; Homepage study</span>
+      <div role="group" aria-label="Visit">
+        <button data-visit="first" aria-pressed="true">First visit</button>
+        <button data-visit="return" aria-pressed="false">Returning</button>
+      </div>
+      <div role="group" aria-label="Layout">
+        <button data-size="auto" aria-pressed="true">Full width</button>
+        <button data-size="phone" aria-pressed="false">Phone</button>
+      </div>
+    </div>
+    <main class="hh-stage" aria-label="Harmonious homepage"></main>
+    <div class="hh-live" aria-live="polite"></div>
+  </div>
+  <script src="home.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 445" width="540" height="445" role="img" aria-label="Two faces look outward, connected by paths that cross a shared landscape.">
+<defs>
+ <path id="hmPortrait" d="M268 40C203 40 131 68 107 129C101 144 100 162 100 172C100 181 103 186 97 195L67 232Q62 240 72 243L88 248C94 251 88 256 85 261C83 265 89 269 94 270C90 274 87 280 92 283C96 286 96 289 95 297C94 316 104 323 122 320L152 315Q167 313 167 329L164 369C232 423 329 415 391 359L386 320Q385 309 399 311L423 314C441 316 449 307 447 292C446 284 446 281 450 277Q456 271 446 265Q459 261 454 254L451 247Q447 241 456 240L469 237Q480 234 474 224C463 205 440 190 440 178C439 106 371 40 268 40Z"/>
+ <clipPath id="hmProfileClip"><use href="#hmPortrait"/></clipPath>
+</defs>
+<path id="hmThread" d="M110 193C31 144 36 102 62 93C103 79 136 120 177 105C208 94 225 68 259 69C322 71 367 143 450 113C490 98 488 47 430 64C392 75 357 126 314 142" fill="none"/>
+<path id="hmCrossing" d="M115 285C42 293 15 339 57 355C116 379 161 281 210 231C300 139 395 411 476 354C521 315 453 280 402 275" fill="none"/>
+<circle cx="271" cy="224" r="177" fill="#c5e3d4"/>
+<g stroke="#37786a" stroke-width="1.6">
+ <use href="#hmThread"/>
+ <use href="#hmCrossing"/>
+</g>
+
+<use href="#hmPortrait" fill="#f19b77"/>
+<g clip-path="url(#hmProfileClip)">
+ <path fill="#164841" d="M300 15C251 86 291 150 259 210C224 281 269 373 210 419L493 423L490 19Z"/>
+ <path fill="#0c3b36" d="M78 167C145 166 165 146 196 111C190 149 228 205 217 253C212 298 262 328 237 418L337 447C415 365 338 287 350 222C358 164 348 130 388 94L356 28L83 0Z"/>
+ <path fill="#5a9f8a" d="M271 62C318 28 392 70 436 147C392 131 366 145 347 173C316 216 344 256 341 288C338 366 285 372 294 437L182 434C247 376 254 313 212 241C174 176 206 99 271 62Z"/>
+ <circle cx="289" cy="149" r="46" fill="#f8ce67"/>
+ <path fill="#c8e3c7" d="M197 175Q215 190 266 161T356 158L343 310L205 321Z"/>
+ <path fill="#73b39e" d="M196 166C240 137 266 232 350 186L343 313L211 309Z"/>
+ <path fill="#276866" d="M201 229Q240 221 275 228C318 236 322 159 390 150C297 212 421 316 325 401L230 439Z"/>
+ <path fill="#0c3b36" d="M192 156C290 140 295 352 374 359L381 444L123 436C202 315 194 201 192 156Z"/>
+ <path fill="#e67855" d="M140 317Q172 311 178 280Q176 302 166 314Z"/>
+ <path fill="#0c3b36" d="M403 313Q362 303 367 257Q372 296 413 303L430 317Z"/>
+</g>
+<!-- Faces -->
+<path d="M109 181Q124 162 155 177C134 176 125 181 109 181ZM110 196Q131 208 151 191Q138 215 110 196Z" fill="#133e3a"/>
+<path d="M429 169Q410 149 384 166C403 161 418 170 429 169ZM427 185Q407 197 386 180Q399 205 427 185Z" fill="#f8d799"/>
+<path fill="#b44938" d="M85 266Q91 258 100 265L112 270L93 271Z"/>
+<path fill="#f4b780" d="M453 262Q447 256 438 260L428 265L446 266Z"/>
+<circle cx="149" cy="234" r="18" fill="#eb775d"/>
+<circle cx="395" cy="226" r="20" fill="#24665c"/>
+<!-- A stem runs from one horizon to the other. -->
+<path d="M272 398Q279 326 230 253C277 302 289 342 272 398Z" fill="#eb9e6e"/>
+<g fill="#86bc96">
+ <path d="M274 357C257 346 221 347 210 309C234 308 262 330 274 357Z"/>
+ <path d="M259 304C254 287 224 262 213 278C224 298 241 293 259 304Z"/>
+ <path d="M277 369C281 339 303 316 333 314C330 344 302 361 277 369Z"/>
+ <path d="M268 330C289 310 287 286 274 270C260 292 274 311 268 330Z"/>
+</g>
+<path fill="#ebb14a" d="M264 384C240 389 218 372 222 352C236 353 252 359 264 384Z"/>
+<path d="M239 117q8-6 17 0q1-11 9-15m52 25q10-5 17 3q4-9 12-10" stroke="#12483f" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+<g stroke="#fff2dd" stroke-width="1.6" clip-path="url(#hmProfileClip)" fill="none">
+ <path d="M62 93C103 79 136 120 177 105C208 94 225 68 259 69C322 71 367 143 450 113"/>
+ <path d="M57 355C116 379 161 281 210 231C300 139 395 411 476 354"/>
+</g>
+<g fill="#f6b444" stroke="#fbfaf5" stroke-width="3">
+ <circle cx="62" cy="93" r="9.5"/>
+ <circle cx="450" cy="113" r="10.5" fill="#df7c54"/>
+ <circle cx="57" cy="355" r="10.5" fill="#3c856d"/>
+ <circle cx="476" cy="354" r="7.5"/>
+ <circle cx="259" cy="69" r="9" fill="#da805c"/>
+ <circle cx="210" cy="231" r="9"/>
+ <circle cx="330" cy="268" r="8" fill="#ea7958"/>
+</g>
+</svg>

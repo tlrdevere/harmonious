@@ -1,0 +1,161 @@
+@font-face {font-family:'HHome Sans';src:url(assets/dm-sans.woff2);font-weight:100 1000;font-display:swap}
+@font-face {font-family:'HHome News';src:url(assets/newsreader.woff2);font-weight:200 800;font-display:swap}
+@font-face {font-family:'HHome News';src:url(assets/newsreader-italic.woff2);font-weight:200 800;font-style:italic;font-display:swap}
+#harmonious-home .hh-stage {
+  --hh-bg:light-dark(#fbfaf5,#132522);
+  --hh-ink:light-dark(#102f2b,#eff8ed);
+  --hh-text:light-dark(#3c514e,#c5d6d1);
+  --hh-soft:light-dark(#556a65,#b3c8bf);
+  --hh-accent:light-dark(#126855,#90d9b8);
+  --hh-pine:light-dark(#0c493f,#a1ddc0);
+  --hh-onpine:light-dark(#fffef7,#102f2b);
+  --hh-line:light-dark(#dce4d9,#34514a);
+  --hh-wash:light-dark(#eff3e9,#1a312d);
+  --hh-red:light-dark(#a84330,#ffafa0);
+  --hh-blue:light-dark(#346399,#a7d3ff);
+  --hh-green:light-dark(#376844,#a3d7a0);
+  --hh-sans:'HHome Sans',sans-serif;
+  --hh-serif:'HHome News',Georgia,serif;
+  --hh-scale:1;
+  --hh-edge:5.5%;
+  box-sizing:border-box;
+  width:100%;
+  margin:0 auto;
+  container:hhview / inline-size;
+  text-align:left;
+  color:var(--hh-ink);
+  background:var(--hh-bg);
+  font:400 16px/1.5 var(--hh-sans);
+  border-radius:16px;
+  border:1px solid var(--hh-line);
+  overflow:clip;
+}
+#harmonious-home .hh-stage.hh-phone { max-width:390px }
+#harmonious-home .hh-live { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+.hh-stage *, .hh-stage *::before, .hh-stage *::after { box-sizing:border-box; min-width:0 }
+.hh-stage :is(h1,h2,h3,p) { padding:0; margin:0; color:inherit; text-align:inherit }
+.hh-stage button {
+  font:inherit; letter-spacing:inherit; color:inherit; padding:0; margin:0;
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  background:none; border:0; min-height:44px; text-align:inherit;
+}
+.hh-stage img { display:block; max-width:100%; object-fit:contain }
+.hh-stage .hh-icon { flex:none; width:19px; height:19px }
+.hh-stage .hh-header,.hh-stage nav { display:flex; align-items:center; gap:clamp(18px,3.2cqw,44px) }
+.hh-stage .hh-header { margin:0 var(--hh-edge); min-height:clamp(76px,8.3cqw,96px); border-bottom:1px solid var(--hh-line); justify-content:space-between }
+.hh-stage .hh-brand { font:620 clamp(26px,3.05cqw,37px)/1 var(--hh-serif); letter-spacing:-.047em; gap:9px; padding-top:6px }
+.hh-stage .hh-logo { width:clamp(34px,3.8cqw,44px); height:clamp(34px,3.8cqw,44px); object-fit:cover; border-radius:50%; margin-top:-6px }
+.hh-stage nav { font-size:clamp(14px,1.5cqw,16px); font-weight:580 }
+.hh-stage .hh-sign { border:1px solid var(--hh-pine); color:var(--hh-pine); padding:0 23px; border-radius:28px }
+.hh-stage :is(.hh-sign,.hh-close):hover { background:var(--hh-wash) }
+.hh-stage :is(.hh-explore,.hh-how):hover { color:var(--hh-accent); text-decoration:underline; text-underline-offset:5px }
+.hh-stage .hh-main { display:grid; grid-template-columns:1.05fr 1fr; align-items:center; gap:1.4%; padding:clamp(34px,4.8cqw,66px) var(--hh-edge) }
+.hh-stage .hh-intro { padding:10px 0 4px }
+.hh-stage h1 { font:500 calc(clamp(44px,7.08cqw,90px) * var(--hh-scale))/.99 var(--hh-serif); letter-spacing:-.046em }
+.hh-stage h1 em { font-weight:460; color:var(--hh-accent); font-style:italic }
+.hh-stage .hh-intro p { max-width:40ch; font-size:clamp(16px,1.8cqw,21px); line-height:1.54; color:var(--hh-text); margin-top:20px; text-wrap:pretty }
+.hh-stage .hh-art { width:106%; max-width:106%; margin-left:-2%; height:auto }
+.hh-stage .hh-choices { display:flex; flex-wrap:wrap; align-items:center; gap:8px clamp(17px,2.1cqw,26px); margin:clamp(22px,2.8cqw,34px) 0 0 }
+.hh-stage .hh-primary {
+  font:620 clamp(14px,1.48cqw,17px)/1.4 var(--hh-sans); padding:14px clamp(16px,2cqw,26px);
+  background:var(--hh-pine); color:var(--hh-onpine); border-radius:32px; gap:12px; min-height:52px;
+}
+.hh-stage .hh-primary:hover { background:var(--hh-accent) }
+.hh-stage .hh-secondary {
+  font:630 clamp(14px,1.45cqw,16px)/1.35 var(--hh-sans); color:var(--hh-pine);
+  text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:5px;
+}
+.hh-stage .hh-secondary:hover { text-decoration-thickness:2px }
+.hh-stage .hh-private { color:var(--hh-soft); font:460 clamp(12px,1.29cqw,14px)/1.4 var(--hh-sans); margin-top:16px; display:flex; align-items:center; gap:7px }
+.hh-stage .hh-private .hh-icon { width:15px; height:15px }
+.hh-stage .hh-questions { background:var(--hh-wash); padding:clamp(32px,3.5cqw,46px) var(--hh-edge) 30px; text-align:center }
+.hh-stage .hh-questions h2 { font:510 clamp(27px,3.13cqw,38px)/1.14 var(--hh-serif); letter-spacing:-.035em; text-wrap:balance }
+.hh-stage .hh-parts { display:grid; grid-template-columns:repeat(3,1fr); margin-top:20px; position:relative; isolation:isolate }
+.hh-stage .hh-parts::before {
+  content:""; position:absolute; top:clamp(31px,4.1cqw,45px); left:17%; right:17%; z-index:-1;
+  border-top:1px dashed color-mix(in srgb,var(--hh-soft) 50%,transparent);
+}
+.hh-stage .hh-part { display:flex; flex-direction:column; gap:0; border-radius:10px; justify-content:start; text-align:center; padding:0 4px 6px; position:relative }
+.hh-stage .hh-part img { width:clamp(104px,12.6cqw,142px); height:clamp(62px,8.2cqw,90px); padding-inline:9px; background:var(--hh-wash) }
+.hh-stage .hh-prompt { display:flex; flex-direction:column; gap:8px; margin-top:11px; align-items:center }
+.hh-stage .hh-frame { font:730 clamp(11px,1.1cqw,13px)/1.3 var(--hh-sans); letter-spacing:.105em; text-transform:uppercase }
+.hh-stage .hh-now .hh-frame { color:var(--hh-red) }
+.hh-stage .hh-change .hh-frame { color:var(--hh-blue) }
+.hh-stage .hh-future .hh-frame { color:var(--hh-green) }
+.hh-stage .hh-question { font:520 clamp(19px,2.25cqw,27px)/1.16 var(--hh-serif); letter-spacing:-.024em; text-wrap:balance }
+.hh-stage .hh-part .hh-icon { margin-top:10px; width:16px; height:16px; color:var(--hh-soft) }
+.hh-stage .hh-part:is(:hover,[aria-expanded=true]) .hh-question { color:var(--hh-accent); text-decoration:underline; text-underline-offset:4px; text-decoration-thickness:1px }
+.hh-stage .hh-answer { margin:14px auto 0; max-width:54ch; text-wrap:pretty; color:var(--hh-text); font-size:16px }
+.hh-stage .hh-answer strong { display:block; margin-bottom:3px }
+.hh-stage .hh-detail-title { display:flex; align-items:start; gap:8px; justify-content:space-between }
+.hh-stage .hh-details h1 { font-size:clamp(34px,4.4cqw,52px); line-height:1.06 }
+.hh-stage .hh-close { width:44px; flex:none; border-radius:50%; border:1px solid var(--hh-line) }
+.hh-stage .hh-explain { margin-top:16px; max-width:50ch }
+.hh-stage .hh-explain h3 { font:680 16px/1.4 var(--hh-sans); letter-spacing:0 }
+.hh-stage .hh-explain p { color:var(--hh-text); font-size:16px; margin-top:3px }
+.hh-stage .hh-details .hh-secondary { margin-top:12px }
+.hh-stage.hh-noart .hh-art,.hh-stage.hh-nonote .hh-private { display:none }
+.hh-stage.hh-noart .hh-main { display:flex; justify-content:center }
+.hh-stage.hh-noart .hh-intro { text-align:center }
+.hh-stage.hh-noart .hh-intro :is(.hh-choices,.hh-private) { justify-content:center }
+.hh-stage.hh-noart .hh-intro p { margin-inline:auto }
+@container hhview (max-width:845px) {
+  .hh-stage .hh-main { grid-template-columns:1.1fr 1fr; gap:0; padding-block:28px }
+  .hh-stage .hh-intro p { margin-top:16px }
+  .hh-stage .hh-choices { gap:1px 12px }
+  .hh-stage .hh-primary { min-height:46px; gap:7px; padding:12px 14px; font-size:13px }
+  .hh-stage .hh-secondary { font-size:13px }
+  .hh-stage .hh-private { margin-top:12px }
+  .hh-stage .hh-question { font-size:19px }
+}
+@container hhview (max-width:685px) {
+  .hh-stage .hh-header { margin:0 5%; gap:8px; min-height:68px }
+  .hh-stage .hh-brand { font-size:25px; gap:6px }
+  .hh-stage .hh-logo { width:29px; height:29px }
+  .hh-stage nav { font-size:14px; gap:14px }
+  .hh-stage .hh-sign { padding:0 14px }
+  .hh-stage .hh-main { display:flex; flex-direction:column; padding:32px 5% 16px; gap:18px }
+  .hh-stage .hh-art { width:min(78%,315px); height:auto; margin:0 }
+  .hh-stage .hh-details + .hh-art { display:none }
+  .hh-stage .hh-details { width:100%; max-width:465px; padding-bottom:16px }
+  .hh-stage .hh-intro { text-align:center; padding:0 }
+  .hh-stage h1 { font-size:calc(clamp(42px,12.3cqw,62px)*var(--hh-scale)) }
+  .hh-stage .hh-intro p { font-size:16px; margin:14px auto 0; max-width:39ch }
+  .hh-stage .hh-choices { margin-top:20px; justify-content:center; gap:2px 18px }
+  .hh-stage .hh-primary { font-size:14px; padding:13px 18px; gap:10px; min-height:48px }
+  .hh-stage .hh-secondary { font-size:14px }
+  .hh-stage .hh-private { justify-content:center; font-size:12px; margin-top:8px }
+  .hh-stage .hh-questions { padding:28px 5% }
+  .hh-stage .hh-questions h2 { font-size:27px }
+  .hh-stage .hh-parts { grid-template-columns:1fr; gap:0; margin:14px auto 0; max-width:425px }
+  .hh-stage .hh-parts::before { display:none }
+  .hh-stage .hh-part { flex-direction:row; align-items:center; padding:13px 0; gap:14px; text-align:left; border-radius:0 }
+  .hh-stage .hh-part + .hh-part { border-top:1px solid var(--hh-line) }
+  .hh-stage .hh-part img { width:68px; height:auto; padding:0; flex:none }
+  .hh-stage .hh-prompt { align-items:flex-start; gap:5px; margin-top:0 }
+  .hh-stage .hh-question { font-size:20px }
+  .hh-stage .hh-part .hh-icon { margin:0 0 0 auto }
+  .hh-stage .hh-answer { text-align:left; font-size:15px }
+}
+@container hhview (max-width:550px) {
+  .hh-stage .hh-header { display:grid; grid-template-columns:auto auto; padding-top:8px; gap:2px; justify-content:space-between }
+  .hh-stage nav { display:contents }
+  .hh-stage .hh-sign { grid-column:2; grid-row:1; justify-self:end; min-height:44px; padding-inline:17px }
+  .hh-stage .hh-how,.hh-stage .hh-explore { font-size:14px; font-weight:590 }
+  .hh-stage .hh-how { justify-self:start }
+  .hh-stage .hh-explore { justify-self:end }
+  .hh-stage .hh-art { width:min(75%,265px) }
+  .hh-stage .hh-choices { flex-direction:column }
+  .hh-stage .hh-primary { padding-inline:22px; font-size:15px }
+  .hh-stage .hh-private { margin-top:2px }
+}
+@container hhview (max-width:366px) {
+  .hh-stage .hh-brand { font-size:23px }
+  .hh-stage .hh-main { padding-top:26px }
+  .hh-stage .hh-intro p { font-size:15px }
+  .hh-stage .hh-questions h2 { font-size:24px }
+  .hh-stage .hh-part { gap:9px }
+  .hh-stage .hh-part img { width:54px }
+  .hh-stage .hh-question { font-size:19px }
+  .hh-stage .hh-frame { font-size:10px }
+}
