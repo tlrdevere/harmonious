@@ -8,6 +8,30 @@ globalThis.document={getElementById:()=>button};
 const c={workspace:data.workspace,ready:true,workspaceDirty:false,editor:{flushDraft:()=>true},captureActive(){},message(text){this.lastMessage=text;}};
 let scheduled=0,acknowledge;
 const state={controller:c,actor:alice,baseline:new Map(ownedAccountRecords(data.workspace,alice.id,data.ownedKeys).map(r=>[accountKey(r.kind,r.id),accountClone(r.value)])),ownedKeys:data.ownedKeys,revisions:data.revisions,saving:false,loading:false,blocked:false,status(){},schedule(){scheduled++;},request:()=>new Promise(resolve=>{acknowledge=resolve;})};
+// A Library shortcut can arrive before a submitted map change has finished
+// saving. Wait for it without submitting a second edit or flushing a form.
+{
+  const editor={hasDraft:()=>false,flushDraft(){assert.fail('Navigation must not submit draft fields.');}};
+  const controller={...c,workspace:accountClone(data.workspace),editor,workspaceDirty:true};
+  const map=controller.workspace.maps[0];map.name='Already recorded edit';
+  let checks=0,saves=0,finish;
+  const account=Object.assign(Object.create(AccountWorkspace.prototype),state,{
+    controller,baseline:new Map(state.baseline),
+    request(){saves++;return new Promise(resolve=>{finish=resolve;});},
+    async refresh(){checks++;return true;}
+  });
+  const pending=account.save(false),opening=account.refreshForNavigation();
+  assert.equal(checks,0);assert.equal(saves,1);
+  finish({revisions:{[accountKey('map',map.id)]:2}});
+  await pending;
+  assert(await opening);assert.equal(checks,1);assert.equal(saves,1);
+  assert.equal(controller.workspaceDirty,false);
+  account.facilitator={context:{participantId:alice.id},epoch:1,pending:()=>true};
+  controller.workspaceDirty=true;
+  assert.equal(await account.refreshForNavigation(),false);
+  assert.equal(checks,1);assert.equal(saves,1);
+  assert(controller.workspaceDirty,'Facilitated contributions stay pending for review.');
+}
 const map=c.workspace.maps[0];map.name='First edit';c.workspaceDirty=true;
 const pending=AccountWorkspace.prototype.save.call(state,false);await Promise.resolve();assert(button.disabled);
 map.name='Edit made while save is in flight';acknowledge({revisions:{[accountKey('map',map.id)]:2}});await pending;

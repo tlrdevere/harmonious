@@ -272,11 +272,13 @@ export class AccountWorkspace{
     if(!changes.length){c.workspaceDirty=false;this.status();return;}
     this.saving=true;accountUI('save-workspace').disabled=true;this.status();
     try{
-      validateWorkspace(c.workspace);const result=await this.request('/api/workspace',{changes},'PUT');this.revisions={...this.revisions,...result.revisions};if(result.facilitationHistory)c.workspace.facilitationHistory=result.facilitationHistory;
+      validateWorkspace(c.workspace);
+      this.saveRequest=this.request('/api/workspace',{changes},'PUT');
+      const result=await this.saveRequest;this.revisions={...this.revisions,...result.revisions};if(result.facilitationHistory)c.workspace.facilitationHistory=result.facilitationHistory;
       for(const r of changes){const key=accountKey(r.kind,r.id);this.baseline.set(key,accountClone(r.value));if(!this.ownedKeys.includes(key))this.ownedKeys.push(key);}
       this.blocked=false;c.workspaceDirty=accountChanges(ownedAccountRecords(c.workspace,this.actor.id,this.ownedKeys),this.baseline,this.revisions).length>0;c.message();this.activity?.refresh({force:true});
     }catch(error){this.blocked=true;c.workspaceDirty=true;c.message(`${error.message} Download a backup to keep your current work.${error.status===401?' Sign in again in a new tab, then retry this save.':''}`);}
-    finally{this.saving=false;accountUI('save-workspace').disabled=false;this.status();if(c.workspaceDirty&&!this.blocked)this.schedule();}
+    finally{this.saveRequest=null;this.saving=false;accountUI('save-workspace').disabled=false;this.status();if(c.workspaceDirty&&!this.blocked)this.schedule();}
   }
   // A reviewed choice stays staged until the whole account batch is acknowledged. The
   // callback can reuse its exact batch after a lost response; it first sees the
@@ -303,6 +305,20 @@ export class AccountWorkspace{
       for(const change of changes){const records=workspace[collections[change.kind]],index=records.findIndex(r=>r.id===change.id);if(index<0)records.push(accountClone(change.value));else records[index]=accountClone(change.value);ownedKeys.add(accountKey(change.kind,change.id));}
       this.accept({actor:current.actor,workspace,revisions:{...this.revisions,...result.revisions},ownedKeys:[...ownedKeys]});c.message();return prepared;
     }finally{document.body.inert=wasInert;this.loading=false;this.saving=false;this.status();this.activity?.refresh({force:true});}
+  }
+  async refreshForNavigation(){
+    const c=this.controller,actor=this.actor?.id,epoch=this.facilitator?.epoch;
+    const current=()=>c.ready&&actor&&this.actor?.id===actor&&this.facilitator?.epoch===epoch&&!this.blocked;
+    // Wait for an acknowledged edit before checking access. Never flush a form
+    // draft or route a facilitator contribution through the ordinary autosave.
+    if(this.saveRequest){
+      try{await this.saveRequest;}catch{return false;}
+    }
+    if(!current()||this.facilitator?.context&&this.facilitator.pending())return false;
+    if(c.workspaceDirty&&!this.facilitator?.context&&!c.editor.hasDraft())await this.save(false);
+    if(!current())return false;
+    const refreshed=await this.refresh();
+    return Boolean(refreshed&&current());
   }
   async refresh(){
     const c=this.controller,editing=()=>c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft()||document.querySelector('dialog[open]:not(#questionnaire-dialog[data-read-only="true"])');
