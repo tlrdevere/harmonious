@@ -1,15 +1,14 @@
 {
   "beta": {
     "worker": "harmonious-beta",
-    "APP_ORIGIN": "https://harmonious-beta.tlrdevere.workers.dev",
+    "APP_ORIGIN": "https://projectharmonious.app",
     "SUPABASE_URL": "https://hpjsieqbpnazpnjtyzdv.supabase.co",
-    "SIGNUP_MODE": "CONFIRM_CURRENT_MODE"
+    "SIGNUP_MODE": "public"
   },
   "staging": {
     "worker": "harmonious-staging",
     "APP_ORIGIN": "https://harmonious-staging.tlrdevere.workers.dev",
     "SUPABASE_URL": "https://REPLACE_WITH_TEST_PROJECT_REF.supabase.co",
     "SIGNUP_MODE": "invite"
-  },
-  "futureOrigin": "https://projectharmonious.app"
+  }
 }

@@ -2,6 +2,7 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {appendFileSync, readFileSync} from 'node:fs';
+import {betaOrigin} from './beta-origin.mjs';
 
 const repository = 'tlrdevere/harmonious';
 const release73 = 'e0c9edb060f97d4c084350148f6ab625a194429c';
@@ -23,8 +24,10 @@ function checkSettings({script_runtime: settings, bindings} = {}) {
     (settings.compatibility_flags ?? []).length === 0 && settings.usage_model === runtime.usage_model,
   'Unexpected Worker runtime. Review the production settings.');
   requireState(bindings?.length === names.length && names.every(name =>
-    bindings.some(b => b.name === name && b.type === (name === 'TEST_ACCOUNT_ADMIN_ID' ? 'plain_text' : 'secret_text'))),
+    bindings.some(b => b.name === name && b.type === (['APP_ORIGIN', 'TEST_ACCOUNT_ADMIN_ID'].includes(name) ? 'plain_text' : 'secret_text'))),
   'Unexpected Worker bindings. Review all nine names and types.');
+  requireState(bindings.find(b => b.name === 'APP_ORIGIN').text === betaOrigin,
+    'Unexpected beta origin. Check the production APP_ORIGIN setting.');
   const admin = bindings.find(b => b.name === 'TEST_ACCOUNT_ADMIN_ID').text;
   requireState(validId(admin), 'Invalid test account administrator binding.');
   return admin;

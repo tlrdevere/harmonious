@@ -9,15 +9,17 @@ import {checkAvailability} from '../scripts/check-availability.mjs';
 
 const plan = JSON.parse(await readFile(new URL('../ops/staging/plan.example.json',import.meta.url),'utf8'));
 assert.throws(() => stagingTarget(plan), 'The unconfirmed template must fail closed.');
-const {beta, staging, futureOrigin} = plan;
-beta.SIGNUP_MODE = 'public';
+const {beta, staging} = plan;
+const formerOrigin = 'https://harmonious-beta.tlrdevere.workers.dev';
+assert.equal(beta.APP_ORIGIN, 'https://projectharmonious.app');
 staging.SUPABASE_URL = 'https://fictionaltestproject.supabase.co';
+assert.throws(() => stagingTarget({...plan,beta:{...beta,APP_ORIGIN:formerOrigin}}), /identity/);
 const first = staging.APP_ORIGIN;
 const custom = 'https://staging.projectharmonious.app';
 const secrets = {SUPABASE_PUBLISHABLE_KEY:'simulated-pub', SUPABASE_SECRET_KEY:'simulated-secret',
   BETA_INVITE_EMAILS:'person@example.test'};
 for (const patch of [{SIGNUP_MODE:'public'}, {SUPABASE_URL:beta.SUPABASE_URL},
-  {APP_ORIGIN:futureOrigin}, {worker:beta.worker}, secrets]) {
+  {APP_ORIGIN:beta.APP_ORIGIN}, {worker:beta.worker}, secrets]) {
   assert.throws(() => stagingTarget({...plan, staging:{...staging,...patch}}));
 }
 assert.throws(() => stagingTarget({...plan, beta:{...beta, SUPABASE_URL:staging.SUPABASE_URL},
@@ -43,13 +45,13 @@ try {
     const env = {...config.vars,...secrets};
     const send = request => worker.fetch(request,env);
     assert.deepEqual(await checkAvailability({origin:active,expectedSignup:'invite',send}),{ok:true});
-    for (const patch of [{SIGNUP_MODE:'public'}, {SUPABASE_URL:beta.SUPABASE_URL}, {APP_ORIGIN:futureOrigin},
+    for (const patch of [{SIGNUP_MODE:'public'}, {SUPABASE_URL:beta.SUPABASE_URL}, {APP_ORIGIN:beta.APP_ORIGIN},
       {SUPABASE_SECRET_KEY:''}, {BETA_INVITE_EMAILS:''}]) {
       const result = await worker.fetch(new Request(active+'/api/session'),{...env,...patch});
       assert.equal(result.status,503);
       assert.doesNotMatch(await result.text(), /simulated|@|supabase/);
     }
-    for (const address of [futureOrigin,beta.APP_ORIGIN,'https://www.projectharmonious.app']) {
+    for (const address of [formerOrigin,beta.APP_ORIGIN,'https://www.projectharmonious.app']) {
       assert.equal((await send(new Request(address))).status,404);
     }
     assert.equal((await send(new Request(active+'/api/workspace'))).status,401);

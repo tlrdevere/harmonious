@@ -2,6 +2,7 @@
 import {copyFile, mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {cloudflareBundle} from './build-cloudflare.mjs';
+import {betaOrigin} from './beta-origin.mjs';
 import {checkStaging, readStagingPlan} from './check-staging.mjs';
 
 const first = 'https://harmonious-staging.tlrdevere.workers.dev';
@@ -9,14 +10,14 @@ const custom = 'https://staging.projectharmonious.app';
 
 export function stagingTarget(plan, step = 'initial') {
   checkStaging(plan);
-  const {beta, staging, futureOrigin} = plan;
+  const {beta, staging} = plan;
   // Comparing two user-supplied names alone would also accept a swapped plan.
   if (beta.worker !== 'harmonious-beta' ||
-      beta.APP_ORIGIN !== 'https://harmonious-beta.tlrdevere.workers.dev' ||
+      beta.APP_ORIGIN !== betaOrigin ||
       beta.SUPABASE_URL !== 'https://hpjsieqbpnazpnjtyzdv.supabase.co' ||
       staging.worker !== 'harmonious-staging' || staging.APP_ORIGIN !== first ||
-      futureOrigin !== 'https://projectharmonious.app') {
-    throw Error('Check the beta identity, staging Worker and intended public address against the Phase 4E plan.');
+      Object.hasOwn(plan, 'futureOrigin')) {
+    throw Error('Check the beta identity, staging Worker and current public address against the Phase 4E plan.');
   }
   if (!['initial', 'move', 'return'].includes(step)) throw Error('Choose initial, move or return.');
   const vars = {

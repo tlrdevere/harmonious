@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {promoteBeta} from '../scripts/promote-beta.mjs';
+
+const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+assert.equal(config.keep_vars, true, 'Keep dashboard variables on Wrangler uploads');
+assert(!config.vars, 'Keep account identifiers and live bindings in the dashboard');
 
 // No provider credentials, git history or live network are needed for these checks.
 const bytes = Buffer.from('verified fixture');
@@ -11,8 +16,9 @@ const env = {
   RELEASE_OPERATION: 'deploy', VERIFIED_REVISION: checkout.head, GH_TOKEN: 'fixture-read', CLOUDFLARE_ACCOUNT_ID: 'b'.repeat(32),
   CLOUDFLARE_API_TOKEN: 'fixture-worker', VERIFIED_WORKER_SHA256: createHash('sha256').update(bytes).digest('hex')
 };
-const bindings = ['APP_ORIGIN', 'SIGNUP_MODE', 'SUPABASE_CAPTCHA_ENABLED', 'SUPABASE_PUBLISHABLE_KEY',
+const bindings = ['SIGNUP_MODE', 'SUPABASE_CAPTCHA_ENABLED', 'SUPABASE_PUBLISHABLE_KEY',
   'SUPABASE_SECRET_KEY', 'SUPABASE_URL', 'TURNSTILE_SECRET_KEY', 'TURNSTILE_SITE_KEY'].map(name => ({name, type: 'secret_text'}));
+bindings.unshift({name: 'APP_ORIGIN', type: 'plain_text', text: 'https://projectharmonious.app'});
 bindings.push({name: 'TEST_ACCOUNT_ADMIN_ID', type: 'plain_text', text: randomUUID()});
 function fixture() {
   const live = {id: 'b5d9f156-4830-46e3-a472-2398f85ba194', number: 73, resources: {
@@ -87,6 +93,26 @@ await assert.rejects(drift.run(), /bindings/);
 assert.deepEqual(drift.writes, []);
 
 const upload = '/versions?bindings_inherit=strict';
+for (const incorrect of [
+  {text:'https://harmonious-beta.tlrdevere.workers.dev'}, {text:'https://projectharmonious.app/'},
+  {text:'https://staging.projectharmonious.app'}, {type:'secret_text',text:undefined}
+]) {
+  const wrong = fixture();
+  Object.assign(wrong.live.resources.bindings.find(b => b.name === 'APP_ORIGIN'),incorrect);
+  await assert.rejects(wrong.run(), /bindings|origin/);
+  assert.deepEqual(wrong.writes,[]);
+}
+const wrongCandidate = fixture();
+wrongCandidate.afterUpload = state => {
+  state.latest.resources.bindings.find(b => b.name === 'APP_ORIGIN').text = 'https://other.example.test';
+};
+await assert.rejects(wrongCandidate.run(), /origin/);
+assert.deepEqual(wrongCandidate.writes,[upload]);
+const dashboardVersion = fixture();
+dashboardVersion.live.id = randomUUID();
+dashboardVersion.live.number = 74;
+await assert.rejects(dashboardVersion.run(), /Unrecognized live Worker/);
+assert.deepEqual(dashboardVersion.writes,[]);
 const race = fixture();
 race.afterUpload = state => { state.deployment = randomUUID(); };
 await assert.rejects(race.run(), /Another release/);
