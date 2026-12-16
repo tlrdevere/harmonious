@@ -81,10 +81,7 @@ export class WorkspaceController{
     if(this.mode==='individual'&&!this.editor.beforeLeave())return false;
     if(!paired&&this.comparisonDirty&&!this.canLeaveComparison())return false;
     if(!paired&&this.argument?.dirty&&!this.argument.canLeave())return false;
-    if(this.mode==='discover'){
-      this.library.ideas.leaveSource();
-      this.library.backToConversation.hidden=this.library.citationAlert.hidden=true;
-    }
+    if(this.mode==='discover')this.library.backToConversation.hidden=this.library.citationAlert.hidden=true;
     this.editor.discardDraft();this.captureActive();if(!paired){if(this.comparisonDirty)this.clearComparison();this.comparisonDirty=false;if(this.argument?.dirty)this.argument.clearDraft();}this.mode=mode;
     this.updateNavigation?.();
     if(mode==='compare'){
@@ -151,8 +148,6 @@ export class WorkspaceController{
     const old=new URLSearchParams(new URL(event.oldURL).hash.slice(1)),next=new URLSearchParams(location.hash.slice(1));
     this.presentation?.routeChanged();old.delete('layout');next.delete('layout');
     if(old.toString()===next.toString())return;
-    const ideas=this.library.ideas;
-    if((ideas.returning||history.state?.ideaVisit)&&await ideas.revisit(next,event.oldURL))return;
     const returning=this.library.returningCitation;
     this.library.returningCitation=null;
     // Forward can revisit a citation after the earlier page has changed

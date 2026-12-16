@@ -11,8 +11,7 @@ const channel = process.env.HARMONIOUS_BROWSER || (process.platform === 'win32' 
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], {
   cwd: new URL('../', import.meta.url), encoding: 'utf8'
 }).trim();
-const routes = ['index.html', 'index.html?view=ideas#library=comparisons&browse=ideas',
-  'index.html?view=compass#library=comparisons&browse=compass', 'discussion.html'];
+const routes = ['index.html', 'index.html?view=compass#library=comparisons&browse=compass', 'discussion.html'];
 
 // Serve only the two published demos, never the repository or local workspace files.
 const files = new Map();
@@ -71,18 +70,6 @@ async function checkPage(browser, viewport, route) {
       }
     } else if (route === 'index.html') {
       await page.locator('#map-questionnaire').waitFor();
-    } else if (route.includes('browse=ideas')) {
-      await page.locator('#discovery-ideas[aria-pressed=true]').waitFor();
-      const first = page.locator('.idea-card').first();
-      const title = await first.locator('h2').innerText();
-      assert.doesNotMatch(await first.innerText(), /Example participant|Sample map/, label);
-      await first.locator('summary').click();
-      await first.getByText('Sample map A', {exact:true}).waitFor();
-      await first.locator('.idea-open').click();
-      await page.locator('#back-to-ideas').waitFor();
-      assert.equal(await page.locator('#reference-detail h2').innerText(), title, label);
-      await page.locator('#back-to-ideas').click();
-      await first.getByText('Sample map A', {exact:true}).waitFor();
     } else {
       const points = page.locator('.compass-point:visible');
       await points.nth(1).waitFor();

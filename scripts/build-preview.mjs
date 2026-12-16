@@ -23,7 +23,7 @@ const bar = `<style>
 #preview-bar {background:#143e42;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:4px 18px;flex-wrap:wrap;padding:5px 18px;flex:none;font:13px/1.4 system-ui,sans-serif}
 #preview-bar strong {color:#99f5dd;margin-right:8px}
 #preview-bar a {color:#fff;text-underline-offset:3px;display:inline-block;padding:5px 0}
-#preview-bar nav {display:flex;flex-wrap:wrap;gap:0 16px}
+#preview-bar nav {display:flex;gap:18px}
 #preview-bar small {color:#bedbdc;font:12px monospace;align-self:center}
 @media(max-width:620px){#preview-bar{padding:6px 12px 2px;font-size:12px}#preview-bar nav{width:100%}#preview-bar small{margin-left:auto}}
 </style>
@@ -31,7 +31,6 @@ const bar = `<style>
   <div><strong>Preview</strong>Fictional data. Edits reset on reload.</div>
   <nav aria-label="Preview examples">
     <a href="./index.html">Map</a>
-    <a href="./index.html?view=ideas#library=comparisons&amp;browse=ideas">Ideas</a>
     <a href="./index.html?view=compass#library=comparisons&amp;browse=compass">Compass</a>
     <a href="./discussion.html">Discussion</a>
     <small title="Git revision">${revision.slice(0, 7)}</small>

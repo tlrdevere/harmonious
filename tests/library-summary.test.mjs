@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import {libraryMapOrder,libraryComparisonSummary,libraryComparisonOrder} from '../dist/library-summary.mjs';
-import {sharedDiscoveryMaps,ideaPage} from '../dist/idea-discovery.mjs';
 import {initialWorkspace,recordComparison} from '../dist/workspace.mjs';
 
 const maps=[
@@ -57,55 +56,3 @@ assert.equal(libraryComparisonSummary(legacy,legacyThread).counts.sourceReviews,
 console.log('Library summaries passed: distinct reason/challenge counts, earlier work labels, meaningful activity order, timestamp normalization, stable ties and unchanged data.');
 
 assert.match(libraryComparisonSummary(legacy,legacyThread).description,/1 earlier judgment needs source review/);
-
-const idea=(id,parent,title,summary='')=>({id,parent,title,summary});
-const discoveryMap=(id,nodes,changes={})=>({
-  id,name:'Map 2',ownerId:'other',visibility:'shared',
-  nodes:[...['status','action','goal'].map(root=>idea(root,null,'Frame heading')),...nodes],...changes
-});
-const alpha=discoveryMap('a',[
-  {...idea('child','parent','Café hours','Before sunrise'),details:'Hidden evidence',sourceTitle:'Hidden source'},
-  idea('parent','status','Opening hours'),idea('third','action','Extend service')
-]);
-const beta=discoveryMap('b',[idea('child','goal','Longer evenings')]);
-const pilot=discoveryMap('c',[{...idea('answer','action','Share resources','On weekends'),questionnaireItem:4,questionnaireRating:5}],
-  {name:'Map 10',ownerId:'me',questionnaire:{status:'submitted'},philosophyNodes:[idea('hidden','action','Hidden answer')]});
-const unavailable=[
-  {...alpha,id:'private',visibility:'private'},{...alpha,id:'withdrawn',unavailable:true},
-  {...alpha,id:'deleted',deletedAt:'2026-12-15T00:00:00Z'},{...alpha,id:'draft',questionnaire:{status:'draft'}}
-];
-const catalog={maps:[pilot,beta,...unavailable,{...alpha,id:'own',ownerId:'me'},alpha],ideas:[{title:'Hidden idea'}]};
-const original=structuredClone(catalog),eligible=sharedDiscoveryMaps(catalog,'me');
-assert.deepEqual(sharedDiscoveryMaps(catalog,null),[]);
-assert.deepEqual(eligible,[pilot,beta,alpha],'Own submitted shared pilot stays eligible, other own maps do not');
-assert.deepEqual(ideaPage(unavailable),{items:[],more:false},'Recheck access even when passed stale map choices');
-const page=ideaPage(eligible),first=ideaPage([...eligible].reverse(),{limit:3});
-assert.deepEqual(page.items.map(i=>[i.map.id,i.node.id,i.frame,i.parentTitle]),[
-  ['a','child','status','Opening hours'],['b','child','goal',''],['c','answer','action',''],
-  ['a','parent','status',''],['a','third','action','']
-]);
-assert.deepEqual(first,{items:page.items.slice(0,3),more:true},'One match per map before a large map contributes again');
-assert.deepEqual(ideaPage(eligible,{limit:5}),{items:page.items,more:false});
-assert.deepEqual(ideaPage(eligible,{frame:'action'}).items.map(i=>i.node.id),['third','answer']);
-assert.deepEqual(ideaPage(eligible,{query:'  SUNrise   cafe\u0301  '}).items,[page.items[0]]);
-assert.equal(ideaPage(eligible,{query:'strongly weekends'}).items[0].summary,'Strongly agree · On weekends');
-for(const query of ['hidden','Frame heading','Opening sunrise','Map 10'])assert.deepEqual(ideaPage(eligible,{query}).items,[],'Only titles and displayed summaries are searchable');
-assert.deepEqual(catalog,original,'Discovery leaves map order, nodes and answers unchanged');
-alpha.visibility='private';
-assert.equal(ideaPage(eligible,{query:'sunrise'}).items.length,0,'A previously shared source cannot be reused after withdrawal');
-
-const broken=discoveryMap('broken',[idea('x','y','Cycle'),idea('y','x','Cycle'),idea('orphan','missing','No parent'),idea('philosophy',null,'Philosophy'),idea('wrong','philosophy','Other frame')]);
-assert.deepEqual(ideaPage([broken]),{items:[],more:false});
-const deep=discoveryMap('deep',Array.from({length:10000},(_,i)=>idea('n'+i,i?'n'+(i-1):'goal',i===9999?'Leaf':'Branch')).reverse());
-assert.equal(ideaPage([deep],{query:'leaf'}).items[0].frame,'goal','Deep branches resolve without recursion');
-const include={mapId:deep.id,nodeId:'n9979'};
-const restored=ideaPage([deep],{include});
-assert.equal(restored.items[20].node.id,include.nodeId);
-assert.equal(restored.items.length,40,'Expand through the page of a result that moved');
-assert.equal(restored.more,true);
-assert.deepEqual(ideaPage([deep],{include:{...include,mapId:'different'}}),ideaPage([deep]),'A missing source keeps the original page size');
-const big=discoveryMap('big',Array.from({length:21},(_,i)=>idea('n'+i,'status','Idea '+i)));
-Object.defineProperty(big.nodes,big.nodes.length,{get(){assert.fail('A first page needs at most one matching lookahead');}});
-const preview=ideaPage([big]);
-assert.equal(preview.items.length,20);assert.equal(preview.more,true);
-console.log('Idea discovery passed for access, visible text, stable interleaving, frame context and bounded previews.');

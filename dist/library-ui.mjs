@@ -1,4 +1,3 @@
-import {IdeaBrowser} from './idea-browser.mjs';
 import {canStartQuestionnaire} from './questionnaire-model.mjs';
 import {presentationRoute} from './presentation-route.mjs';
 import {interactionReferenceChoices} from './interaction-grammar.mjs';
@@ -17,16 +16,8 @@ export class LibraryUI{
     const section=libEl('section','','library-workspace');section.id='library-workspace';section.hidden=true;
     section.innerHTML='<div class="library-heading"><div><div class="eyebrow">YOUR WORKSPACE</div><h1>Map Library</h1><p>Choose where to begin, or return to a conversation.</p></div><div id="library-create" class="library-actions"></div></div><nav id="library-sections" class="library-sections" aria-label="Library sections"></nav><label for="library-search">Find in this section</label><input id="library-search" type="search" placeholder="Search by map name or person"><div id="library-results" class="library-grid"></div>';
     libUI('editor-main').before(section);
-    this.discoveryHeading=libEl('div','','library-discovery-heading');
-    this.searchLabel=section.querySelector('label[for="library-search"]');
-    this.searchLabel.before(this.discoveryHeading);
     for(const [key,label]of [['maps','My maps'],['comparisons','Comparisons & arguments'],['pods','Pods'],['definitions','Philosophy']])libUI('library-sections').append(libButton(label,()=>this.open(key),`library-section-${key}`));
-    this.ideas=new IdeaBrowser(this);
-    libUI('library-search').oninput=()=>{
-      this.query=libUI('library-search').value.trim().toLowerCase();
-      this.ideas.searchChanged();
-      this.render();
-    };
+    libUI('library-search').oninput=()=>{this.query=libUI('library-search').value.trim().toLowerCase();this.render();};
     this.createMapButton=libButton('Create map',()=>this.c.showMapDialog(),'primary');
     this.questionnaireButton=libButton('Choose a questionnaire',()=>this.c.account.home.choose(),'primary');
     this.questionnaireButton.id='library-questionnaire';
@@ -79,11 +70,8 @@ export class LibraryUI{
   render(){
     if(!libUI('library-results'))return;
     if(this.c.mode==='library')this.c.updateTopNavigation();
-    this.ideas.checkIdentity();
     for(const button of libUI('library-sections').children)button.setAttribute('aria-current',String(button.className===`library-section-${this.section}`));
-    const host=libUI('library-results'),ws=this.c.workspace;
-    const previous=host.contains(document.activeElement)?document.activeElement:null;
-    host.replaceChildren();
+    const host=libUI('library-results');host.replaceChildren();const ws=this.c.workspace;
     if(this.section==='definitions')this.definitions.render(host,this.query);
     const owned=this.section==='maps'?this.ownedMaps():null;
     // Guide new participants without adding another step for existing maps.
@@ -101,11 +89,8 @@ export class LibraryUI{
       if(this.c.account&&!this.c.account.facilitator?.context&&map.ownerId===this.c.account.actor?.id)actions.append(libButton('Delete map',()=>this.c.account.confirmMapDeletion(map.id),'text-button danger'));
       card.append(actions);host.append(card);
     }
-    const ideas=this.browsing&&this.discoveryView==='ideas';
-    libUI('library-workspace').classList.toggle('is-browsing',this.browsing);
-    this.searchLabel.textContent=ideas?'Search ideas':this.browsing?'Search maps':'Find in this section';
-    libUI('library-search').placeholder=ideas?'Search titles and summaries':this.browsing?'Search shared maps by name or person':'Search by map name or person';
-    if(this.section==='comparisons'&&this.browsing){this.renderDiscovery(host,previous);return;}
+    libUI('library-search').placeholder=this.browsing?'Search shared maps by name or person':'Search by map name or person';
+    if(this.section==='comparisons'&&this.browsing){this.renderDiscovery(host);return;}
     if(this.section==='comparisons'){
       if(!this.query)host.append(this.card('Start a comparison','Choose one of your maps and another accessible map. Or find another person’s shared map below.',()=>this.createComparison(),'Choose maps'));
       host.append(libButton('Find a shared map',()=>this.openDiscovery('list'),'library-browse'));
@@ -121,44 +106,26 @@ export class LibraryUI{
     }
     if(!host.children.length||[...host.children].every(child=>child.classList.contains('library-browse'))){const empty=libEl('div','','library-empty');empty.append(libEl('h2',this.query?'No matching work':'Choose your starting point'),libEl('p',this.query?'Try another name or clear the search.':'Create your first map. It starts private; you can share it when ready.'));if(!this.query)empty.append(libButton('Create your first map',()=>this.c.showMapDialog()));host.append(empty);}
   }
-  openDiscovery(view='list',visit=null){
+  openDiscovery(view='list'){
     if(!this.c.showMode('library'))return false;
-    this.section='comparisons';this.home=false;this.browsing=true;this.discoveryView=view;this.compassSelected=null;
-    this.ideas.reset(visit);
-    const search=libUI('library-search');
-    search.value=visit?.query||'';this.query=search.value.trim().toLowerCase();
-    this.render();
-    const state=visit&&history.state?.ideaVisit?history.state:null;
-    history.replaceState(state,'','#'+presentationRoute({library:'comparisons',browse:view}));
-    if(!visit)libUI('discovery-'+view).focus();
-    return true;
+    this.section='comparisons';this.home=false;this.browsing=true;this.discoveryView=view;this.compassSelected=null;this.query='';
+    libUI('library-search').value='';this.render();this.route({library:'comparisons',browse:view});libUI('library-search').focus();return true;
   }
-  renderDiscoveryHeading(){
-    const heading=this.discoveryHeading;
-    if(heading.dataset.view===this.discoveryView)return;
-    heading.dataset.view=this.discoveryView;
+  renderDiscovery(host){
+    const heading=libEl('div','','library-discovery-heading');
     const controls=libEl('div','','compass-view-switch');controls.setAttribute('role','group');controls.setAttribute('aria-label','Browse shared maps');
-    for(const [view,label] of [['list','List'],['ideas','Ideas'],['compass','Compass']]){
+    for(const [view,label] of [['list','List'],['compass','Compass']]){
       const toggle=libButton(label,()=>{
-        if(view!==this.discoveryView&&(view==='ideas'||this.discoveryView==='ideas')){
-          this.ideas.reset();
-          libUI('library-search').value=this.query='';
-        }
         this.discoveryView=view;this.compassSelected=null;this.render();this.route({library:'comparisons',browse:view});
         libUI('discovery-'+view).focus();
       });
       toggle.id='discovery-'+view;toggle.setAttribute('aria-pressed',String(this.discoveryView===view));controls.append(toggle);
     }
-    const ideas=this.discoveryView==='ideas';
-    const title=libEl('h1',ideas?'Explore ideas':'Find a shared map');
-    const help=ideas?'Read an idea, then reveal its source or open it on the map.':this.discoveryView==='compass'?'U.S. pilot · Select a point to explore a map and its shared answers.':'Shared maps, ordered by name. Choose a map to read it or compare it with one of your own.';
-    heading.replaceChildren(title,controls,libEl('p',help),libButton('← Saved comparisons',()=>this.open('comparisons'),'text-button'));
-  }
-  renderDiscovery(host,previous){
-    this.renderDiscoveryHeading();
-    const actor=this.ideas.actor(),shared=this.ideas.maps();
-    if(this.discoveryView==='ideas'){this.ideas.render(host,shared,previous);return;}
-    const maps=shared.filter(m=>this.matches(`${m.name} ${this.name(m)}`)).sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base',numeric:true})||this.name(a).localeCompare(this.name(b),'en')||a.id.localeCompare(b.id));
+    heading.append(libButton('← Saved comparisons',()=>this.open('comparisons')),libEl('h2','Find a shared map'),controls);
+    heading.append(libEl('p',this.discoveryView==='compass'?'U.S. pilot · Select a point to explore a map and its shared answers.':'Shared maps, ordered by name. Choose a map to read it or compare it with one of your own.'));
+    host.append(heading);
+    const actor=this.c.account?.actor?.id||this.c.participation.actorId;
+    const maps=this.c.workspace.maps.filter(m=>!m.unavailable&&!m.deletedAt&&m.visibility==='shared'&&(m.ownerId!==actor||m.questionnaire?.status==='submitted')&&this.matches(`${m.name} ${this.name(m)}`)).sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base',numeric:true})||this.name(a).localeCompare(this.name(b),'en')||a.id.localeCompare(b.id));
     if(this.discoveryView==='compass'){renderCompassDiscovery(host,this,maps);return;}
     for(const map of maps){const card=this.card(map.name,`By ${this.name(map)}`,()=>this.openSource(map.id),'View map');card.dataset.map=map.id;if(map.ownerId!==actor)card.append(libButton('Compare with my map',()=>{
       const current=this.c.workspace.maps.find(m=>m.id===map.id&&!m.unavailable&&m.visibility==='shared');if(!current){this.render();this.c.message('This map is no longer available.');return;}
@@ -172,13 +139,11 @@ export class LibraryUI{
     if(!this.c.editor.beforeLeave()||!this.c.showMode('individual'))return false;
     this.c.captureActive();this.c.loadMap(id);this.c.showMode('individual');this.c.populateMaps();this.c.updateNavigation();if(nodeId&&map.nodes.some(n=>n.id===nodeId)){if(edit)this.c.editor.focusNode(nodeId);else this.c.editor.outlineAction(nodeId,'select');}this.route({map:id,...(nodeId?{node:nodeId}:{})});return true;
   }
-  openSource(id,nodeId=null,{citation=null,origin=null,ideaVisit=null,push=false}={}){
+  openSource(id,nodeId=null,{citation=null,origin=null}={}){
     if(!this.c.showMode('discover'))return false;
     this.citationAlert.hidden=true;
     this.backToConversation.hidden=!citation;
-    this.ideas.enterSource(ideaVisit,push);
     this.c.participation.openMap(id,nodeId);
-    if(ideaVisit)return true;
     const source={source:id,...(nodeId?{node:nodeId}:{})};
     if(!citation){this.route(source);return true;}
     // Keep the comparison and entry IDs out of a shared source link. The
@@ -260,9 +225,6 @@ export class LibraryUI{
   }
   openRoute(){
     const route=new URLSearchParams(location.hash.slice(1));
-    if(history.state?.ideaVisit&&route.has('source')){
-      this.ideas.reopen(history.state.ideaVisit,route);return true;
-    }
     const citation=history.state?.citation;
     if(citation){
       if(!this.citationAvailable(citation)){this.citationUnavailable();return true;}
@@ -275,7 +237,7 @@ export class LibraryUI{
     if(route.has('map'))this.openMap(route.get('map'),route.get('node'),{edit:false});
     else if(route.has('source')){const id=route.get('source');if(this.c.workspace.maps.some(m=>m.id===id&&!m.unavailable))this.openSource(id,route.get('node'));else{this.open('comparisons');this.c.message('This source map is unavailable.');}}
     else if(route.has('pod')){const id=route.get('pod');if(this.c.workspace.maps.some(m=>m.id===id&&!m.unavailable)){this.c.participation.podMapId=id;this.c.showMode('pods');}else this.open('pods');}
-    else if(route.get('library')==='comparisons'&&['list','ideas','compass'].includes(route.get('browse')))this.openDiscovery(route.get('browse'));
+    else if(route.get('library')==='comparisons'&&['list','compass'].includes(route.get('browse')))this.openDiscovery(route.get('browse'));
     else this.open(['maps','comparisons','pods','definitions'].includes(route.get('library'))?route.get('library'):'maps',{home:!route.has('library')||route.get('home')==='1'});
     return true;
   }

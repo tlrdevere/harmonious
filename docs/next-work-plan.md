@@ -1,6 +1,6 @@
 # Harmonious next-work plan
 
-## Planning notes · December 15, 2026
+## Planning notes · December 16, 2026
 
 The [U.S. questionnaire pilot and compass](questionnaire-pilot.md) shipped in Worker 73 on December 9 from `feature/questionnaire-compass` at `e0c9edb`. Start new work from `main`. The timeline and node insertion experiment remains separate on `feature/status-quo-subframes`.
 
@@ -26,7 +26,7 @@ The [production readiness review](production-readiness.md) on `feature/phase-1-s
 
 1. Address the installation-wide 100-map limit, load only the records each view needs, and review permissions, recovery and security.
 2. Improve mobile map building in Outline. Keep questions, requests and conversations connected to a specific worldview claim. People can respond with an existing node or create one in their own map. See the [Phase 2A assessment](phase-2a-usability.md).
-3. Develop the visual direction with the owner. Explore idea-first browsing, profile visibility, onboarding, compass-led discovery, searchable directories and a simpler map chooser.
+3. Develop the visual direction with the owner. Explore profile visibility, onboarding, compass-led discovery, searchable directories and a simpler map chooser. The Ideas page is deferred.
 4. Prepare for public use. Review the audience for existing beta maps, sign-in options, the new domain, account controls, reporting and blocking, accessibility, service monitoring and a separate testing environment.
 5. Design invite-only communities with scoped maps, questionnaires, compasses, conversations, facilitator roles and membership controls.
 6. Explore additional questionnaires, authoring tools, scoring versions and participant feedback on how accurately the compass represents them.
@@ -61,9 +61,7 @@ Future group discussions may happen within pods, among followers or publicly. Ke
 
 **Phase 3C · [Questionnaire onboarding](phase-3c-onboarding.md), December 15.** Local implementation on `feature/phase-3-design-discovery` at `07ec17a` offers a preview of the U.S. pilot before sign-in, guides new members from My maps, resumes private drafts and opens the resulting map or Philosophy answers. Starting from scratch and browsing accessible maps after sign-in remain available. All 99 local release checks and six standalone preview checks passed. Physical phones remain on the [checklist](user-testing-checklist.md). Worker 73 remains live.
 
-**Phase 3D · [Ideas from shared maps](phase-3d-discovery.md), December 15.** Local implementation on `feature/phase-3-design-discovery` at `02ff5fa` adds **Ideas** to Explore maps after sign-in. List remains the default and supports searching by map or person. Readers can search node titles and summaries, filter by frame, reveal the source and return from the exact node. All 100 local release checks and eight standalone preview checks passed. Sharing, profiles and the live beta are unchanged.
-
-**Phase 3 follow-up.** Use the [phone and keyboard checklist](user-testing-checklist.md) to see whether readers understand a claim and its owner's position before seeing a name. Decide which view should open first and how much attribution to show. Keep public profiles and wider access as separate decisions.
+**Phase 3D · Ideas page deferred, December 16.** After reviewing the concept, the owner chose to revisit it in a future discussion. Keep **List** as the default and **Compass** as the other view in Explore maps. The prototype and its review notes are preserved on the local branch `prototype/phase-3d-ideas` at `f177c99`. The open question is whether reading a node in context before seeing the map owner's name helps people evaluate the idea. Discuss that question with the owner before resuming work.
 
 ### Consensus pods as a view
 
@@ -74,9 +72,9 @@ Today a reader chooses a map, a set of people and a co-sign threshold to find sh
 - **Exclusive** requires explicit alignment throughout the selected scope at 100%. At 90%, require complete coverage and at least 90% alignment for every pair. A high group average could hide an incompatible pair.
 - Open questions include how to count adjacent ratings, how to handle multiple maps from one person, and how lower thresholds should work when inclusive mode excludes explicit disagreement. Distinguish a missing response from an explicit neutral answer. Consider listing each group that cannot add another member without breaking the rules, with a way to expand it to see every qualifying subgroup.
 
-### Worldview building and idea-first browsing
+### Worldview building
 
-Explore importing an existing outline or structured file into editable map branches, with a preview of frame placement before saving. Consider exporting a readable outline and a reusable structured map. The current workspace backup and restore tools provide a starting point. The [Phase 3D trial](phase-3d-discovery.md) covers reading a claim in context before revealing the map owner. Decide how to handle names, photos, bios and attribution after testing.
+Explore importing an existing outline or structured file into editable map branches, with a preview of frame placement before saving. Consider exporting a readable outline and a reusable structured map. The current workspace backup and restore tools provide a starting point.
 
 ## Earlier release notes
 
