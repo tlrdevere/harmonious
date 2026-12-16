@@ -1,6 +1,6 @@
 # Harmonious: independent account beta
 
-Status: public signup is deployed at https://harmonious-beta.tlrdevere.workers.dev with Resend email delivery. The owner reported two accounts working. Turnstile and Supabase CAPTCHA are disabled at the owner's request. See [deployment-status.md](deployment-status.md) for the live release and verification evidence.
+Status: public signup is deployed at https://projectharmonious.app with Resend email delivery. The owner confirmed the signed-out account endpoint on the new domain. Verify email delivery and reopening saved maps there. Turnstile and Supabase CAPTCHA are disabled at the owner's request. See [deployment-status.md](deployment-status.md) for the live release and verification evidence.
 
 ## What this build does
 
@@ -61,7 +61,7 @@ In the [Cloudflare dashboard](https://dash.cloudflare.com/), open **Workers & Pa
 
 Set the build command explicitly: Workers Builds does not use the custom build command from `wrangler.jsonc`. The repository's `.node-version` selects Node.js 22.
 
-Configure the runtime values listed above under the Worker's **Settings → Variables & Secrets**. Build variables are separate and do not provide runtime configuration. The prepared Supabase project URL is `https://hpjsieqbpnazpnjtyzdv.supabase.co`. Once Cloudflare assigns the website URL, use its exact HTTPS origin for `APP_ORIGIN` and the Supabase Auth Site URL.
+Configure the runtime values listed above under the Worker's **Settings → Variables & Secrets**. Build variables are separate and do not provide runtime configuration. The prepared Supabase project URL is `https://hpjsieqbpnazpnjtyzdv.supabase.co`. For the beta, use `https://projectharmonious.app` for `APP_ORIGIN` and the Supabase Auth Site URL.
 
 A successful first deployment establishes hosting; sign-in still requires the runtime configuration and Supabase email setup above. Complete the acceptance checks before inviting testers.
 

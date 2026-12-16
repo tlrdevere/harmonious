@@ -1,6 +1,12 @@
 # Deployment status
 
-Updated December 15, 2026 (America/New_York).
+Updated December 16, 2026 (America/New_York).
+
+## December 16 · Custom domain
+
+The owner connected [projectharmonious.app](https://projectharmonious.app/) to the existing `harmonious-beta` Worker and updated `APP_ORIGIN` in Cloudflare. The owner observed a successful signed-out session response with public signup. Email delivery, existing account access, saving, the previous address and `www` still need verification. No new application code or database migration was deployed in this step.
+
+A setting change may create a new Cloudflare version. Confirm the active version and review the [release procedure](cloud-deployment.md#custom-domain) before the next upload. The IDs below describe the last recorded software release.
 
 ## Current release — Worker 73
 

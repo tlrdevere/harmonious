@@ -592,7 +592,7 @@ See [the workflow and remaining boundaries](attached-conversations-library.md).
 
 Full behavior and boundaries are in [canvas, source history and on-map arguments](canvas-history-arguments.md).
 
-Use https://harmonious-beta.tlrdevere.workers.dev/. Two PCs, or two separate browser profiles, are best: sign into a different account on each. Two ordinary tabs usually share the same sign-in.
+Use https://projectharmonious.app/. Two PCs, or two separate browser profiles, are best: sign into a different account on each. Two ordinary tabs usually share the same sign-in.
 
 Start by reloading the page. Download a backup before experimenting, and use clearly named test maps or proposals for changes you do not want in your real work. After each saved change, wait for **All changes saved** before reloading or closing the page.
 

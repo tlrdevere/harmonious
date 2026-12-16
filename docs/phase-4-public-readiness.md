@@ -49,9 +49,9 @@ The [device walkthrough](user-testing-checklist.md#phase-4d--accessibility-walkt
 
 ## 4E · Separate testing and the domain
 
-The owner registered `projectharmonious.app` at Porkbun. The [setup guide](phase-4-staging.md) keeps the registration there and uses the existing Cloudflare account. A separate invite-only test build can move from a temporary address to `staging.projectharmonious.app` and back. It cannot serve the planned public addresses. The local rehearsal uses fictional accounts. No domain or hosting settings have been changed.
+The owner connected [projectharmonious.app](https://projectharmonious.app/) to the existing beta. The [setup guide](phase-4-staging.md) covers the successful signed-out check, remaining account checks and a separate invitation-only test build for future changes. The local test build rejects the live, former and `www` addresses.
 
-**Next owner step.** Add the domain on Cloudflare's Free plan and record the two assigned nameservers before changing anything at Porkbun. Confirm the cost and approve the separate test installation before provisioning. Test actual sign-in, mail, private saves, bookmarks and rollback with fictional accounts before any decision on a live switch.
+**Next step.** Check the Auth Site URL, sign in again, confirm saved maps and verify a private edit after a refresh. Record the active Worker version and check old bookmarks. Confirm cost and approval separately for hosted testing.
 
 ## Proposed work after 4E
 
@@ -63,4 +63,4 @@ The ordering below follows the [roadmap](next-work-plan.md). No external service
 
 ### Operational boundary
 
-The [deployment record](deployment-status.md) still lists Worker 73. Phases 4A and 4B add no migration. The two local Phase 4C migrations bring the pending total to eight. No signup, domain, hosted database, external messages, monitoring or scheduled backups changed. The owner deferred backup activation. Recovery, reconciliation of the deployed build, a rollback that preserves blocking and the release review remain open.
+The [deployment record](deployment-status.md) still lists Worker 73. Phases 4A and 4B add no migration. The two local Phase 4C migrations bring the pending total to eight. The domain change kept the existing signup policy and hosted database. Monitoring and backups remain separate. The owner deferred backup activation. Recovery, reconciliation of the deployed build, a rollback that preserves blocking and the release review remain open.

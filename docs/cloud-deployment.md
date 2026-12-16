@@ -13,9 +13,17 @@ The owner can run [Deploy beta](https://github.com/tlrdevere/harmonious/actions/
 Open **Actions → Deploy beta → Run workflow**, choose `main`, then choose an operation.
 
 - **check** is the default. It runs the full suite and checks the verified artifact, commit and migration baseline. With both secrets set, it also reads Cloudflare's active version, latest upload, runtime and bindings. With neither set, the summary identifies the skipped Cloudflare checks. A successful check does not prove write access.
-- **deploy** repeats verification, uploads the same run's tested Worker with strict inheritance of all nine bindings, checks the staged version, then directs 100% of traffic to it. The workflow checks the [live beta](https://harmonious-beta.tlrdevere.workers.dev) and records the commit, Worker digest and release IDs in the run summary. Record the result in [deployment status](deployment-status.md).
+- **deploy** repeats verification, uploads the same run's tested Worker with strict inheritance of all nine bindings, checks the staged version, then directs 100% of traffic to it. The workflow checks the [live beta](https://projectharmonious.app) and records the commit, Worker digest and release IDs in the run summary. Record the result in [deployment status](deployment-status.md).
 
 The release job runs on a fresh runner. Tests, dependency installation and builds receive no production credentials. Avoid parallel dashboard or Wrangler changes while the workflow is running.
+
+## Custom domain
+
+Cloudflare manages the custom domain, the origin and the test administrator setting. The root [Wrangler configuration](../wrangler.jsonc) keeps dashboard variables on upload. Do not paste the dashboard's generated variable list into Git. A Wrangler dry run has no access to the actual values.
+
+The release job uses the Cloudflare versions API independently of Wrangler. It inherits all nine settings and verifies the [expected address](../scripts/beta-origin.mjs) on the current and candidate versions. The origin and administrator ID are plain text. Seven other bindings remain secrets. The [post-deployment check](../scripts/check-live-release.mjs) rejects redirects so the old host cannot stand in for the new one.
+
+Changes made in the dashboard can create a new Worker version. Review the active version and most recent upload against the deployment history before the next release. Keep the provenance and migration checks in place. A dashboard edit does not authorize a code release.
 
 ## If a release stops
 

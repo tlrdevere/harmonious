@@ -14,7 +14,7 @@ The application includes:
 - Personal and authored reference maps, explicit co-signs, wording history, and pod memberships derived from those co-signs.
 - An independent Cloudflare Worker build with Supabase email-code accounts, PostgreSQL persistence, private/shared maps, ownership checks, and automatic saving.
 
-Open the [live beta](https://harmonious-beta.tlrdevere.workers.dev/) to sign in. See [deployment status](docs/deployment-status.md), [the current work plan](docs/next-work-plan.md) and [the testing checklist](docs/user-testing-checklist.md) for current behavior and upcoming work.
+Open the [live beta](https://projectharmonious.app/) to sign in. See [deployment status](docs/deployment-status.md), [the current work plan](docs/next-work-plan.md) and [the testing checklist](docs/user-testing-checklist.md) for current behavior and upcoming work.
 
 Public source code does not make participant data public. Account records belong in the configured database; credentials and workspace exports must not be committed to this repository.
 

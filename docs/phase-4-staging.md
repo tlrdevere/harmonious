@@ -1,26 +1,22 @@
 # Phase 4E · Testing separately and moving to projectharmonious.app
 
-December 16, 2026 · Local development on `feature/phase-4-public-readiness` at `9b58d48`. The owner registered `projectharmonious.app` at Porkbun and reports no existing website, mail or forwarding on it. The public DNS records and account dashboards still need checking.
+December 16, 2026 · The owner kept registration with Porkbun, set the assigned Cloudflare nameservers, removed the two conflicting root address records and connected the production custom domain to the existing beta. After updating `APP_ORIGIN`, the owner confirmed that the signed-out session endpoint accepts the new address and reports public signup.
 
-## What the owner needs to do
+## Remaining checks on the live beta
 
-Porkbun handles the domain purchase and renewal. Cloudflare already runs Harmonious. Supabase provides sign-in and stores members' work. Keeping those services means the address can change without moving people's maps to another database.
-
-1. **Start at [Cloudflare](https://dash.cloudflare.com/).** Use the account that contains the `harmonious-beta` Worker. Choose **Add a domain** or **Onboard a domain**, enter `projectharmonious.app` and choose the Free plan. Keep the registration at Porkbun. Stop at the two nameservers Cloudflare assigns. These are public addresses that tell the internet where to look up this domain. They are safe to share. Keep passwords, login codes, keys and transfer codes private.
-2. **Review before changing anything at Porkbun.** Save the current nameservers and inventory the records on both sides. Check for parking or forwarding, mail, verification records and DNSSEC. If the registrar lists a DNSSEC delegation (DS record), follow the [Cloudflare setup instructions](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/) and verify the old delegation is clear before switching. An outdated signature can make the domain unreachable. Preserve wanted records and review any automatic imports.
-3. **When ready to change DNS**, open [Porkbun](https://porkbun.com/) → **Domain Management** → `projectharmonious.app` → **Details** → **Nameservers**. Replace the old list with exactly the two assigned nameservers and save. The nameservers belong in the registrar's nameserver setting. Leave the domain registered there. Wait for Cloudflare to show **Active** and verify the delegation. Revisit DNSSEC with Cloudflare's new values once stable.
-4. **Test privately before announcing the address.** Connecting the domain to Cloudflare requires no new database. A separate test database would let us rehearse upcoming app changes with fictional accounts. Defer that decision until the domain setup is underway. Check the secure connection on each address before directing people to it. Browsers require HTTPS on `.app`.
-
-Changing nameservers does not launch Harmonious. The proposed main address is **https://projectharmonious.app**. The proposed `www` address would take people to the main one. The existing beta address stays in use until the owner separately approves a switch. There is no need to buy a website builder, another domain or a separate hosting package for this plan.
+1. Confirm the **Harmonious beta** project's Supabase **Authentication → URL Configuration → Site URL** is `https://projectharmonious.app`. Review allowed redirects separately. Preserve unrelated settings. The beta uses an emailed code entered in the app.
+2. Open [Harmonious](https://projectharmonious.app/) and select **Sign in** with an existing account. Verify the code arrives, the expected maps appear and a harmless change to a private test map survives a refresh. Keep emails, codes and map contents out of screenshots and logs.
+3. Check the former address and `www` independently. Preserve any wanted records, including future email settings. Review the active Cloudflare version before the next release. See the [deployment record](deployment-status.md).
 
 ## What runs where
 
 | Address | Intended use |
 | --- | --- |
-| `harmonious-beta.tlrdevere.workers.dev` | Existing beta. Keep the current audience and stored data in place. |
+| `projectharmonious.app` | Current beta with the existing database and audience. |
+| `harmonious-beta.tlrdevere.workers.dev` | Former beta address. Verify the handling of old bookmarks. |
 | `harmonious-staging.tlrdevere.workers.dev` | Proposed first address for the separate, invitation-only test Worker. |
 | `staging.projectharmonious.app` | Proposed second address for the **same test installation**. Use fictional records only. |
-| `projectharmonious.app` and `www.projectharmonious.app` | Reserved for a later live decision. The staging build rejects both. |
+| `www.projectharmonious.app` | Optional alias. Routing remains unverified. |
 
 The organization is on Supabase Free with one active project and two inactive projects at this review. [Supabase's billing FAQ](https://supabase.com/docs/guides/platform/billing-faq) describes a two-active-project allowance shared across eligible owners and administrators. Confirm the actual quote and eligibility before creation. Keep the inactive projects untouched. Check mail provider limits separately.
 
@@ -60,7 +56,7 @@ A pass means the **declared** Worker names, app origins and projects differ, the
 
 ## Prepare a staging build
 
-The [staging builder](../scripts/build-staging.mjs) adds checks specific to this installation. Copy the [plan template](../ops/staging/plan.example.json) to `build/staging-plan.json`. Fill in the confirmed current signup mode and the **separate test** project reference. The unmodified template fails by design. Leave the original staging address in the plan for all steps.
+The [staging builder](../scripts/build-staging.mjs) adds checks specific to this installation. Copy the [plan template](../ops/staging/plan.example.json) to `build/staging-plan.json`. Confirm the beta signup mode is still current and fill in the **separate test** project reference. The unmodified template fails by design. Leave the original staging address in the plan for all steps.
 
 ```sh
 node scripts/check-staging.mjs < build/staging-plan.json
@@ -96,12 +92,12 @@ The [staging entry](../worker/staging.mjs) checks the expected project, active o
 - Three Wrangler dry runs succeeded. All three app bundles matched the ordinary build byte for byte. A separate local check ran the packaged Workers in Cloudflare's local runtime with a disposable migrated PostgreSQL fixture and simulated Auth. Chromium at 390 pixels followed the original link, signed in and opened the saved map after the move and after the return. No mail was sent. Hosted routing, certificates, provider access and real devices remain unverified.
 - For an address-only move, a separate local run used the archived Worker 73 account code at `e0c9edb`. With fictional data it accepted a switch from the beta address to `https://projectharmonious.app` and back while retaining accounts, maps and private comparisons. Both signup modes were tested independently. This checks the archived source. The [deployed bundle comparison](production-readiness.md) is still open.
 
-## Before changing the beta
+## Future releases and rollback
 
 Keep the address change separate from a software release, any decision about the audience for existing maps and the eight pending database migrations. For an address-only move, keep the same live database, account identities and signup mode. Ask members to save unfinished work first. They will need to sign in at the new address. Browser-local drafts and preferences can remain on the old device and origin.
 
 The existing [promotion job](../scripts/promote-beta.mjs) inherits nine beta bindings and the [live checks](../scripts/check-live-release.mjs) use the current fixed address. Neither implements a domain switch. Before authorizing one, reconcile the deployed version, review the exact origin and Auth settings, extend the checks to the new host and verify a compatible way back. Arrange valid HTTPS for every hostname including `www` before redirecting visits. The test Worker must never be promoted onto the main address.
 
-For the current beta, attach the approved custom domain to the existing Worker and coordinate `APP_ORIGIN=https://projectharmonious.app` with the Supabase Auth Site URL and allowed redirects. Keep a single active app origin. Verify the new certificate, sign-in and a save before announcing it. The existing code rejects account requests on a second host. An old-link handoff needs separate routing work. Use the tested bookmark rules and do not forward API traffic or credentials. Verify the old address and `www` independently.
+Keep the existing Worker’s `APP_ORIGIN=https://projectharmonious.app` aligned with the Supabase Auth Site URL and allowed redirects. Keep a single active app origin. Verify the new certificate, sign-in and a save before announcing it. The existing code rejects account requests on a second host. An old-link handoff needs separate routing work. Use the tested bookmark rules and do not forward API traffic or credentials. Verify the old address and `www` independently.
 
 If sign-in, privacy or saves fail after a switch, stop the move. Restore the known compatible configuration, old origin and Auth settings together. Check the original address, the latest saved edit, blocks and sharing permissions before reopening. An address rollback must preserve recent data. Confirm [release prerequisites](production-readiness.md) and recovery options with the owner before any database change or wider rollout.
