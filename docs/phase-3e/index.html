@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Harmonious · Navigation study</title>
+  <link rel="icon" href="../phase-3a/assets/logo.webp">
+  <link rel="stylesheet" href="nav.css">
+  <script defer src="study.js"></script>
+</head>
+<body>
+  <header class="desk" aria-label="Design review">
+    <div class="controls">
+      <div class="study-name"><b>3E</b> Navigation study</div>
+      <div class="options" role="group" aria-label="Navigation options">
+        <button id="a" aria-pressed="true"><b>A</b> Library first</button>
+        <button id="b" aria-pressed="false"><b>B</b> Direct tabs</button>
+      </div>
+      <div class="settings">
+        <label class="choice"><span class="sr">Sample account</span>
+          <select id="sample"><option value="return">Returning member</option><option value="new">New member</option></select>
+        </label>
+        <button id="device" aria-pressed="false">Phone</button>
+        <a href="plan.html" id="plan">Read the plan</a>
+      </div>
+    </div>
+  </header>
+  <div class="surround">
+    <div id="stage">
+      <header id="top"></header>
+      <main id="page"></main>
+    </div>
+  </div>
+  <footer class="review-foot"><span>Interactive study · Fictional maps · Nothing is saved</span><button id="reset">Restart walkthrough</button></footer>
+  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <div id="announce" class="sr" role="status"></div>
+  <noscript>This study needs JavaScript. <a href="plan.html">Read the navigation plan</a></noscript>
+</body>
+</html>
