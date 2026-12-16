@@ -116,6 +116,9 @@ export class DiscussionUI{
     if(!this.c.activeComparisonPair)return;
     const thread=this.thread();
     if(!globalThis.location||!this.c.ready||this.c.mode!=='compare'||this.c.restoringComparisonRoute||this.dialogue?.active||this.c.editingRecord||!thread)return;
+    // A layout change can redraw the outgoing canvas between popstate and
+    // hashchange. Only update a link that still belongs to this comparison.
+    if(new URLSearchParams(location.hash.slice(1)).get('comparison')!==thread.id)return;
     const route=presentationRoute({comparison:thread.id,view:this.mode()}),target=this.target;
     if(this.viewId&&this.allEntries().some(r=>r.id===this.viewId))route.set('entry',this.viewId);
     else if(target?.type==='node'||target?.type==='edge'){route.set('map',target.mapId);route.set(target.type==='node'?'node':'edge',target.nodeId||target.edgeId);}
