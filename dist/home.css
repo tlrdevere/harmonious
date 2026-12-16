@@ -62,10 +62,19 @@ body.accounts.account-locked {display:block;overflow:auto;height:auto;min-height
 .account-card form {margin:18px 0;gap:10px}
 .account-card .primary {margin-top:4px}
 .account-card .field-help {line-height:1.45}
+#account-name-group label,#account-email-form>label {margin:0}
+#account-signup-help {padding:.7rem .85rem;background:var(--accent-soft);color:var(--ink);border-radius:var(--radius)}
+#account-name-help {color:var(--muted)}
 .account-intents button,.account-code-actions button {border-radius:24px}
 .account-intents button[aria-pressed=true] {background:var(--ink);border-color:var(--ink)}
 #account-feedback {color:var(--accent);margin:12px 0;font-size:15px}
 #account-challenge {max-width:100%;overflow:auto}
+@media(max-height:860px) and (min-width:761px){
+  .account-card {margin-top:16px;padding:20px}
+  .account-card form {margin:12px 0}
+  .account-card h1 {margin:8px 0}
+  .account-intents {margin:12px 0 8px}
+}
 @media(max-height:760px) and (min-width:761px){
   .home-header {min-height:72px}
   #home-intro {padding-top:30px}

@@ -9,6 +9,12 @@ const homeFrames=[
   ['Goal State','What do you hope for?','Describe the future you hope for. What would tell you that the change worked?']
 ];
 
+export function betaSignupNotice(signup){
+  if(signup?.mode==='public')return 'Anyone can join the beta by verifying their email.';
+  if(signup?.mode==='invite')return 'You need an invitation to join the beta.';
+  return '';
+}
+
 export class HomeUI{
   constructor(account,panel){
     this.account=account;
@@ -95,7 +101,7 @@ export class HomeUI{
           <div class="chooser-scale"><span>1 · ${RATING_LABELS[1]}</span><span>5 · ${RATING_LABELS[5]}</span></div>
         </details>
         <h4>When you submit</h4>
-        <p>Each response becomes an editable idea on your private map. With enough ratings, you’ll see a political compass estimate. If you share the map, everyone in the beta can read its nodes, answers and notes. Conversations stay between map owners.</p>
+        <p>Each response becomes an editable idea on your private map. With enough ratings, you’ll see a political compass estimate. If you share the map, everyone in the beta, including people who join later, can read its nodes, answers and notes. Conversations stay between map owners.</p>
         <button type="button" class="primary" id="chooser-continue">${member?'Start questionnaire':'Continue with U.S. pilot'}</button>
         ${member?'':'<p class="chooser-signin">Next, sign in or create an account.</p>'}
       </article>
@@ -146,10 +152,11 @@ export class HomeUI{
     this.origin=start===PILOT_VERSION?'home-questionnaire':'home-'+(start||'signin');
     this.show('auth');
     homeElement('account-title').textContent=start===PILOT_VERSION?'Worldview questionnaire':start?'Start from scratch':'Make room for your worldview.';
+    homeElement('account-signup-help').textContent=[betaSignupNotice(account.signup),'Your first map is private. If you share it, people who join later can see it too.'].filter(Boolean).join(' ');
     account.setAuthIntent(start?'signup':'signin');
     const feedback=homeElement('account-feedback');
     if(start===PILOT_VERSION)feedback.textContent='Sign in to resume a U.S. pilot draft or start on a private map.';
-    else if(start)feedback.textContent='Start with a private map. If you share it, everyone in the beta can read its nodes, including ones you add in replies. Conversations stay between map owners.';
+    else if(start)feedback.textContent='Nodes you add in replies go on a shared map. Conversations stay between map owners.';
     else feedback.textContent=account.signup?.mode==='public'?'Enter your email to sign in, or choose Create account.':'Enter your invited email to sign in, or choose Create account.';
     const config=account.signup?.turnstile;
     if(config&&!this.mounting){

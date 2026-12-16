@@ -61,3 +61,45 @@
 @media(max-width:760px){.accounts .topbar{padding:8px 12px;gap:7px 10px}.accounts .topbar .brand{margin-right:auto}.accounts .topbar .session-note{display:none}.accounts .topbar-primary-nav{order:3;width:100%}.accounts .topbar-tabs{width:100%;justify-content:space-between}.accounts .topbar-tabs button{flex:1 1 auto;padding:7px 5px;font-size:12px}.account-controls{width:auto;justify-content:flex-end}.account-card{padding:26px 22px}.account-card h1{font-size:28px}}
 
 #facilitator-banner{position:fixed;bottom:12px;left:12px;z-index:200;max-width:calc(100vw - 24px);display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px;border:2px solid #496b91;background:#f5f8fc;border-radius:10px;box-shadow:0 3px 12px #20344a22}#facilitator-banner[hidden]{display:none}#facilitator-banner span{font-size:12px}.facilitator-dialog{width:620px;max-width:calc(100vw - 30px);max-height:85vh;overflow:auto;padding:22px;border:1px solid #a7bbd1;border-radius:12px}.facilitator-dialog section,.facilitator-dialog details{padding:12px 0;border-top:1px solid #dbe4ef}.facilitator-dialog button{margin:6px 8px 6px 0}.facilitator-dialog p{white-space:pre-wrap;overflow-wrap:anywhere}.facilitator-dialog label{display:block;margin:12px 0}.facilitator-dialog input[type=checkbox]{width:auto;margin-right:8px}.facilitator-dialog [role=alert]{color:#9a3434}
+
+/* Keep the focus ring inside the scrollable area on short screens. */
+.accounts :is(.account-menu-content,#map-dialog,#display-name-dialog){scroll-padding-block:8px}
+#display-name-dialog form{grid-template-columns:minmax(0,1fr)}
+#display-name-dialog .dialog-actions{flex-wrap:wrap}
+#display-name-dialog .primary{width:auto;margin:0}
+#display-name-dialog #display-name-error:empty{display:none}
+#display-name-dialog #display-name-error{overflow-wrap:anywhere}
+@media(max-width:480px),(max-height:480px){
+  #display-name-dialog{padding:16px}
+  #display-name-dialog label{margin:0}
+}
+#sharing-review {
+  width:min(38rem,calc(100vw - 24px));max-height:calc(100dvh - 24px);
+  padding:0;overflow:hidden;font-size:1rem;line-height:1.5;
+}
+#sharing-review[open]{display:flex;flex-direction:column}
+#sharing-review header {
+  display:flex;align-items:center;justify-content:space-between;gap:.75rem;
+  padding:1rem 1.4rem;border-bottom:1px solid var(--line);
+}
+#sharing-review h2 {font:500 1.7rem/1.12 var(--serif);letter-spacing:-.02em;margin:0}
+#sharing-review .sharing-body {padding:1.25rem 1.4rem;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+#sharing-review [role=status]:empty {display:none}
+#sharing-review [role=status]:not(:empty) {background:var(--accent-soft);padding:.75rem;border-radius:.65rem;margin-bottom:.8rem}
+#sharing-review h3,#sharing-review h4 {font-size:1rem;margin:0}
+#sharing-review h3 {font-size:1.12rem}
+#sharing-review p {margin:.35rem 0 1rem;color:var(--muted);font-size:.94rem}
+#sharing-review .sharing-content p:last-child {margin-bottom:0}
+#sharing-review ul {padding:0;margin:1rem 0;list-style:none;border-top:1px solid var(--line)}
+#sharing-review li {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem 1rem;padding:.9rem 0;border-bottom:1px solid var(--line)}
+#sharing-review li>div:first-child {flex:1 1 15rem;min-width:0}
+#sharing-review li>div+div {display:flex;gap:.45rem;flex-wrap:wrap}
+#sharing-review li p {font-size:.86rem;margin:.15rem 0 0}
+#sharing-review button {margin:0;width:auto;min-height:42px;padding:8px 12px;white-space:normal}
+#sharing-review section .primary {margin:.4rem 0 0 .5rem}
+@media (max-width:480px),(max-height:480px) {
+  #sharing-review header {padding:.75rem 1rem}
+  #sharing-review .sharing-body {padding:1rem}
+  #sharing-review h2 {font-size:1.35rem}
+  #sharing-review button {font-size:.875rem}
+}

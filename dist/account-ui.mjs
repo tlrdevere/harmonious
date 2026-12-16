@@ -1,4 +1,5 @@
-import {HomeUI} from './home-ui.mjs';
+import {HomeUI,betaSignupNotice} from './home-ui.mjs';
+import {installSharingReview} from './sharing-review-ui.mjs';
 import {FacilitatorUI} from './facilitator-ui.mjs';
 import {detachQuestionnaire} from './questionnaire-model.mjs';
 import {ActivityUI} from './activity-ui.mjs';
@@ -22,9 +23,32 @@ export class AccountWorkspace{
     const topbar=document.querySelector('.topbar'),tabs=document.querySelector('.mode-tabs'),primaryNav=document.createElement('nav');
     primaryNav.className='topbar-primary-nav';primaryNav.setAttribute('aria-label','Main navigation');tabs.classList.add('topbar-tabs');primaryNav.append(tabs);topbar.insertBefore(primaryNav,accountUI('storage-status'));
     const panel=accountUI('account-gate')||document.createElement('main');panel.id='account-gate';panel.className='account-gate';
-    panel.innerHTML=`<section class="account-card" aria-labelledby="account-title"><div class="eyebrow">HARMONIOUS BETA</div><h1 id="account-title">Make room for your worldview.</h1><p id="account-intro">Sign in with a code sent to your email. No password to remember.</p><div id="account-intents" class="account-intents" role="group" aria-label="Choose sign in or account creation"><button id="account-intent-signin" type="button" aria-pressed="true">Sign in</button><button id="account-intent-signup" type="button" aria-pressed="false">Create account</button></div><form id="account-email-form"><div id="account-name-group" hidden><label for="account-name">Display name</label><input id="account-name" autocomplete="nickname" maxlength="100"><p class="field-help">Other participants see this name on your maps and contributions. You can change it later. Your email stays private.</p></div><label for="account-email">Email address</label><input id="account-email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required maxlength="254"><div id="account-challenge"></div><button class="primary" id="account-send" type="submit">Email me a sign-in code</button></form><form id="account-code-form" hidden><p id="account-code-destination" class="field-help"></p><label for="account-code">Code from your email</label><input id="account-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" required><button class="primary" id="account-verify" type="submit">Verify code and sign in</button><div class="account-code-actions"><button id="account-resend" type="button">Resend code</button><button id="account-change-email" type="button" class="text-button">Change email</button></div></form><p id="account-code-wait" class="field-help"></p><p id="account-feedback" role="status" aria-live="polite">Opening your account…</p><p class="field-help" id="account-signup-help">Personal maps start private.</p></section>`;
+    panel.innerHTML=`<section class="account-card" aria-labelledby="account-title"><div class="eyebrow">HARMONIOUS BETA</div><h1 id="account-title">Make room for your worldview.</h1><p id="account-intro">Sign in with a code sent to your email. No password to remember.</p><div id="account-intents" class="account-intents" role="group" aria-label="Choose sign in or account creation"><button id="account-intent-signin" type="button" aria-pressed="true">Sign in</button><button id="account-intent-signup" type="button" aria-pressed="false">Create account</button></div><form id="account-email-form">
+      <div id="account-name-group" hidden>
+        <p class="field-help" id="account-signup-help"></p>
+        <label for="account-name">Display name</label>
+        <input id="account-name" autocomplete="nickname" maxlength="100" aria-describedby="account-name-help account-signup-help">
+        <p class="field-help" id="account-name-help">Everyone in the beta can see this name, even if you keep your maps private. You can change it later. Your email stays private.</p>
+      </div>
+      <label for="account-email">Email address</label><input id="account-email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required maxlength="254"><div id="account-challenge"></div><button class="primary" id="account-send" type="submit">Email me a sign-in code</button></form><form id="account-code-form" hidden><p id="account-code-destination" class="field-help"></p><label for="account-code">Code from your email</label><input id="account-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" required><button class="primary" id="account-verify" type="submit">Verify code and sign in</button><div class="account-code-actions"><button id="account-resend" type="button">Resend code</button><button id="account-change-email" type="button" class="text-button">Change email</button></div></form><p id="account-code-wait" class="field-help"></p><p id="account-feedback" role="status" aria-live="polite">Opening your account…</p></section>`;
     topbar.after(panel);
-    const controls=document.createElement('details');controls.className='account-controls account-menu';controls.innerHTML='<summary><span id="account-display">Account</span></summary><div class="account-menu-content"><button id="account-signout" type="button">Sign out</button></div>';document.querySelector('.topbar').append(controls);controls.querySelector('.account-menu-content').prepend(document.querySelector('.workspace-files'));controls.querySelector('.account-menu-content').addEventListener('click',event=>{if(event.target.closest('button'))controls.open=false;});
+    const controls=document.createElement('details');controls.className='account-controls account-menu';
+    controls.innerHTML='<summary aria-labelledby="account-display account-menu-label"><span id="account-display">Account</span><span hidden id="account-menu-label">Account menu</span></summary><div class="account-menu-content"><button id="account-signout" type="button">Sign out</button></div>';
+    topbar.append(controls);
+    const summary=controls.querySelector('summary'),menu=controls.querySelector('.account-menu-content');
+    menu.prepend(document.querySelector('.workspace-files'));
+    // Close before a button opens a dialog so the browser can return focus
+    // to the visible summary, even after an asynchronous save.
+    const closeMenu=()=>{controls.open=false;summary.focus();};
+    menu.addEventListener('click',event=>{if(event.target.closest('button'))closeMenu();},true);
+    controls.addEventListener('keydown',event=>{
+      if(controls.open&&event.key==='Escape'){
+        event.preventDefault();event.stopPropagation();closeMenu();
+      }
+    });
+    const dismissOutside=event=>{if(controls.open&&!controls.contains(event.target))controls.open=false;};
+    document.addEventListener('focusin',dismissOutside);
+    document.addEventListener('pointerdown',dismissOutside);
     accountUI('reset').hidden=true;accountUI('open-workspace').textContent='Import maps';accountUI('reload-workspace').hidden=false;accountUI('reload-workspace').textContent='Refresh maps';
     const backup=accountUI('download-workspace');
     backup.title='Keep the file private. Anyone with it can read the maps and conversations it contains.';
@@ -32,7 +56,8 @@ export class AccountWorkspace{
     document.querySelector('#editor-main .workspace-header').append(document.querySelector('.map-switcher'));
     document.querySelector('.prototype').textContent='Beta';document.querySelector('.participant-control').hidden=true;
     document.querySelector('.participation-subnav > span').textContent='Your co-signs are recorded under your account';
-    accountUI('map-settings').textContent='Map settings';accountUI('map-settings').setAttribute('aria-label','Map name and sharing');
+    accountUI('map-settings').textContent='Map settings';accountUI('map-settings').setAttribute('aria-label','Map settings, name and sharing');
+    accountUI('map-dialog').setAttribute('aria-labelledby','map-dialog-title');
     const sharing=document.createElement('div');sharing.id='account-sharing';sharing.innerHTML='<label for="map-visibility">Who can see this map?</label><select id="map-visibility" aria-describedby="map-audience"><option value="private">Only me</option><option value="shared">All beta participants</option></select><p id="map-audience" class="field-help" role="status"></p>';
     accountUI('map-start-group').after(sharing);
     accountUI('account-code-form').before(accountUI('account-challenge'));
@@ -44,12 +69,19 @@ export class AccountWorkspace{
     accountUI('account-email').addEventListener('input',()=>this.renderAuth());
     accountUI('account-signout').onclick=()=>this.signOut();
     this.testAccounts=new TestAccountsUI(this);
+    installSharingReview(this,controls.querySelector('.account-menu-content'));
     this.home=new HomeUI(this,panel);
     this.renderAuth();
     const rename=document.createElement('button');rename.id='change-display-name';rename.type='button';rename.textContent='Change display name';controls.querySelector('.account-menu-content').prepend(rename);
-    const profileDialog=document.createElement('dialog');profileDialog.id='display-name-dialog';profileDialog.className='account-settings-dialog';profileDialog.setAttribute('aria-labelledby','display-name-title');profileDialog.innerHTML='<form id="display-name-form"><h2 id="display-name-title">Change display name</h2><p>This name appears on your maps and contributions. Your login details stay the same.</p><label for="display-name-value">Display name</label><input id="display-name-value" autocomplete="nickname" maxlength="100" required><p id="display-name-error" role="status" aria-live="polite"></p><div class="dialog-actions"><button id="display-name-cancel" type="button">Cancel</button><button id="display-name-save" class="primary" type="submit">Save display name</button></div></form>';document.body.append(profileDialog);
-    rename.onclick=()=>{if(!this.actor)return;accountUI('display-name-value').value=this.actor.name;accountUI('display-name-error').textContent='';profileDialog.showModal();accountUI('display-name-value').focus();accountUI('display-name-value').select();};
-    const closeProfile=()=>{if(this.profileSaving)return;profileDialog.close();accountUI('display-name-value').value='';rename.focus();};accountUI('display-name-cancel').onclick=closeProfile;profileDialog.addEventListener('cancel',event=>{event.preventDefault();closeProfile();});accountUI('display-name-form').onsubmit=event=>{event.preventDefault();this.saveDisplayName();};
+    const profileDialog=document.createElement('dialog');profileDialog.id='display-name-dialog';profileDialog.className='account-settings-dialog';profileDialog.setAttribute('aria-labelledby','display-name-title');
+    profileDialog.innerHTML='<form id="display-name-form"><h2 id="display-name-title">Change display name</h2><p id="display-name-help">Everyone in the beta can see this name, even if your maps are private. Your login details stay the same.</p><label for="display-name-value">Display name</label><input id="display-name-value" autocomplete="nickname" maxlength="100" required aria-describedby="display-name-help display-name-error"><p id="display-name-error" role="status" aria-live="polite"></p><div class="dialog-actions"><button id="display-name-cancel" type="button">Cancel</button><button id="display-name-save" class="primary" type="submit">Save display name</button></div></form>';document.body.append(profileDialog);
+    const nameField=accountUI('display-name-value');
+    rename.onclick=()=>{if(!this.actor)return;nameField.value=this.actor.name;nameField.removeAttribute('aria-invalid');accountUI('display-name-error').textContent='';profileDialog.showModal();nameField.focus();nameField.select();};
+    nameField.oninput=()=>{nameField.removeAttribute('aria-invalid');accountUI('display-name-error').textContent='';};
+    const closeProfile=()=>{if(this.profileSaving)return;profileDialog.close();nameField.value='';};
+    accountUI('display-name-cancel').onclick=closeProfile;
+    profileDialog.addEventListener('cancel',event=>{event.preventDefault();closeProfile();});
+    accountUI('display-name-form').onsubmit=event=>{event.preventDefault();this.saveDisplayName();};
     accountUI('edit-form').addEventListener('input',()=>this.scheduleDraft());accountUI('edit-form').addEventListener('change',()=>this.scheduleDraft());
     accountUI('comparison-form').addEventListener('input',()=>this.status());accountUI('comparison-form').addEventListener('change',()=>this.status());
     window.addEventListener('online',()=>{if(this.controller.workspaceDirty&&!this.blocked)this.schedule();});
@@ -79,7 +111,7 @@ export class AccountWorkspace{
       }else if(shared){
         const answers=status==='submitted'?' Your answers, notes and any Compass position are shared too.':'';
         const prior=existing&&!wasShared?' A comparison partner may now see earlier messages.':'';
-        sharingHelp.textContent='Current and future beta members can read, copy and co-sign your nodes, including those you add in replies. They can keep copies.'+answers+prior+' Only the two map owners can read their conversation.';
+        sharingHelp.textContent=[betaSignupNotice(this.signup),'Current and future members can read, copy and co-sign nodes, including those you add in replies. They can keep copies.'+answers+prior+' Only the two map owners can read their conversation.'].filter(Boolean).join(' ');
       }else if(wasShared){
         sharingHelp.textContent='Other participants will lose access to this map and its conversations. They may keep copies and earlier comparison records they already have.';
       }else{
@@ -167,7 +199,10 @@ export class AccountWorkspace{
   }
   async saveDisplayName(){
     const c=this.controller,name=accountUI('display-name-value').value.trim(),error=accountUI('display-name-error');
-    if(!name||name.length>100){error.textContent='Enter a display name between 1 and 100 characters.';return;}
+    if(!name||name.length>100){
+      error.textContent='Enter a display name between 1 and 100 characters.';
+      accountUI('display-name-value').setAttribute('aria-invalid','true');accountUI('display-name-value').focus();return;
+    }
     if(!this.actor||this.loading||this.saving||this.blocked){error.textContent='Finish saving your earlier changes, then try again. Your name has not been changed.';return;}
     const id=this.actor.id,key=accountKey('profile',id),value={id,name},change={kind:'profile',id,expectedRevision:this.revisions[key],value};
     this.profileSaving=true;this.loading=true;for(const field of accountUI('display-name-form').querySelectorAll('input,button'))field.disabled=true;error.textContent='Saving display name…';
@@ -175,9 +210,14 @@ export class AccountWorkspace{
       const result=await this.request('/api/workspace',{changes:[change]},'PUT');
       const person=c.workspace.participants.find(p=>p.id===id);person.name=name;this.baseline.set(key,accountClone(value));this.revisions={...this.revisions,...result.revisions};this.renderAccountName();
       c.populateMaps();if(c.mode==='compare')c.renderComparison();if(['discover','pods'].includes(c.mode))c.participation.refresh();if(c.mode==='argument')c.argument.render();c.discussion?.interactions?.refreshArgumentLog();
-      accountUI('display-name-dialog').close();accountUI('display-name-value').value='';accountUI('change-display-name').focus();c.message('Display name updated.');
+      accountUI('display-name-dialog').close();accountUI('display-name-value').value='';c.message('Display name updated.');
     }catch(e){error.textContent=e.status===409?'Your profile changed in another session. Cancel, refresh your account, and try again. Your entered name is still here.':e.message;}
-    finally{this.profileSaving=false;this.loading=false;for(const field of accountUI('display-name-form').querySelectorAll('input,button'))field.disabled=false;this.status();if(c.workspaceDirty&&!this.blocked)this.schedule();}
+    finally{
+      this.profileSaving=false;this.loading=false;
+      for(const field of accountUI('display-name-form').querySelectorAll('input,button'))field.disabled=false;
+      if(accountUI('display-name-dialog').open)accountUI('display-name-value').focus();
+      this.status();if(c.workspaceDirty&&!this.blocked)this.schedule();
+    }
   }
   async confirmMapDeletion(id){
     const c=this.controller;
@@ -187,7 +227,7 @@ export class AccountWorkspace{
     if(!map||this.blocked||c.workspaceDirty)return;
     document.getElementById('delete-map-dialog')?.remove();
     const dialog=document.createElement('dialog');dialog.id='delete-map-dialog';dialog.className='account-settings-dialog';dialog.setAttribute('aria-labelledby','delete-map-title');
-    dialog.innerHTML='<form><h2 id="delete-map-title">Delete map?</h2><p id="delete-map-name"></p><p>This removes the map from your library and shared browsing. Comparisons using it become unavailable. Existing copies and previously recorded contributions are kept. This cannot be undone.</p><p id="delete-map-error" role="status" aria-live="polite"></p><div class="dialog-actions"><button type="button" id="delete-map-cancel">Cancel</button><button type="submit" id="delete-map-confirm" class="danger">Delete map</button></div></form>';
+    dialog.innerHTML='<form><h2 id="delete-map-title">Delete map?</h2><p id="delete-map-name"></p><p id="delete-map-effect">This removes the map from your library and shared browsing. Comparisons using it become unavailable. Harmonious keeps a private record of the map for earlier references. People keep existing copies. You cannot undo this.</p><p id="delete-map-error" role="status" aria-live="polite"></p><div class="dialog-actions"><button type="button" id="delete-map-cancel">Cancel</button><button type="submit" id="delete-map-confirm" aria-describedby="delete-map-name delete-map-effect" class="danger">Delete map</button></div></form>';
     document.body.append(dialog);dialog.querySelector('#delete-map-name').textContent=map.name;
     const request={id,expectedRevision:this.revisions[accountKey('map',id)]},actorId=this.actor.id;
     let busy=false;
@@ -261,8 +301,6 @@ export class AccountWorkspace{
     const c=this.controller,previousReady=c.ready;clearTimeout(this.timer);this.loading=true;c.ready=false;
     try{
       const session=await this.request('/api/session');this.signup=session.signup;this.testAccounts.session(session);this.facilitator?.session(session);
-      const publicSignup=this.signup?.mode==='public';
-      accountUI('account-signup-help').textContent=publicSignup?'Anyone can create an account with their email. Personal maps start private.':'Invited participants can create an account with their email. Personal maps start private.';
       this.renderAuth();
       if(!session.actor){document.body.classList.add('account-locked');this.home.signedOut();this.status('Sign in to open your maps');return;}
       const data=await this.request('/api/workspace'),restoreDestination=this.home.hasDestination();c.message();if(this.accept(data,true)===false){c.ready=previousReady;return;}this.blocked=false;

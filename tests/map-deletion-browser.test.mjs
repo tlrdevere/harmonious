@@ -32,6 +32,7 @@ try{
  const before=await store.snapshot();
  await action().focus();await page.keyboard.press('Enter');await page.locator('#delete-map-dialog').waitFor();
  assert.equal(await page.locator('#delete-map-name').innerText(),'My worldview');
+ assert.match(await page.locator('#delete-map-effect').innerText(),/private record.*copies.*cannot undo/);
  assert(await page.locator('#delete-map-cancel').evaluate(e=>e===document.activeElement));
  await page.keyboard.press('Escape');assert.deepEqual(await store.snapshot(),before,'Cancel never changes records');
  await action().click();await edit(store,alice,w=>{w.maps[0].name='Changed elsewhere';});

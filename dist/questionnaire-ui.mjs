@@ -3,6 +3,7 @@ import {synchronizeIdeas} from './adoption.mjs';
 import {validateWorkspace} from './workspace.mjs';
 import {PILOT_ITEMS,RATING_LABELS,questionnaireNodeSummary,questionnaireRatingLabel,canStartQuestionnaire,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,addQuestionnaireAnswers,questionnaireAnswers,scoreQuestionnaire,changeQuestionnaireAnswer} from './questionnaire-model.mjs';
 import {compassPlot} from './compass-ui.mjs';
+import {betaSignupNotice} from './home-ui.mjs';
 
 const qFrames={status:'Status Quo',action:'Transformative Action',goal:'Goal State',philosophy:'Philosophy'};
 const qPrompts={status:'How accurately does this describe the present?',action:'How much do you agree with this action or its expected effect?',goal:'Would this describe a future you want?',philosophy:'How much do you agree with this underlying belief or principle?'};
@@ -260,10 +261,19 @@ export class QuestionnaireUI{
     if(!this.session.readOnly){
       const privacy=qEl('section','','questionnaire-privacy');
       const local=this.c.fileMode;
-      const explanation=local?'Sharing lists this map on the compass inside this file when it has both scores. Anyone with the workspace file can read its contents.':shared?'Participants can read the map, all ratings and notes, and see its point when both axes have scores. Making it private removes this shared view. Readers keep any copies they made.':'Sharing gives signed-in beta participants access to your map, all ratings and notes, and any eligible compass point. Readers can copy shared wording. A comparison partner who can now see both maps may also see earlier messages. The conversation stays between its participants.';
-      privacy.append(qEl('h3',local?(shared?'Shared in this file':'Private in this file'):(shared?'Shared with beta participants':'Private')),qEl('p',explanation));
+      const explanation=qEl('div');explanation.id='questionnaire-share-details';
+      if(local)explanation.append(qEl('p','Sharing lists this map on the compass inside this file when it has both scores. Anyone with the workspace file can read its contents.'));
+      else{
+        const signup=betaSignupNotice(this.c.account?.signup);
+        const audience=(shared?'Current':'If you share, current')+' and future beta members can see your map, ratings, notes and any Compass point.';
+        const copies='Copies can keep your ratings and notes even after you make the map private.';
+        explanation.append(qEl('p',[signup,audience].filter(Boolean).join(' '),'questionnaire-intro'),qEl('p',shared?'Making the map private removes it from shared views. '+copies:copies,'questionnaire-intro'));
+        if(!shared)explanation.append(qEl('p','When both maps are shared, only you and the other owner can read earlier messages.','questionnaire-intro'));
+      }
+      privacy.append(qEl('h3',local?(shared?'Shared in this file':'Private in this file'):(shared?'Shared with beta participants':'Private')),explanation);
       const shareLabel=local?(shared?'Make private in this file':'Share map and answers in this file'):(shared?'Make map and answers private':'Share map and questionnaire answers');
-      privacy.append(qButton(shareLabel,()=>this.write(['visibility',!shared],candidate=>{candidate.visibility=shared?'private':'shared';},()=>this.navigate('results')),'questionnaire-share'));
+      const share=qButton(shareLabel,()=>this.write(['visibility',!shared],candidate=>{candidate.visibility=shared?'private':'shared';},()=>this.navigate('results')),'questionnaire-share');
+      share.setAttribute('aria-describedby',explanation.id);privacy.append(share);
       this.content.append(privacy);
     }
     this.content.append(qEl('h3','Answers ('+Object.keys(answers).length+')'));

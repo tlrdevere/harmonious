@@ -75,8 +75,16 @@ async function submit(page){
   await page.getByRole('heading',{name:'Questionnaire results',exact:true}).waitFor();
 }
 async function share(page){
-  await page.getByRole('button',{name:'Share map and questionnaire answers',exact:true}).click();
+  const share=page.getByRole('button',{name:'Share map and questionnaire answers',exact:true}),details=page.locator('#questionnaire-share-details');
+  assert.equal(await share.getAttribute('aria-describedby'),'questionnaire-share-details');
+  const explanation=await details.innerText();
+  assert.match(explanation,/Anyone can join the beta.*If you share, current and future beta members.*ratings, notes.*Compass point/);
+  assert.match(explanation,/Copies can keep your ratings and notes even after you make the map private/);
+  assert.match(explanation,/both maps are shared, only you and the other owner can read earlier messages/);
+  await share.click();
   await page.getByRole('button',{name:'Make map and answers private',exact:true}).waitFor();
+  assert.match(await details.innerText(),/Current and future beta members.*ratings, notes.*Compass point/);
+  assert.match(await details.innerText(),/Making the map private.*Copies can keep your ratings and notes/);
 }
 async function compass(page){
   await visit(page,'library=comparisons&browse=compass');
@@ -287,6 +295,8 @@ try{
   assert(await fits());
   await submit(a);
   assert(await fits());
+  assert(await a.locator('.questionnaire-privacy').evaluate(panel=>panel.offsetHeight<=panel.closest('.questionnaire-content').clientHeight),
+    'At normal text size, the sharing notice and action fit together on a small phone.');
   assert.match(await a.locator('.questionnaire-next').innerText(),/answers are in Philosophy/);
   await a.locator('#questionnaire-view-philosophy').click();
   await a.locator('.questionnaire-answer').filter({hasText:belief.statement}).getByRole('button',{name:'Edit wording'}).waitFor();
@@ -311,12 +321,16 @@ try{
   assert.equal(await find(bob,'One principle'),undefined);
   await a.locator('#questionnaire-dismiss').click();
 
+  env.SIGNUP_MODE='invite';env.BETA_INVITE_EMAILS='alice@example.test,bob@example.test';
   await createPilot(a,'First outline node','outline');
   await a.setViewportSize({width:568,height:320});
   await a.locator('#questionnaire-submit').click();
   const alert=await a.locator('.questionnaire-error').boundingBox();
   assert(alert.y>=0&&alert.y+alert.height<=(await a.locator('.questionnaire-actions').boundingBox()).y+1,'Landscape errors are visible above the controls');
   await fillRatings(a,{1:4});await submit(a);
+  const inviteNotice=await a.locator('#questionnaire-share-details').innerText();
+  assert.match(inviteNotice,/invitation to join the beta.*current and future beta members/);
+  assert.doesNotMatch(inviteNotice,/anyone can join/i);
   assert.equal(await a.locator('#questionnaire-view-philosophy').count(),0);
   await a.locator('#questionnaire-view-map').click();
   await a.locator('#editor-main [data-outline-node]:focus').filter({hasText:PILOT_ITEMS[0].statement}).waitFor();

@@ -14,6 +14,7 @@ try{
  const menu=async(p,label)=>{await p.locator('.account-menu > summary').click();await p.getByRole('button',{name:label,exact:true}).click();};
  await menu(a,'Test accounts');const list=a.locator('.test-account-row').filter({hasText:'Alice'});await list.getByRole('button',{name:'Facilitation',exact:true}).click();let dialog=a.getByRole('dialog',{name:'Facilitation for Alice'});await dialog.getByRole('checkbox').check();await dialog.getByRole('button',{name:'Enable facilitation',exact:true}).click();await dialog.getByRole('button',{name:'Facilitate for Alice',exact:true}).click();
  await a.locator('#facilitator-banner').waitFor({state:'visible'});assert.match(await a.locator('#facilitator-banner').innerText(),/Facilitating for Alice.*Signed in as Taylor/s);assert.equal(await other.locator('#facilitator-banner').isVisible(),false);
+ assert(await a.locator('#review-sharing').isDisabled(),'Sharing review is for the signed-in owner.');
  // Close the account administration dialog left beneath the permission review.
  if(await a.locator('.test-accounts-dialog').isVisible())await a.locator('.test-accounts-dialog').getByRole('button',{name:'Close',exact:true}).click();
  await a.getByRole('button',{name:'Open map',exact:true}).first().click();await a.locator('#world .node').first().getByRole('button',{name:/Status Quo|Select/}).first().click();

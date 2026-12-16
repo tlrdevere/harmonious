@@ -57,6 +57,18 @@ try{
   if(choice==='questionnaire')await page.locator('#chooser-continue').click();
  };
  const pilotDialog=page=>page.locator('#questionnaire-dialog[open]').getByRole('heading',{name:'Worldview questionnaire',exact:true});
+ const checkSignup=async(page,mode)=>{
+  const help=page.locator('#account-signup-help');
+  assert(await help.isVisible());
+  const text=await help.innerText();
+  assert.match(text,mode==='invite'?/invitation to join/i:/anyone can join.*verifying their email/i);
+  assert.doesNotMatch(text,mode==='invite'?/anyone can join/i:/invitation/i);
+  assert.match(text,/first map is private.*share it.*people who join later/i);
+  assert.match(await page.locator('#account-name-help').innerText(),/everyone in the beta can see this name.*email stays private/i);
+  assert.equal(await page.locator('#account-name').getAttribute('aria-describedby'),'account-name-help account-signup-help');
+  assert(await help.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('#account-name').getBoundingClientRect().top),'Audience guidance precedes name entry.');
+  await noOverflow(page);
+ };
  const signInForPilot=async email=>{
   const page=await makePage(390);
   await page.goto(origin);await chooseFromHome(page,'questionnaire');
@@ -85,8 +97,10 @@ try{
  assert.equal(await entry.locator('#account-challenge button').count(),0);
  await entry.locator('#home-signin').click();
  await entry.getByText('Enter your invited email to sign in, or choose Create account.',{exact:true}).waitFor();
+ assert(await entry.locator('#account-signup-help').isHidden());
  assert(await entry.locator('#account-send').isDisabled());
  await entry.locator('#home-back').click();await chooseFromHome(entry,'questionnaire');
+ await checkSignup(entry,'invite');
  await entry.getByRole('button',{name:'Complete test challenge'}).click();
  assert(await entry.locator('#account-send').isEnabled());await entry.close();
 
@@ -140,7 +154,7 @@ try{
  assert.match(guide,/U\.S\. pilot/i);assert.match(guide,/12 core/i);assert.match(guide,/18 additional/i);
  assert.match(guide,/editable idea on your private map/i);assert.match(guide,/save draft/i);
  assert.match(guide,/answer skipped questions even after you submit/i);
- assert.match(guide,/everyone in the beta.*notes.*Conversations stay between map owners/i);
+ assert.match(guide,/everyone in the beta.*people who join later.*notes.*Conversations stay between map owners/i);
  const preview=chooser.locator('details#chooser-preview');
  await preview.locator('summary').press('Enter');
  const example=await preview.innerText();
@@ -152,12 +166,14 @@ try{
  assert.equal(await signup.evaluate(()=>document.activeElement.id),'home-questionnaire');
  await signup.locator('#home-questionnaire').click();await chooser.locator('#chooser-blank').click();
  assert.equal(await signup.locator('#account-title').innerText(),'Start from scratch');
+ await checkSignup(signup,'public');
  assert.equal(await signup.locator('#account-intent-signup').getAttribute('aria-pressed'),'true');
  await signup.locator('#home-back').click();await chooseFromHome(signup,'questionnaire');
  assert.equal(await signup.locator('#account-intent-signup').getAttribute('aria-pressed'),'true');await noOverflow(signup);
  assert.deepEqual(guestRequests,['/api/session'],'Choosing or previewing a questionnaire must not load account data');
  await signup.locator('#account-name').fill('Abandoned name');await signup.locator('#account-email').fill('abandoned@example.test');
  await signup.getByRole('button',{name:'Use a test account',exact:true}).click();
+ assert(await signup.locator('#account-signup-help').isHidden());
  await signup.locator('#test-username').fill('discarded');await signup.locator('#test-password').fill('discarded');
  await signup.locator('#home-back').click();
  for(const id of ['account-name','account-email','test-username','test-password'])assert.equal(await signup.locator('#'+id).inputValue(),'');
@@ -255,6 +271,7 @@ try{
 
   const returning=await makePage();
   await returning.goto(origin);await chooseFromHome(returning,choice);
+  await checkSignup(returning,'public');
   await returning.locator('#account-intent-signin').click();await send(returning,existing.email);await verify(returning);
   await returning.locator('#map-dialog[open]').waitFor();
   assert.equal(await returning.locator('#map-start-input').inputValue(),choice==='questionnaire'?'questionnaire':'');

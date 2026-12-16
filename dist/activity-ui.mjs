@@ -76,7 +76,14 @@ export class ActivityUI{
   this.list.replaceChildren();
   for(const [key,items]of groups){
    const group=activityElement('details','','activity-group');group.dataset.activityGroup=key;group.open=this.expanded.has(key)||!this.seenGroups.has(key)&&groups.size===1;this.seenGroups.add(key);const summary=activityElement('summary'),first=items[0],total=Number.isInteger(first.groupCount)?first.groupCount:null;summary.dataset.activityControl='group-'+key;summary.append(activityElement('strong',first.contextLabel||'Map activity'),activityElement('span',total!==null?`${total} ${total===1?'event':'events'}`:`${items.length} shown`,'activity-group-count'));group.append(summary);
-   if(first.comparisonId){const muted=this.muted.has(first.comparisonId),tools=activityElement('div','','activity-group-tools');tools.append(activityButton(muted?'Unmute this comparison':'Mute this comparison',()=>this.setMuted(first.comparisonId,!muted),'mute-'+key));if(muted)tools.append(activityElement('span','New alerts muted','activity-muted'));group.append(tools);}
+   if(first.comparisonId){
+    const muted=this.muted.has(first.comparisonId),tools=activityElement('div','','activity-group-tools');
+    const toggle=activityButton(muted?'Unmute this comparison':'Mute this comparison',()=>this.setMuted(first.comparisonId,!muted),'mute-'+key);
+    const hint=activityElement('span',muted?'New alerts muted. People can still reply.':'Muting stops new alerts. People can still reply.','activity-muted');
+    hint.id='activity-mute-help-'+this.list.childElementCount;
+    toggle.setAttribute('aria-describedby',hint.id);
+    tools.append(toggle,hint);group.append(tools);
+   }
    for(const item of items)group.append(this.card(item));this.list.append(group);
   }
   this.renderBusy();this.dialog.scrollTop=scroll;if(focus){const button=[...this.dialog.querySelectorAll('[data-activity-control]')].find(el=>el.dataset.activityControl===focus&&!el.disabled);button?.focus({preventScroll:true});}
