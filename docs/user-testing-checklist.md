@@ -1,5 +1,15 @@
 # Harmonious: what to check on your next visit
 
+## Phase 3B · Starting and returning (development branch)
+
+Use disposable accounts. Try a small phone in Outline and a desktop with the keyboard.
+
+- [ ] Open the homepage signed out. Check that the three lines of copy are separate and there is no **Explore maps**. Open a question under **How it works**, go back, and check where focus returns.
+- [ ] Start a questionnaire, enter part of a name or email address and select **Back to home**. Reopen sign-in and check that the app cleared the fields. Testers can choose **Sign in** and then **Use a test account**.
+- [ ] With a fresh account, open the questionnaire and dismiss it. Check that the Map Library still has just one private map. With a different account, start from scratch. Repeat with existing work and cancel the new-map dialog.
+- [ ] Sign in directly. Find **Explore maps** without completing a questionnaire. Open a permitted shared node from a link while signed out, sign in and check that the same node is selected. Sign out and confirm that the homepage returns.
+- [ ] On iPhone Safari and Android, check readability with larger type and the keyboard open. Try a long display name, unread Activity and opening the account menu.
+
 ## Phase 2D · Finding a conversation and returning from a node (development branch)
 
 Use [the bus example](phase-2d-conversations.md) with disposable accounts. Start in Outline on a phone.

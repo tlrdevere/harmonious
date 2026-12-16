@@ -57,6 +57,8 @@ Future group discussions may happen within pods, among followers or publicly. Ke
 
 **Phase 3A homepage review, December 15.** The [homepage study](phase-3a-design.md) on `feature/phase-3-design-discovery` at `ded4d18` leads with “Think together. Act together.” Three separate lines connect mapping a worldview, exchanging ideas and building consensus. Keep signed-out visitors focused on starting their own maps. Show Explore maps only after sign-in. Leave How it works as it is for now. The [earlier four studies](phase-3a/index.html) at `c542ebd` remain examples for discussing a specific idea in context. Preflight and responsive Chromium walkthroughs passed. Worker 73 remains live.
 
+**Phase 3B · [Homepage and shared design](phase-3b-design.md), December 15.** Local implementation on `feature/phase-3-design-discovery` at `b661e15` and `689bd87` connects the general homepage to account access and the private starter map. Returning participants still reach the Map Library or their original link. Explore maps is available after sign-in. The app and standalone demos share locally bundled type and colors. All 99 local release checks and six standalone preview checks passed. Physical phones remain on the [checklist](user-testing-checklist.md). Worker 73 remains live.
+
 **Phase 3C preference, deferred.** Encourage people to begin with a questionnaire and let them choose which one to take as options become available. Explain what to expect during the questionnaire and what happens afterward, including the resulting map and its visibility. People can start from scratch. After sign-in they can browse accessible shared maps without taking a questionnaire or building their own map first.
 
 ### Consensus pods as a view
