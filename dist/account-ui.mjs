@@ -285,6 +285,14 @@ export class AccountWorkspace{
   // latest account, so an already-saved fulfillment is found before retrying.
   async commitCandidate(prepare){
     if(this.facilitator?.context)return this.facilitator.commit(prepare);
+    // A new questionnaire can be ready to save before its starter map PUT
+    // finishes. Wait for that write instead of submitting it again.
+    if(this.saveRequest){
+      const actor=this.actor?.id,epoch=this.facilitator?.epoch;
+      try{await this.saveRequest;}catch{throw Error('The earlier save failed. Your draft is still here. Check the save warning and try again.');}
+      if(!actor||this.actor?.id!==actor||this.facilitator?.epoch!==epoch||!this.controller.ready||this.blocked)
+        throw Error('The workspace changed during the earlier save. Your draft has been kept.');
+    }
     const c=this.controller;await this.save();
     if(!this.actor||this.loading||this.saving||this.blocked||c.workspaceDirty)throw Error('Finish saving your earlier changes before saving this choice.');
     const actor=this.actor.id,wasInert=document.body.inert;this.loading=true;this.saving=true;document.body.inert=true;this.status('Checking and saving your choice…');

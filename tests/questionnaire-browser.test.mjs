@@ -9,6 +9,7 @@ import {alice,bob,memoryStore,seedActor,view} from './accounts.test.mjs';
 
 const {chromium}=await import(pathToFileURL(process.env.HARMONIOUS_PLAYWRIGHT||resolve('node_modules/playwright/index.mjs')).href);
 const store=memoryStore(),errors=[],failures=[];
+const starterSave=Promise.withResolvers();
 for(const actor of [alice,bob])await seedActor(store,actor);
 const env={SUPABASE_URL:'https://test.supabase.co',SUPABASE_PUBLISHABLE_KEY:'test-public',SUPABASE_SECRET_KEY:'test-server',SIGNUP_MODE:'public'};
 const auth={env,identify:async request=>({actor:request.headers.get('cookie')?.includes('test-actor=bob')?bob:alice,cookies:[]})};
@@ -18,6 +19,8 @@ const server=createServer(async(req,res)=>{
     if(url.pathname.startsWith('/api/')){
       const chunks=[];for await(const chunk of req)chunks.push(chunk);
       const incoming=new Request(url,{method:req.method,headers:req.headers,body:chunks.length?Buffer.concat(chunks):undefined});
+      // Delay the starter map until Alice asks to save her questionnaire draft.
+      if(url.pathname==='/api/workspace'&&req.method==='PUT')await starterSave.promise;
       const response=await handleAccountAPI(incoming,env,{store,auth}),text=await response.text();
       if(response.status>=400)failures.push([url.pathname,response.status,text.slice(0,220)]);
       res.writeHead(response.status,Object.fromEntries(response.headers));res.end(text);return;
@@ -99,7 +102,10 @@ try{
   await a.locator('.questionnaire-extra > summary').click();
   await fillRatings(a,{13:5});await progress(a,6,1);
   await fillRatings(a,{13:''});await progress(a,6,0);
+  await a.locator('#storage-status').filter({hasText:'Saving…'}).waitFor({state:'attached'});
   await a.locator('#questionnaire-save-draft').click();
+  assert.equal(await a.locator('#questionnaire-dialog').getAttribute('aria-busy'),'true');
+  starterSave.resolve();
   await a.locator('#questionnaire-dialog').waitFor({state:'hidden'});
   const find=async(owner,title)=>(await view(store,owner)).workspace.maps.find(map=>map.name===title);
   const draft=await find(alice,name);assert.equal(draft.questionnaire.status,'draft');
@@ -259,4 +265,4 @@ try{
 }catch(error){
   const states=await Promise.all(pages.map(async page=>({url:page.url(),dialog:(await page.locator('dialog[open]').allTextContents()).map(s=>s.slice(-500)),status:await page.locator('#storage-status').allTextContents(),library:(await page.locator('#library-results').allTextContents()).map(s=>s.slice(0,500)),points:await page.locator('.compass-point').evaluateAll(marks=>marks.map(mark=>mark.title))})));
   console.error(JSON.stringify({states,errors,failures},null,2));throw error;
-}finally{await browser.close();await new Promise(done=>server.close(done));}
+}finally{starterSave.resolve();await browser.close();await new Promise(done=>server.close(done));}
