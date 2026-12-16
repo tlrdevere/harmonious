@@ -2,6 +2,8 @@
 
 December 16, 2026 · `feature/phase-3-design-discovery` · app reviewed at `22f29b8` · [practice sessions](../scripts/review-phase-3f.mjs) at `bce1204`
 
+**Historical review.** The observations and screenshots below describe the original build. See the [follow-up](phase-3f/follow-up.md) for the changes and the [field guide](phase-3f/field-guide.md) for current practice sessions.
+
 **Keep Library first for the participant trial. Address accidental publishing first.** Pressing Enter in a new node’s title sent the reply and added the node to a shared map. A third fictional participant could read the new node. Only the two people in the comparison could read the discussion.
 
 This review used scripted Chromium walkthroughs and inspection of the actual interface. We have evidence about what is visible, what is saved and who can retrieve it. We have no participant observations yet about where people look first or what they understand. [The field guide](phase-3f/field-guide.md) covers those questions. The app, permissions, database and live beta are unchanged.

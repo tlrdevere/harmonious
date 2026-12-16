@@ -23,7 +23,7 @@ Creating a named questionnaire map starts a private draft. The existing map crea
 
 ## While answering and after submission
 
-The count separates core and optional responses. A rating, including a neutral rating, or a written note counts once per statement. A whitespace-only note with no rating counts as skipped. **Save draft** preserves partial work. Skipped statements do not become nodes and cannot be added as responses to that submission later.
+The count separates core and optional responses. A rating, including a neutral rating, or a written note counts once per statement. A whitespace-only note with no rating counts as skipped. **Save draft** preserves partial work. Skipped statements do not become nodes at submission. Since the [Phase 3F follow-up](questionnaire-pilot.md#try-it), the owner can add them later from **Questionnaire results** on that map.
 
 Submitting requires at least one response. The owner can go straight from results to **View my map**, or **Open Philosophy** when applicable. If the only answers are philosophical, that section comes first. The owner can change submitted answers and edit the map. Scoring, consent and access rules are unchanged. An estimated compass position still requires enough ratings on both axes.
 

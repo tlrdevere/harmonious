@@ -26,17 +26,21 @@ Try iPhone Safari and Android Chrome in Outline, then a desktop with keyboard on
 
 > Look at the opening hours and come back to the same question. Show me how you would answer with a new idea on your map. Stop before sending. Who would be able to read your answer? Who would be able to read the new idea?
 
-Use imaginary words only. Enter in a new node’s title currently sends the response. If this happens, record the action, what the participant expected and whether the audience was apparent. Start a fresh session before repeating the task.
+Use imaginary words only. Ask the participant to press Enter while the new node title has focus. Check that the draft stays open and nothing is sent. Record whether the participant knew who could see each part before your prompt.
 
 **C · Compare privately**
 
 > Compare your Work and care map with Maya’s map. Before you confirm, tell me whether this will change who can see your map. Could Maya read a question you leave here? What if you share Work and care later?
+
+> Could Noah read that question if he could see both maps? Show me where you would check before sharing.
 
 **D · Start a worldview map**
 
 > Imagine you’re here for the first time. What can you do without answering questions? Try one made-up answer and leave it unfinished so you can continue later. Find your draft again.
 
 > Before finishing, what do you expect to happen to the questions you skipped? Who could read your answer? Finish if you want to, then check your expectations.
+
+> Imagine you have thought of something to say about a question you left blank. Show me how you would add it to the same map. What happened to your first answer?
 
 ## Observe before helping
 
@@ -49,7 +53,7 @@ On phones, repeat a search and a draft with the keyboard open. Try the device’
 - Maya Chen and Noah Reed both have a map called *My worldview* at the same point. Noah’s *Library opening hours* also appears in List and has no point.
 - The recent comparison is with Noah. The older question is from Maya, about Robin’s claim in *Our neighborhood*. Noah owns the cited opening-hours node. Robin and Maya can read the discussion. A new node on Robin’s shared map can be read by everyone in the beta, including Noah.
 - Comparing *Work and care* leaves it private. Maya can read earlier messages in the pair if Robin later shares it while Maya’s map stays shared. Other people who can see the maps do not gain access to the conversation.
-- A draft can be resumed. A submitted map starts private. Submitted answers remain editable. Skipped statements cannot be answered later on that same map.
+- A draft can be resumed. A submitted map starts private. Submitted answers remain editable. **Questionnaire results → Answer skipped questions** adds answers to the same map. Saving new answers on a shared map makes them visible to beta participants.
 
 ### Blank observation sheet
 

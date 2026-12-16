@@ -6,9 +6,10 @@ Use the [fictional sessions and neutral task prompts](phase-3f/field-guide.md) b
 
 - [ ] Record first actions, prompts needed and mistaken audience predictions on iPhone Safari, Android Chrome and a desktop keyboard.
 - [ ] Check an unanswered question before and after choosing Respond. Distinguish the question author, the claim owner and the owner of a cited node.
-- [ ] Check Enter in a new node title with fictional data. The current version can publish immediately. A corrected version should retain the draft until the participant explicitly sends it.
-- [ ] Ask who can read an earlier question when a private map becomes shared and who can read an edited questionnaire note.
-- [ ] Observe partial submission and return to a saved draft at enlarged text sizes. Keep a Compass answer open through a refresh and compare browser Back with the app’s return control.
+- [ ] Check the creation and sharing prompts. Press Enter while naming a new node in a reply. The draft stays open. Explicitly send and check that a third account can read the shared node and cannot retrieve the message.
+- [ ] Ask who can read an earlier question when a private map becomes shared. Test both sharing and withdrawal. Confirm that a private suggestion from the other person is absent from the proposed map edit.
+- [ ] Save and resume a draft at enlarged text sizes. Submit a partial questionnaire. Edit a node, then return through **Questionnaire results → Answer skipped questions**. Add a note and a rating. Verify the same map, prior edits, Compass and visibility. Ask who can read a new or revised note on a shared map.
+- [ ] Read expanded Compass answers through a refresh. Check focus, search caret and scroll position. Make the selected map private from another account and verify the answers disappear on refresh. Compare browser Back with the app’s return control separately.
 
 ## Phase 3E · Returning to a map or conversation (development branch)
 
