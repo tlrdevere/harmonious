@@ -55,7 +55,7 @@ Future group discussions may happen within pods, among followers or publicly. Ke
 
 ### Phase 3 — Visual direction and discovery
 
-**Phase 3A ready for owner review, December 15.** The [four design studies](phase-3a-design.md) on `feature/phase-3-design-discovery` at `c542ebd` compare the same fictional idea, its node, a private discussion and a personal Outline on desktop and phone. Preflight, Chromium walkthroughs and responsive layout checks passed. Pick a direction or specific elements before applying changes to the app. Worker 73 remains live.
+**Phase 3A homepage review, December 15.** The [general homepage study](phase-3a-design.md) on `feature/phase-3-design-discovery` at `ddcc5eb` introduces worldview maps without featuring a particular issue. Review the first visit and the proposed returning view before applying a visual system to the app. The [earlier four studies](phase-3a/index.html) at `c542ebd` remain examples for reading a specific idea or discussing it in context. Preflight and responsive Chromium walkthroughs passed. Worker 73 remains live.
 
 **Phase 3C preference, deferred.** Encourage people to begin with a questionnaire and let them choose which one to take as options become available. Explain what to expect during the questionnaire and what happens afterward, including the resulting map and its visibility. Keep both creating a worldview from scratch and browsing other people’s accessible maps available without taking a questionnaire.
 

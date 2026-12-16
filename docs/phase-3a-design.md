@@ -1,4 +1,18 @@
-# Phase 3A · Four ways to read and discuss a worldview
+# Phase 3A · General homepage and visual studies
+
+## Current review · The Harmonious homepage
+
+December 15, 2026 · `feature/phase-3-design-discovery` · homepage `ddcc5eb`
+
+Open the [homepage study](phase-3a/home.html) in a browser. The owner wants the main entrance to work across topics. Keep examples about a particular issue for a map or a future group space. The earlier gallery below remains useful for comparing reading and conversation layouts.
+
+The first visit asks “How do you see the world?” Two profiles share a landscape. The three illustrated prompts introduce the frames without choosing a topic for the reader. Select one to see what it means. Choosing a questionnaire is the most prominent action. Starting from scratch and exploring shared maps remain available independently. Only the existing pilot is described. The later questionnaire chooser and onboarding flow remain open.
+
+**Returning** and **Sign in** simulate a fictional member with an existing private map. Links show short explanations of the next step. No real sign-in, map access, questionnaire submission or change to sharing is part of this study. **Phone** shows the narrow layout.
+
+Preflight passed. Chromium checks covered first and returning visits, navigation, expanded prompts and layout changes across 17 widths from 320 to 1,210 px. Physical phones and participant feedback remain outstanding. Next, review whether the opening makes the purpose of a worldview map clear before selecting a visual system.
+
+## Earlier review · Reading and discussing one idea
 
 December 15, 2026 · `feature/phase-3-design-discovery` · gallery `c542ebd` from `5089a07`
 
