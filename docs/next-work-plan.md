@@ -97,7 +97,11 @@ The release runner passed 108 checks. All ten focused checks passed after the fi
 
 All 114 local release checks passed during development. After the final admin changes, all 24 application tests, 56 account tests, six focused browser walkthroughs, the standalone export, both Worker build checks and six fictional preview checks passed. These used Chromium and disposable fixtures. Physical devices, hosted migrations, provider retention, the cleanup schedule and rollback remain unverified.
 
-**Next step · 4D.** Check accessibility of account entry, Outline, conversations, sharing, Safety and the questionnaire with keyboards, screen readers and real phones. The [testing checklist](user-testing-checklist.md) includes the new cases. Keep the domain move in 4E. Before enabling reports, confirm the proposed 30-day limit, scheduled cleanup, response commitments and appeals. The two local migrations bring the pending total to eight. No signup, domain, monitoring, backup, database or release change has been made to the beta. The [earlier release prerequisites](production-readiness.md) still apply.
+**4D · [Accessibility](phase-4d-accessibility.md), December 16.** Local development at `47ec1f2` on `feature/phase-4-public-readiness` improves keyboard navigation and accessible labels from sign-in through Outline, conversations, Activity, sharing, Safety and questionnaire results. Phone work centers on Outline and conversations. Desktop Canvas follows keyboard focus.
+
+All 115 release checks passed during development. The final accessibility, Activity, account keyboard and sign-in browser tests also passed, as did all six fictional previews at 390 and 1366 pixels. The [device walkthrough](user-testing-checklist.md#phase-4d--accessibility-walkthrough) remains open for iPhone Safari with VoiceOver, Android Chrome with TalkBack and a desktop screen reader. Include software keyboards, enlarged text and changes in orientation.
+
+**Next step · 4E.** Plan [separate testing and the new domain](phase-4-staging.md). Confirm the address and isolation from the beta before provisioning services. Rehearse sign-in, saves, existing links and rollback before a separately authorized switch. Eight migrations remain pending. Before enabling reports, confirm the proposed 30-day limit, scheduled cleanup, response commitments and appeals. Backups remain deferred by owner choice. No signup, domain, monitoring, database or release change has been made to the beta. The [earlier release prerequisites](production-readiness.md) still apply.
 
 ### Consensus pods as a view
 

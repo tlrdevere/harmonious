@@ -1,5 +1,25 @@
 # Harmonious: what to check on your next visit
 
+## Phase 4D · Accessibility walkthrough
+
+Use only fictional names, maps and replies. Start with a normal screen, then enlarge the text and repeat the difficult steps. Use **Outline** on phones. The [accessibility notes](phase-4d-accessibility.md) explain which checks need an isolated installation.
+
+| Session | What to record |
+| --- | --- |
+| iPhone Safari with VoiceOver | Device, iOS version, text size, portrait and landscape, software keyboard open and closed |
+| Android Chrome with TalkBack | Device, Android and Chrome versions, text and display sizes, portrait and landscape, software keyboard open and closed |
+| Desktop keyboard with a screen reader | Browser, operating system, reader and version, keyboard only, zoom, high contrast and reduced motion |
+
+For each task, record what you heard, where focus landed and whether you could finish without assistance. Leave out inboxes, codes, private messages and identifying information. If something goes wrong, record the last successful action and how you recovered.
+
+- [ ] **Sign in.** Switch between signing up and signing in. Try a wrong code. Find and correct the error without starting over. Check that the keyboard leaves the error and next action reachable.
+- [ ] **Find a map.** Skip repeated navigation. Search for a name that has no matches, then one that has two. Identify both owners without opening either map. Open one, then return. Verify that the correct search and destination remain in place.
+- [ ] **Build in Outline.** Add a child to a named parent. Start typing, open Activity, then return. Check your text, selection and the parent name. Cancel. Follow a branch and expand a long explanation. Wait through a refresh, then continue reading or load more nodes.
+- [ ] **Reply.** Find two inquiries on the same node from different people. Identify the sender and node before responding. Try an incomplete response, then add an existing node or start a new one. Close the reference search and check that the reply remains. Check focus after leaving the conversation.
+- [ ] **Return to a question.** Resume a draft and use **Skip to save options**. Submit the fictional questionnaire with a skipped item, then finish that item. Listen for the question, rating and note. Check the reading position after saving an answer near the end of the list.
+- [ ] **Sharing and Safety.** Review a shared map, cancel the privacy change and check focus. Preview a report about the fictional admin. Identify who would receive it. Back out without sending. Check the confirmation buttons with large text and a short viewport. Check that blocking works without submitting a report.
+- [ ] **Desktop Canvas.** Pan past a node, then Tab to it. Open its actions with Enter or Space. Close with Escape and check which node has focus. Try browser zoom. Open an account dialog while editing and check that closing it leaves the editor intact.
+
 ## Phase 4C · Safety and moderation
 
 Use three fictional accounts on [isolated staging](phase-4-staging.md), including one admin. The [safety guide](phase-4c-safety.md) explains the local checks. Use invented content for every report.

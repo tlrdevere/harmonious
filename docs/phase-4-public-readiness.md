@@ -41,13 +41,18 @@ The owner chose two-way hiding for maps, conversations and alerts while keeping 
 
 The owner is the sole report recipient. Members can preview one item before submitting. Reports about the admin require separate consent to send the sender’s identity and report directly to the person involved. Blocking remains available without sending a report. Read the [safety guide](phase-4c-safety.md) for the controls, proposed retention and release conditions. Submission stays off until the verified admin is explicitly configured.
 
-## Proposed work after 4C
+## 4D · Accessibility
+
+The [accessibility pass](phase-4d-accessibility.md) covers account entry, Map Library, Outline, node-linked conversations, Activity, sharing, Safety, the questionnaire and desktop Canvas keyboard controls. Local browser and Linux accessibility tests use fictional accounts. Phone work focuses on Outline and conversations.
+
+The [device walkthrough](user-testing-checklist.md#phase-4d--accessibility-walkthrough) remains open. Check iPhone Safari with VoiceOver, Android Chrome with TalkBack and a desktop screen reader. Record actual speech, keyboard visibility, zoom, orientation and the ability to finish each task with assistive technology before making a wider release decision.
+
+## Proposed work after 4D
 
 The ordering below follows the [roadmap](next-work-plan.md). No external services have been provisioned.
 
 | Step | Recommendation | Evidence needed before wider use |
 | --- | --- | --- |
-| **4D · Accessibility** | Continue from the keyboard fixes in 4A. Prioritize account entry, Outline, conversations, sharing and the questionnaire on phones. Keep desktop Canvas keyboard paths available. | Complete the [device checks](user-testing-checklist.md) with people using iPhone Safari, Android Chrome, keyboard-only input and screen readers. Automated Chromium resizing cannot verify native keyboards or spoken output. |
 | **4E · Separate testing and domain** | Use the [staging guide](phase-4-staging.md) to rehearse sign-in and saves in a separate installation. Choose the new address separately. | Confirm a distinct Worker, database, Auth and mail setup. Rehearse a fresh sign-in at the new address, old links, rollback and isolation from the beta. |
 | **4F · Operations and release decision** | Run the [availability rehearsal](phase-4-monitoring.md), assign an operator and agree on alert delivery. Revisit recovery before a migration or expansion. | Confirm live monitoring, missed-check alerts, capacity, recovery and the [existing release prerequisites](production-readiness.md). A live release still needs owner authorization. |
 
