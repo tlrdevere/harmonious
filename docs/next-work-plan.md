@@ -63,6 +63,10 @@ Future group discussions may happen within pods, among followers or publicly. Ke
 
 **Phase 3D · Ideas page deferred, December 16.** After reviewing the concept, the owner chose to revisit it in a future discussion. Keep **List** as the default and **Compass** as the other view in Explore maps. The prototype and its review notes are preserved on the local branch `prototype/phase-3d-ideas` at `f177c99`. The open question is whether reading a node in context before seeing the map owner's name helps people evaluate the idea. Discuss that question with the owner before resuming work.
 
+**Phase 3E · Navigation and discovery planning, December 16.** The [proposal](phase-3e/plan.html) and [interactive study](phase-3e/index.html) are local documentation on `feature/phase-3-design-discovery` at `e5a4514`, based on `8c4dc05`. Option A keeps Map Library as home, highlights Explore maps and adds Conversations to each saved comparison. Option B starts on My maps, gives Explore and Conversations their own tabs and moves Pods under More. Both keep conversations tied to a node or connection. Confirm the preferred layout and whether searching accessible shared maps by map or owner name is sufficient before implementation. Keep Ideas deferred.
+
+Preflight and fictional Chromium walkthroughs of the study passed at seven widths from 320 to 1440 pixels, including enlarged text on both landing screens, keyboard return from a shared map, overlapping Compass points and a return from a cited node. The hosted browser preview relay timed out. Physical phones remain for the proposed Phase 3F review. The application, beta and permissions are unchanged.
+
 ### Consensus pods as a view
 
 Today a reader chooses a map, a set of people and a co-sign threshold to find shared nodes. The proposed Pod Builder would also let a reader choose the criteria and discover overlapping groups of people who satisfy them. A community determines which people and material the reader may see. Running a search would confer no membership or extra access.
