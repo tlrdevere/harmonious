@@ -1,5 +1,14 @@
 # Harmonious: what to check on your next visit
 
+## Phase 4B · Getting back into an account
+
+Use fictional accounts and approved test inboxes on [isolated staging](phase-4-staging.md). The practice session below skips sign-in. The [offline checks](phase-4b-accounts.md) use simulated mail and account sessions.
+
+- [ ] Request a sign-in code, reload before entering it, then try to finish with the same email and code. Check the saved display name, maps and original destination. Can you tell when another code can be requested?
+- [ ] Find help for a missing email and a lost inbox. How would you get back to your existing maps? How would you regain access to a test account?
+- [ ] Open the same fictional account in two browser profiles. Start typing an unsaved thought. Find **Account access**, close it with Escape, and check the thought and keyboard focus. Reopen it and sign out other devices. Check what happens in each browser now and after the current access expires.
+- [ ] Explain the difference between signing out, making a map private, deleting a map and closing the account. Ask what the other person should keep if they copied a node. Discuss the removal of both sides of a private conversation without deleting any real account.
+
 ## Phase 4A · Sharing and account access
 
 Use only fictional content. For a local sharing walkthrough, run `node scripts/review-phase-3f.mjs` and select **Returning visit**. That practice session is already signed in. Start a fresh practice session before repeating Phase 3F tasks.

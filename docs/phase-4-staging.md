@@ -35,7 +35,7 @@ A pass means the **declared** Worker names, app origins and projects differ, the
 ## Before using a hosted test installation
 
 1. After owner approval, provision a separate Worker and Supabase project with separate credentials, restricted deployment access and test-only mail delivery. Use the reviewed migration set on an empty database and seed fictional data. Keep production data out of staging.
-2. Check each binding and route against the plan. Exercise an invited signup, an uninvited denial, sign-out, private and shared reads, and a comparison with three fictional accounts. Verify the correct project receives the test writes. Keep secrets, codes, messages and map contents out of logs.
+2. Check each binding and route against the plan. Exercise an invited signup, an uninvited denial, sign-out, private and shared reads, and a comparison with three fictional accounts. Run the [Phase 4B mail and session checks](phase-4b-accounts.md#before-enabling-these-changes-for-members) with approved test inboxes. Verify the correct project receives the test writes. Keep secrets, codes, messages and map contents out of logs.
 3. Rehearse the domain change on staging first. Check DNS and TLS, set the exact new `APP_ORIGIN`, update authentication and email links, and test a fresh sign-in and save. The [Worker](../worker/account-api.mjs) accepts one origin. Its [session cookies](../worker/account-auth.mjs) are host-only, so people moving to another host must sign in there. Redirect old page visits safely without forwarding API requests or credentials. Rehearse returning to the previous address.
 
 ## Before changing the beta

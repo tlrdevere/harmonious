@@ -83,7 +83,15 @@ The [later-member test](../tests/beta-audience.test.mjs) at `629d95d` confirmed 
 
 All 106 local release checks and all six preview checks passed. Fictional returning sessions at 390 and 1366 pixels also passed cancellation, withdrawal, reloading and deliberate re-sharing. These were Chromium checks. Physical devices, screen readers, hosted staging, mail and live operations remain unverified.
 
-**Next decision.** Before widening participation, decide whether the existing beta will continue or whether to introduce a separately authorized audience. For a new audience, require a fresh choice per map and keep private history separate. Next review email-code access, account recovery and closure, then reporting and blocking. No signup, domain, monitoring, backup, database or release change has been made to the beta. The [earlier release prerequisites](production-readiness.md) still apply.
+Before widening participation, decide whether the existing beta will continue or whether to introduce a separately authorized audience. For a new audience, require a fresh choice per map and keep private history separate.
+
+**4B · [Account access and closure](phase-4b-accounts.md), December 16.** Local development at `011c978` on `feature/phase-4-public-readiness` adds recovery after a reload or failed workspace load, separate code request and verification waits, and **Account access → Sign out other devices**. Email codes and organizer-managed test logins remain separate. Real delivery, provider limits and session expiration still need [staging](phase-4-staging.md).
+
+**Owner decision.** Delete the account and its data. Keep content already on someone else’s map with the attribution **[Deleted User]**. The [offline rehearsal](../tests/account-erasure.test.mjs) removes both sides of a private pair and preserves editable copies. Confirm that treatment of private conversations before making deletion available to members. Hosted Auth removal, provider retention and recovery after a partially completed removal remain open.
+
+The release runner passed 108 checks. All ten focused checks passed after the final edits, including the [additional retained-copy test](../tests/account-erasure-copies.test.mjs) registered during the run. Together they cover all 109 registered checks. The six fictional preview checks passed at 390 and 1366 pixels. Browser checks used Chromium.
+
+**Next decision · 4C.** Agree on what blocking should hide, who can review a report and what evidence can be kept when an account closes. Keep safety controls linked to maps and nodes. The new domain remains in 4E. No signup, domain, monitoring, backup, database or release change has been made to the beta. The [earlier release prerequisites](production-readiness.md) still apply.
 
 ### Consensus pods as a view
 
