@@ -35,8 +35,8 @@ export class PresentationUI{
   try{localStorage.setItem('harmonious-presentation',value);}catch{}
   if(route){
    const params=new URLSearchParams(location.hash.slice(1));params.set('layout',value);
-   // Keep Back beside a cited node one step away from its message.
-   if(history.state?.citation&&params.has('source'))history.replaceState(history.state,'','#'+params);
+   // Keep a cited node or idea one Back step from its starting point.
+   if((history.state?.citation||history.state?.ideaVisit)&&params.has('source'))history.replaceState(history.state,'','#'+params);
    else history.pushState(null,'',location.pathname+location.search+'#'+params);
   }
   this.refresh();

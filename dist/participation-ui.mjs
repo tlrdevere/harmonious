@@ -22,6 +22,11 @@ export class ParticipationUI{
     if(this.controller.accountMode)this.actorId=this.controller.account.actor?.id;
     if(!this.workspace.participants.some(p=>p.id===this.actorId))this.actorId=this.workspace.participants[0]?.id;
     const select=adUI('acting-participant');select.replaceChildren(...this.workspace.participants.map(p=>adOption(p.id,p.name)));select.value=this.actorId||'';
+    // A removed idea must never redirect its reader to an unrelated map.
+    const ideas=this.controller.library.ideas;
+    if(this.controller.mode==='discover'&&ideas.current&&!ideas.available(ideas.current)){
+      ideas.unavailable(ideas.current);return;
+    }
     if(!this.source()){this.mapId=(this.workspace.maps.find(m=>m.mapType==='reference')||this.workspace.maps[0])?.id;this.nodeId=null;}
     if(!this.workspace.maps.some(m=>m.id===this.podMapId))this.podMapId=this.mapId;
     if(this.controller.mode==='discover'){
@@ -62,7 +67,7 @@ export class ParticipationUI{
     const map=this.source(),node=map?.nodes.find(n=>n.id===this.nodeId),host=adUI('reference-detail'),supporters=adUI('reference-supporters');host.replaceChildren();supporters.replaceChildren();adUI('reference-actions').hidden=!node;
     if(!node){host.append(adEl('h2','Find a node to build from'),adEl('p','Expand a frame, then choose a node to read its wording and see who co-signs it.'));supporters.textContent='Choose a content node to see its members.';return;}
     this.wording(host,node);const root=node.parent===null;adUI('cosign-node').hidden=root;adUI('view-node-pod').hidden=root;adUI('endorse-section').disabled=!scopeNodeIds(map,'section',node.id).length;adUI('copy-section').disabled=adUI('endorse-section').disabled;
-    if(!this.controller.library.backToConversation.hidden){
+    if(!this.controller.library.backToConversation.hidden||this.controller.library.ideas.current){
       host.querySelector('h2').after(adEl('p',referenceLocation(this.controller.discussion,map,node),'citation-location'));
     }
     if(root){supporters.textContent='A frame organizes the map. Select content nodes to record a co-sign.';return;}

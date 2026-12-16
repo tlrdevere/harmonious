@@ -18,7 +18,8 @@ for(const [name,personName,ratings] of [
 workspaceController.workspace=validateWorkspace(previewWorkspace);
 workspaceController.participation.actorId=previewStarter.ownerId;
 workspaceController.initialize().then(()=>{
-  if(previewRoute.get('browse')==='compass')workspaceController.library.openDiscovery('compass');
+  const browse=previewRoute.get('browse');
+  if(['compass','ideas','list'].includes(browse))workspaceController.library.openDiscovery(browse);
   else workspaceController.library.openMap(previewStarter.id);
   workspaceController.message('Local preview with two fictional sample maps. Use Save workspace file to keep your edits.');
 });
