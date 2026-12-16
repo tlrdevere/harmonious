@@ -35,7 +35,9 @@ await assert.rejects(()=>auth.signInTest({username:'tester01',password:'wrong'})
 const signed=await auth.signInTest({username:'TESTER01',password});assert.equal(signed.actor.id,account.id);assert(signed.actor.testAccount);for(const cookie of signed.cookies)assert(cookie.includes('HttpOnly')&&cookie.includes('Secure')&&cookie.includes('SameSite=Lax'));
 const inviteAuth=new AccountAuth({...env,SIGNUP_MODE:'invite',BETA_INVITE_EMAILS:'owner@example.com'},fetcher);assert.equal(inviteAuth.actor(user).id,user.id);
 await assert.rejects(()=>manager.reset(actor,{id:normal.id,password}),e=>e.status===403);const replacement='HT-'+'cd'.repeat(16);await manager.reset(actor,{id:account.id,password:replacement});await assert.rejects(()=>auth.signInTest({username:'tester01',password}),e=>e.status===400);assert.equal((await auth.signInTest({username:'tester01',password:replacement})).actor.id,account.id);
-limited=true;await assert.rejects(()=>auth.signInTest({username:'tester01',password}),e=>e.status===429);limited=false;
+limited=true;await assert.rejects(()=>auth.signInTest({username:'tester01',password}),e=>e.status===429&&e.retryAfterSeconds===60);limited=false;
+const incomplete=new AccountAuth(env,async()=>Response.json({user,access_token:'incomplete'}));
+await assert.rejects(()=>incomplete.signInTest({username:'tester01',password:replacement}),e=>e.status===503);
 const store=memoryStore(),request=(path,token='',body,origin=env.APP_ORIGIN)=>new Request(env.APP_ORIGIN+path,{method:body===undefined?'GET':'POST',headers:{...(token?{cookie:'__Host-harmonious-access='+token}:{}),...(body===undefined?{}:{origin,'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
 for(const token of ['', 'normal','test-access']){const response=await handleAccountAPI(request('/api/admin/test-accounts',token),env,{auth,store});assert.equal(response.status,token?403:401);}
 let response=await handleAccountAPI(request('/api/session','owner'),env,{auth,store});assert.equal((await response.json()).canManageTestAccounts,true);

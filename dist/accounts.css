@@ -103,3 +103,12 @@
   #sharing-review h2 {font-size:1.35rem}
   #sharing-review button {font-size:.875rem}
 }
+
+#account-access-dialog {width:min(30rem,calc(100vw - 24px));line-height:1.5;overflow-wrap:anywhere;padding:clamp(1rem,4vw,1.5rem)}
+#account-access-dialog header {display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+#account-access-dialog h2 {font:500 1.6rem/1.1 var(--serif)}
+#account-access-dialog h3 {font-size:1rem;margin:1rem 0 .25rem}
+#account-access-dialog p {font-size:.94rem;color:var(--muted)}
+#account-access-dialog button {margin:0;width:auto;min-height:44px;white-space:normal}
+#account-access-dialog #signout-others {margin-top:.85rem}
+#account-access-dialog [role=status]:not(:empty) {margin-top:1rem;padding:.7rem;border-radius:.6rem;background:var(--accent-soft);color:inherit}

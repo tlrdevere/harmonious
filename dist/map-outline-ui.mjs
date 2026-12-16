@@ -1,3 +1,4 @@
+import {DELETED_SOURCE_NAME} from './account-model.mjs';
 import {outlineMap,outlineConnections} from './outline-projection.mjs';
 import {topicNodeKey} from './topic-focus-ui.mjs';
 import {questionnaireNodeSummary} from './questionnaire-model.mjs';
@@ -182,6 +183,7 @@ export class MapOutlineUI{
    const wording=questionnaireNodeSummary(n);if(wording)card.append(mapOutlineEl('p',wording,'outline-wording'));
    if(n.details||n.sourceTitle||n.sourceUrl){const details=mapOutlineEl('details');details.append(mapOutlineEl('summary','Full context and source'));if(n.details)details.append(mapOutlineEl('p',n.details,'outline-wording'));if(n.sourceTitle)details.append(mapOutlineEl('p',n.sourceTitle));if(n.sourceUrl){try{const url=new URL(n.sourceUrl);if(['http:','https:'].includes(url.protocol)){const link=mapOutlineEl('a','Open source');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';details.append(link);}}catch{}}card.append(details);}
    const owner=this.c.library.name(map);card.append(mapOutlineEl('small',n.podContext?'Context only · Does not meet this threshold':owner));
+   if(n.deletedSource===true)card.append(mapOutlineEl('small','Copied from '+DELETED_SOURCE_NAME+'.'));
    const badge=confidenceBadge(n,owner,this.kind==='map'&&this.c.canEditMap(map)?()=>this.open(n.id,'confidence'):null);
    if(badge){if(badge.matches('button'))badge.dataset.outlineAction='confidence';card.append(badge);}
    const actions=mapOutlineEl('div','','outline-actions');

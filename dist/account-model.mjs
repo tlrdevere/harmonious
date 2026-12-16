@@ -1,4 +1,5 @@
 // Account storage is separate from the facilitator-operated file format.
+export const DELETED_SOURCE_NAME='[Deleted User]';
 export const LARGE_LIBRARY_CAPABILITY='large-library-v1';
 export const LARGE_ROSTER_CAPABILITY='large-roster-v1';
 export const SCOPED_RECORDS_CAPABILITY='scoped-records-v1';

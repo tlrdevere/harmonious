@@ -14,25 +14,25 @@ const cookies='__Host-harmonious-access=old-access; __Host-harmonious-refresh=ol
 const calls=[];
 let reads=0;
 const store={async accountSnapshot(){reads++;throw Error('Unexpected private read');}};
-async function request(path,method='GET',{cookie='',config=env,headers={},provider}={}){
+async function request(path,method='GET',{cookie='',config=env,headers={},provider,input={}}={}){
   const auth=new AccountAuth(config,async(url,options)=>{
     const route=url.slice(config.SUPABASE_URL.length);
     calls.push(route);
     return provider(route,options);
   });
   const req=new Request(origin+path,{method,headers:{origin,cookie,'content-type':'application/json',...headers},
-    body:method==='GET'?undefined:'{}'});
+    body:method==='GET'?undefined:JSON.stringify(input)});
   const response=await handleAccountAPI(req,config,{auth,store});
   assert.equal(response.headers.get('cache-control'),'no-store',path);
   const body=await response.json();
   for(const marker of [user.email,env.SUPABASE_SECRET_KEY,session.access_token,session.refresh_token,
     'old-access','old-refresh','provider-details'])assert(!JSON.stringify(body).includes(marker),path);
-  return {status:response.status,body,set:response.headers.getSetCookie()};
+  return {status:response.status,body,set:response.headers.getSetCookie(),wait:response.headers.get('retry-after')};
 }
 
 // Every family of protected routes requires a current session. Same-origin
 // write checks run before either the Auth or storage client is consulted.
-const writes=['/api/comparisons','/api/maps/delete','/api/admin/test-accounts','/api/admin/test-accounts/reset',
+const writes=['/api/auth/signout-others','/api/comparisons','/api/maps/delete','/api/admin/test-accounts','/api/admin/test-accounts/reset',
   ...['open','mute','read'].map(name=>'/api/activity/'+name),
   ...['grant','revoke','draft','record','approve','decline','withdraw','comparison'].map(name=>'/api/facilitation/'+name)];
 for(const path of ['/api/workspace','/api/facilitation','/api/admin/test-accounts','/api/activity']){
@@ -87,5 +87,65 @@ const logout=await request('/api/auth/logout','POST',{cookie:cookies,provider:()
 assert.deepEqual(calls,['/auth/v1/logout?scope=local']);
 assert.deepEqual(logout.body,{signedIn:false});
 checkCookies(logout.set,true);
+calls.length=0;
+const refreshOnly='__Host-harmonious-refresh=old-refresh';
+for(const cookie of [refreshOnly,cookies]){
+  const tokens=[];
+  const signedOut=await request('/api/auth/logout','POST',{cookie,provider:(route,options)=>{
+    if(route.endsWith('refresh_token'))return Response.json(session);
+    tokens.push(options.headers.authorization);
+    return tokens.at(-1)==='Bearer old-access'?providerError(401):new Response(null,{status:204});
+  }});
+  checkCookies(signedOut.set,true);
+  const expected=['/auth/v1/token?grant_type=refresh_token','/auth/v1/logout?scope=local'];
+  if(cookie===cookies)expected.unshift('/auth/v1/logout?scope=local');
+  assert.deepEqual(calls.splice(0),expected);
+  assert.equal(tokens.at(-1),'Bearer '+session.access_token);
+}
+const offlineLogout=await request('/api/auth/logout','POST',{cookie:cookies,provider:()=>{throw Error('provider-details');}});
+assert.equal(offlineLogout.status,200);
+checkCookies(offlineLogout.set,true);
+assert.deepEqual(calls.splice(0),['/auth/v1/logout?scope=local']);
+
+// Other sessions use the current actor's verified access token only. A
+// rotated refresh must keep the current browser signed in, even on failure.
+const others='/api/auth/signout-others',actor={actorId:user.id};
+const revoke=options=>request(others,'POST',{cookie:cookies,input:actor,...options});
+for(const [input,status] of [[{},400],[{...actor,scope:'global'},400],[{actorId:'different'},409]]){
+  const result=await revoke({input,provider:()=>Response.json(user)});
+  assert.equal(result.status,status);
+  assert.deepEqual(calls.splice(0),['/auth/v1/user']);
+}
+const delegated=await revoke({headers:{'X-Harmonious-Participant':user.id,'X-Harmonious-Capabilities':'facilitation-v1'},provider:()=>Response.json(user)});
+assert.equal(delegated.status,403);
+assert.deepEqual(calls.splice(0),['/auth/v1/user']);
+for(const rotate of [false,true]){
+  const result=await revoke({provider:(route,options)=>{
+    if(route.endsWith('/user'))return rotate?providerError(401):Response.json(user);
+    if(route.endsWith('refresh_token'))return Response.json(session);
+    assert.equal(options.headers.authorization,rotate?'Bearer mock-access':'Bearer old-access');
+    assert.equal(options.method,'POST');
+    return new Response(null,{status:204});
+  }});
+  assert.equal(result.status,200);
+  assert.deepEqual(result.body,{signedOutOthers:true});
+  const expected=['/auth/v1/user','/auth/v1/logout?scope=others'];
+  if(rotate){expected.splice(1,0,'/auth/v1/token?grant_type=refresh_token');checkCookies(result.set,false);}
+  else assert.deepEqual(result.set,[]);
+  assert.deepEqual(calls.splice(0),expected);
+}
+for(const [status,expected] of [[401,401],[403,401],[429,429],[500,503],[null,503]]){
+  const result=await revoke({cookie:refreshOnly,provider:route=>{
+    if(route.endsWith('refresh_token'))return Response.json(session);
+    if(!status)throw Error('provider-details');
+    return Response.json({message:'provider-details'},{status,headers:{'Retry-After':'27'}});
+  }});
+  assert.equal(result.status,expected);
+  assert.equal(result.body.signedOutOthers,undefined);
+  assert.equal(result.wait,status===429?'27':null);
+  assert.equal(result.body.retryAfterSeconds,status===429?27:undefined);
+  checkCookies(result.set,false);
+  assert.deepEqual(calls.splice(0),['/auth/v1/token?grant_type=refresh_token','/auth/v1/logout?scope=others']);
+}
 assert.equal(reads,0);
-console.log('Session renewal, expiry, invitation withdrawal, logout, protected routes and private response checks passed.');
+console.log('Session renewal, expiry, invitation withdrawal, local and other-session sign-out, protected routes and private response checks passed.');

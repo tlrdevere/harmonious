@@ -1,7 +1,7 @@
 import {PHILOSOPHY_TYPES,philosophyTypeLabel} from './definitions.mjs';
 import {makeDefinition,definitionReference,definitionReferenceText} from './definitions.mjs';
 import {makeDiscussion,discussionSource} from './discussion.mjs';
-import {stableJSON} from './account-model.mjs';
+import {DELETED_SOURCE_NAME,stableJSON} from './account-model.mjs';
 const defEl=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e;};
 const defButton=(label,fn)=>{const b=defEl('button',label);b.type='button';b.onclick=fn;return b;};
 
@@ -29,7 +29,8 @@ export class DefinitionsUI{
     const d=this.own().find(d=>d.id===id);if(!d)return;const v=d.versions.at(-1);this.shell(v.title);
     this.dialog.append(defEl('p',`${d.type} · Version ${v.version} · ${d.status}`),defEl('p',v.body,'definition-wording'),defButton('Edit entry',()=>this.edit(d)),defButton(d.status==='archived'?'Restore entry':'Archive entry',()=>{try{const next=makeDefinition(this.c.workspace,{status:d.status==='active'?'archived':'active'},this.actor(),d);this.c.workspace.definitions=this.c.workspace.definitions.map(x=>x.id===id?next:x);this.changed();this.view(id);}catch(e){this.error(e);}}));
     if(this.c.account?.facilitator?.context)for(const b of this.dialog.querySelectorAll('button'))if(['Edit entry','Restore entry','Archive entry'].includes(b.textContent)){b.disabled=true;b.title='Philosophy authoring is unavailable during facilitation.';}
-    if(d.copiedFrom){const origin=d.copiedFrom,author=this.c.workspace.participants.find(p=>p.id===origin.authorId)?.name||'another participant',source=defEl('details');source.append(defEl('summary',`Copied from ${author} · Version ${origin.version}`),defEl('h3',origin.title),defEl('p',origin.body,'definition-wording'),defEl('p','This is your independent library entry. Later edits do not update the original.','field-help'));this.dialog.append(source);}
+    if(d.deletedSource===true)this.dialog.append(defEl('p','Copied from '+DELETED_SOURCE_NAME+'.','field-help'));
+    else if(d.copiedFrom){const origin=d.copiedFrom,author=this.c.workspace.participants.find(p=>p.id===origin.authorId)?.name||'another participant',source=defEl('details');source.append(defEl('summary',`Copied from ${author} · Version ${origin.version}`),defEl('h3',origin.title),defEl('p',origin.body,'definition-wording'),defEl('p','This is your independent library entry. Later edits do not update the original.','field-help'));this.dialog.append(source);}
     const history=defEl('details');history.append(defEl('summary','Earlier versions'));for(const old of d.versions.slice(0,-1).reverse())history.append(defEl('h3',`${old.title} · Version ${old.version}`),defEl('p',old.body,'definition-wording'));this.dialog.append(history);
     const uses=(this.c.workspace.discussions||[]).filter(r=>r.kind==='context'&&r.status==='active'&&r.definitionRefs?.some(ref=>ref.definitionId===id));this.dialog.append(defEl('h3','Used on your maps'));
     for(const r of uses){const source=discussionSource(this.c.workspace,r.target),ref=r.definitionRefs.find(ref=>ref.definitionId===id);this.dialog.append(defButton(`${source?.map.name||'Unavailable map'} · ${source?.label||r.targetLabel} · Version ${ref.version}`,()=>this.choose(r.target)));}

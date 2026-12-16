@@ -7,7 +7,12 @@ import {TestAccounts,canManageTestAccounts} from './test-accounts.mjs';
 import {startComparisonThread,comparisonPairKey} from '../dist/workspace.mjs';
 import {LARGE_LIBRARY_CAPABILITY,LARGE_ROSTER_CAPABILITY,SCOPED_RECORDS_CAPABILITY,accountKey,stableJSON} from '../dist/account-model.mjs';
 import {adoptionFulfillmentId,isAdoptionReceipt} from '../dist/adoption-fulfillment.mjs';
-const accountResponse=(data,status=200,cookies=[])=>{const headers=new Headers({'cache-control':'no-store','x-content-type-options':'nosniff'});for(const cookie of cookies)headers.append('set-cookie',cookie);return Response.json(data,{status,headers});};
+const accountResponse=(data,status=200,cookies=[])=>{
+  const headers=new Headers({'cache-control':'no-store','x-content-type-options':'nosniff'});
+  for(const cookie of cookies)headers.append('set-cookie',cookie);
+  if(status===429&&data.retryAfterSeconds)headers.set('retry-after',String(data.retryAfterSeconds));
+  return Response.json(data,{status,headers});
+};
 // Legacy in-memory test doubles expose snapshot(). The production store
 // provides only the scoped RPC and never retries a failure with a wider read.
 const accountSnapshot=(store,id,changes=[])=>store.accountSnapshot?store.accountSnapshot(id,changes):store.snapshot();
@@ -166,7 +171,7 @@ export async function handleAccountAPI(request,env,dependencies={}){
     if(path==='/api/auth/verify'&&request.method==='POST'){const session=await auth.verifyCode(await accountBody(request,4096));cookies=session.cookies;return accountResponse({signedIn:true},200,cookies);}
     if(path==='/api/auth/logout'&&request.method==='POST')return accountResponse({signedIn:false},200,await auth.logout(request));
     const session=await auth.identify(request);cookies=session.cookies;
-    if(path==='/api/session'&&request.method==='GET')return accountResponse({actor:session.actor?{id:session.actor.id,name:session.actor.name}:null,canManageTestAccounts:canManageTestAccounts(env,session.actor),configured:true,signup:accountSignupConfiguration(env)},200,cookies);
+    if(path==='/api/session'&&request.method==='GET')return accountResponse({actor:session.actor?{id:session.actor.id,name:session.actor.name}:null,...(session.actor?.testAccount?{testAccount:true}:{}),canManageTestAccounts:canManageTestAccounts(env,session.actor),configured:true,signup:accountSignupConfiguration(env)},200,cookies);
     if(!session.actor)throw new AccountError('Sign in to open your maps.',401);
     const participant=request.headers.get('X-Harmonious-Participant'),grantVersion=Number(request.headers.get('X-Harmonious-Grant-Version'));
     const facilitation=new FacilitationAPI(store,auth,env,session.actor,capabilities);
@@ -180,6 +185,16 @@ export async function handleAccountAPI(request,env,dependencies={}){
       if(path==='/api/facilitation'&&request.method==='GET')return accountResponse(await facilitation.list(),200,cookies);
       if(path.startsWith('/api/facilitation/')&&request.method==='POST')return accountResponse(await facilitation.command(path.slice('/api/facilitation/'.length),await accountBody(request)),200,cookies);
       throw new AccountError('Not found.',404);
+    }
+    if(path==='/api/auth/signout-others'&&request.method==='POST'){
+      const input=await accountBody(request,4096);
+      if(typeof input?.actorId!=='string'||!input.actorId||Object.keys(input).length!==1)
+        throw new AccountError('Confirm the current account before signing out other sessions.');
+      if(input.actorId!==session.actor.id)throw new AccountError('The signed-in account changed. Reopen Harmonious and try again.',409);
+      // Use only the token verified or rotated for this request. Never
+      // accept a token or sign-out scope from the body.
+      await auth.signOutOthers(session.accessToken);
+      return accountResponse({signedOutOthers:true},200,cookies);
     }
     if(path==='/api/activity'&&request.method==='GET'){const query=new URL(request.url).searchParams;return accountResponse(await handleActivity(store,session.actor,'list',{filter:query.get('filter')||'all',cursor:query.get('cursor')}),200,cookies);}
     if(['/api/activity/open','/api/activity/read','/api/activity/mute'].includes(path)&&request.method==='POST'){
@@ -201,5 +216,10 @@ export async function handleAccountAPI(request,env,dependencies={}){
     if(path==='/api/comparisons'&&request.method==='POST')return accountResponse(await startAccountComparison(store,session.actor.id,await accountBody(request,4096),capabilities),200,cookies);
     if(path==='/api/workspace'&&request.method==='PUT'){const input=await accountBody(request);return accountResponse(await saveAccountChanges(store,session.actor.id,input.changes,capabilities),200,cookies);}
     throw new AccountError('Not found.',404);
-  }catch(error){return accountResponse({error:error instanceof AccountError?error.message:'The service is temporarily unavailable. Your unsaved work is still on this page.',...(error.code==='CLIENT_UPDATE_REQUIRED'?{code:error.code,requiredCapability:error.requiredCapability}:{})},error.status||503,cookies);}
+  }catch(error){
+    const data={error:error instanceof AccountError?error.message:'The service is temporarily unavailable. Your unsaved work is still on this page.'};
+    if(error.code==='CLIENT_UPDATE_REQUIRED')Object.assign(data,{code:error.code,requiredCapability:error.requiredCapability});
+    if(error instanceof AccountError&&error.status===429&&Number.isInteger(error.retryAfterSeconds))data.retryAfterSeconds=error.retryAfterSeconds;
+    return accountResponse(data,error.status||503,cookies);
+  }
 }

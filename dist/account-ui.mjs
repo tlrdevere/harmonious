@@ -1,4 +1,5 @@
 import {HomeUI,betaSignupNotice} from './home-ui.mjs';
+import {installAccountAccess} from './account-access-ui.mjs';
 import {installSharingReview} from './sharing-review-ui.mjs';
 import {FacilitatorUI} from './facilitator-ui.mjs';
 import {detachQuestionnaire} from './questionnaire-model.mjs';
@@ -15,7 +16,7 @@ const accountOption=(value,label)=>{const o=document.createElement('option');o.v
 export class AccountWorkspace{
   constructor(controller){
     this.controller=controller;this.actor=null;this.baseline=new Map();this.revisions={};this.ownedKeys=[];this.timer=null;this.draftTimer=null;this.saving=false;this.blocked=false;this.loading=false;
-    this.authIntent='signin';this.authEpoch=0;this.pendingCode=null;this.codeCooldowns=new Map();this.sending=false;this.verifying=false;
+    this.authIntent='signin';this.authEpoch=0;this.pendingCode=null;this.codeCooldowns=new Map();this.verifyCooldowns=new Map();this.sending=false;this.verifying=false;
     this.mount();this.install();this.facilitator=new FacilitatorUI(this);this.activity=new ActivityUI(this);
   }
   mount(){
@@ -30,7 +31,30 @@ export class AccountWorkspace{
         <input id="account-name" autocomplete="nickname" maxlength="100" aria-describedby="account-name-help account-signup-help">
         <p class="field-help" id="account-name-help">Everyone in the beta can see this name, even if you keep your maps private. You can change it later. Your email stays private.</p>
       </div>
-      <label for="account-email">Email address</label><input id="account-email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required maxlength="254"><div id="account-challenge"></div><button class="primary" id="account-send" type="submit">Email me a sign-in code</button></form><form id="account-code-form" hidden><p id="account-code-destination" class="field-help"></p><label for="account-code">Code from your email</label><input id="account-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" required><button class="primary" id="account-verify" type="submit">Verify code and sign in</button><div class="account-code-actions"><button id="account-resend" type="button">Resend code</button><button id="account-change-email" type="button" class="text-button">Change email</button></div></form><p id="account-code-wait" class="field-help"></p><p id="account-feedback" role="status" aria-live="polite">Opening your account…</p></section>`;
+      <label for="account-email">Email address</label>
+      <input id="account-email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required maxlength="254" pattern=".+@.+[.].+">
+      <div id="account-challenge"></div>
+      <button class="primary" id="account-send" type="submit" aria-describedby="account-code-wait">Email me a sign-in code</button>
+      <button class="text-button" id="account-use-code" type="button">I already have a code</button>
+    </form>
+    <form id="account-code-form" hidden>
+      <p id="account-code-destination" class="field-help"></p>
+      <label for="account-code">Code from your email</label>
+      <input id="account-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10" required aria-describedby="account-code-destination account-verify-wait account-feedback">
+      <p id="account-verify-wait" class="field-help" hidden></p>
+      <button class="primary" id="account-verify" type="submit" aria-describedby="account-verify-wait">Verify code and sign in</button>
+      <div class="account-code-actions">
+        <button id="account-resend" type="button" aria-describedby="account-code-wait">Resend code</button>
+        <button id="account-change-email" type="button" class="text-button">Change email</button>
+      </div>
+    </form>
+    <p id="account-code-wait" class="field-help"></p>
+    <p id="account-feedback" role="status" aria-live="polite">Opening your account…</p>
+    <details id="account-access-help">
+      <summary>Trouble signing in?</summary>
+      <p>Check the address and your spam folder. Use the newest code. If it expired, choose <strong>Resend code</strong> when the wait ends.</p>
+      <p>To open your saved maps, use the email you signed up with. If you lost access to that inbox, recover it through your email provider. A different email opens a separate account.</p>
+    </details></section>`;
     topbar.after(panel);
     const controls=document.createElement('details');controls.className='account-controls account-menu';
     controls.innerHTML='<summary aria-labelledby="account-display account-menu-label"><span id="account-display">Account</span><span hidden id="account-menu-label">Account menu</span></summary><div class="account-menu-content"><button id="account-signout" type="button">Sign out</button></div>';
@@ -65,11 +89,14 @@ export class AccountWorkspace{
     accountUI('account-email-form').onsubmit=e=>{e.preventDefault();this.sendCode();};accountUI('account-code-form').onsubmit=e=>{e.preventDefault();this.verifyCode();};
     accountUI('account-change-email').onclick=()=>{if(!this.cancelAuthAttempt())return;accountUI('account-feedback').textContent='Enter the email address you want to use.';accountUI('account-email').focus();};
     accountUI('account-resend').onclick=()=>this.sendCode(true);
+    accountUI('account-use-code').onclick=()=>this.useExistingCode();
+    accountUI('account-code').oninput=()=>accountUI('account-code').removeAttribute('aria-invalid');
     for(const intent of ['signin','signup'])accountUI('account-intent-'+intent).onclick=()=>this.setAuthIntent(intent);
     accountUI('account-email').addEventListener('input',()=>this.renderAuth());
     accountUI('account-signout').onclick=()=>this.signOut();
     this.testAccounts=new TestAccountsUI(this);
-    installSharingReview(this,controls.querySelector('.account-menu-content'));
+    installAccountAccess(this,menu);
+    installSharingReview(this,menu);
     this.home=new HomeUI(this,panel);
     this.renderAuth();
     const rename=document.createElement('button');rename.id='change-display-name';rename.type='button';rename.textContent='Change display name';controls.querySelector('.account-menu-content').prepend(rename);
@@ -157,7 +184,13 @@ export class AccountWorkspace{
     const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1, questionnaire-v1, '+LARGE_LIBRARY_CAPABILITY+', '+LARGE_ROSTER_CAPABILITY+', '+SCOPED_RECORDS_CAPABILITY,...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)});
     let data;try{data=await response.json();}catch{throw Error('The service could not be reached. Your work is still on this page.');}
     if(delegated&&epoch!==this.facilitator.epoch)throw Error('Participant context changed.');
-    if(!response.ok){const error=Error(data.error||'Please try again.');error.status=response.status;error.code=data.code;if(error.code==='CLIENT_UPDATE_REQUIRED'){this.blocked=true;this.controller.message(error.message);this.status('Update needed · Your work is still on this page');}throw error;}return data;
+    if(!response.ok){
+      const error=Error(data.error||'Please try again.');error.status=response.status;error.code=data.code;
+      if(response.status===429)error.retryAfterSeconds=data.retryAfterSeconds;
+      if(error.code==='CLIENT_UPDATE_REQUIRED'){this.blocked=true;this.controller.message(error.message);this.status('Update needed · Your work is still on this page');}
+      throw error;
+    }
+    return data;
   }
   async startComparison(aMapId,bMapId){
     await this.save();
@@ -249,33 +282,58 @@ export class AccountWorkspace{
     // A verification response sets cookies: do not offer a competing identity
     // change until that request has finished. Code sends may be abandoned safely.
     if(this.verifying||this.testAccounts?.signingIn)return false;
-    this.authEpoch++;this.pendingCode=null;accountUI('account-code').value='';this.renderAuth();return true;
+    this.authEpoch++;this.pendingCode=null;
+    accountUI('account-code').value='';accountUI('account-code').removeAttribute('aria-invalid');
+    accountUI('account-access-help').open=false;this.renderAuth();return true;
   }
   setAuthIntent(intent){
     if(!['signin','signup'].includes(intent)||!this.cancelAuthAttempt())return;
     this.authIntent=intent;if(this.testAccounts?.testLogin)this.testAccounts.switchLogin(false);
     this.renderAuth();accountUI('account-feedback').textContent='';accountUI(intent==='signup'?'account-name':'account-email').focus();
   }
+  useExistingCode(){
+    if(this.authIntent!=='signin'||this.pendingCode||this.sending||this.verifying||this.testAccounts?.testLogin||this.testAccounts?.signingIn)return;
+    if((this.signup?.turnstile&&!this.challenge.token)||!accountUI('account-email-form').reportValidity())return;
+    // An interrupted sign-in can reuse the code already sent to this address.
+    // The server still has to verify it before opening a session.
+    const email=accountUI('account-email').value.trim().toLowerCase();
+    this.pendingCode=Object.freeze({email,intent:'signin'});
+    accountUI('account-code').value='';
+    accountUI('account-feedback').textContent='Use the latest code for this address. No new email was sent.';
+    this.renderAuth();accountUI('account-code').focus();
+  }
+  retryDeadline(seconds){
+    return Date.now()+1000*(Number.isInteger(seconds)&&seconds>=1&&seconds<=3600?seconds:60);
+  }
   renderAuth(){
     const test=!!this.testAccounts?.testLogin,signup=this.authIntent==='signup',pending=this.pendingCode,locked=this.verifying||!!this.testAccounts?.signingIn;
-    const email=pending?.email||accountUI('account-email').value.trim().toLowerCase(),wait=Math.max(0,Math.ceil(((this.codeCooldowns.get(email)||0)-Date.now())/1000));
+    const email=pending?.email||accountUI('account-email').value.trim().toLowerCase();
+    const remaining=deadlines=>Math.max(0,Math.ceil(((deadlines.get(email)||0)-Date.now())/1000));
+    const wait=remaining(this.codeCooldowns),verifyWait=pending?remaining(this.verifyCooldowns):0;
     accountUI('account-intents').hidden=test;accountUI('account-challenge').hidden=test;accountUI('account-name-group').hidden=!signup;accountUI('account-name').required=signup&&!test;accountUI('account-name').disabled=!signup||locked||this.sending;
     accountUI('account-email-form').hidden=test||!!pending;accountUI('account-code-form').hidden=test||!pending;
     accountUI('account-email').disabled=locked||this.sending;accountUI('account-code').disabled=locked||this.sending;
     accountUI('account-intro').textContent=test?'Use the login details your test organizer gave you.':signup?'Create your account with an email code. No password to remember.':'Sign in with a code sent to your email. No password to remember.';
     for(const intent of ['signin','signup']){const button=accountUI('account-intent-'+intent);button.setAttribute('aria-pressed',String(intent===this.authIntent));button.disabled=locked;}
     const challengeNeeded=!!this.signup?.turnstile&&!this.challenge.token;
+    accountUI('account-access-help').hidden=test;
+    accountUI('account-use-code').hidden=signup||test;
+    accountUI('account-use-code').disabled=locked||this.sending||!!pending||challengeNeeded||!accountUI('account-email').validity.valid;
     accountUI('account-send').disabled=locked||this.sending||wait>0||challengeNeeded;
     accountUI('account-send').textContent=signup?'Email me an account code':'Email me a sign-in code';
-    accountUI('account-resend').disabled=locked||this.sending||wait>0||challengeNeeded;accountUI('account-verify').disabled=locked||this.sending||!pending;accountUI('account-change-email').disabled=locked;
+    accountUI('account-resend').disabled=locked||this.sending||!pending||wait>0||challengeNeeded;
+    accountUI('account-verify').disabled=locked||this.sending||!pending||verifyWait>0;accountUI('account-change-email').disabled=locked;
     accountUI('account-code-destination').textContent=pending?'Enter the code sent to '+pending.email+'.':'';
     const waitLabel=accountUI('account-code-wait');waitLabel.textContent=wait?`You can request another code in ${wait} second${wait===1?'':'s'}.`:'';waitLabel.hidden=test||!wait;
+    const verifyLabel=accountUI('account-verify-wait');
+    verifyLabel.textContent=verifyWait?`You can try your code again in ${verifyWait} second${verifyWait===1?'':'s'}.`:'';
+    verifyLabel.hidden=test||!verifyWait;
     if(this.testAccounts)this.testAccounts.switchButton.disabled=locked;
     if(this.home)this.home.back.disabled=locked;
-    clearTimeout(this.codeCooldownTimer);if(wait&&!test)this.codeCooldownTimer=setTimeout(()=>this.renderAuth(),1000);
+    clearTimeout(this.codeCooldownTimer);if((wait||verifyWait)&&!test&&!this.home?.card.hidden)this.codeCooldownTimer=setTimeout(()=>this.renderAuth(),1000);
   }
   async sendCode(resend=false){
-    if(this.sending||this.verifying||this.testAccounts?.testLogin)return;
+    if(this.sending||this.verifying||this.testAccounts?.testLogin||!!this.pendingCode!==resend)return;
     const attempt=resend?this.pendingCode:{email:accountUI('account-email').value.trim().toLowerCase(),intent:this.authIntent,...(this.authIntent==='signup'?{name:accountUI('account-name').value.trim()}:{})};
     if(!attempt||(!resend&&!accountUI('account-email-form').reportValidity()))return;
     if((this.codeCooldowns.get(attempt.email)||0)>Date.now()){this.renderAuth();return;}
@@ -283,31 +341,63 @@ export class AccountWorkspace{
     const epoch=this.authEpoch,body={...attempt,...(this.signup?.turnstile?{captchaToken:this.challenge.token}:{})};
     this.sending=true;this.renderAuth();accountUI('account-feedback').textContent='Sending your code…';
     try{
-      const data=await this.request('/api/auth/code',body),seconds=Number.isFinite(data.resendAfterSeconds)?Math.max(1,Math.min(3600,data.resendAfterSeconds)):60;
-      this.codeCooldowns.set(attempt.email,Date.now()+seconds*1000);
+      const data=await this.request('/api/auth/code',body);
+      this.codeCooldowns.set(attempt.email,this.retryDeadline(data.resendAfterSeconds));
       if(epoch!==this.authEpoch)return;
-      this.pendingCode=Object.freeze({...attempt});accountUI('account-email').value=attempt.email;accountUI('account-code').value='';accountUI('account-feedback').textContent=data.message;
-    }catch(error){if(error.status===429)this.codeCooldowns.set(attempt.email,Date.now()+60000);if(epoch===this.authEpoch)accountUI('account-feedback').textContent=error.message;}
+      this.pendingCode=Object.freeze({...attempt});accountUI('account-email').value=attempt.email;
+      accountUI('account-code').value='';accountUI('account-code').removeAttribute('aria-invalid');
+      accountUI('account-feedback').textContent=data.message;
+    }catch(error){
+      if(error.status===429)this.codeCooldowns.set(attempt.email,this.retryDeadline(error.retryAfterSeconds));
+      if(epoch===this.authEpoch)accountUI('account-feedback').textContent=error.status?error.message:'Could not reach Harmonious. Check your connection and try again.';
+    }
     finally{this.sending=false;this.challenge.reset();this.renderAuth();if(epoch===this.authEpoch&&this.pendingCode)accountUI('account-code').focus();}
   }
   async verifyCode(){
     if(this.verifying||this.sending||!this.pendingCode||this.testAccounts?.testLogin||!accountUI('account-code-form').reportValidity())return;
+    if((this.verifyCooldowns.get(this.pendingCode.email)||0)>Date.now()){this.renderAuth();return;}
     const pending=this.pendingCode,epoch=this.authEpoch,code=accountUI('account-code').value.trim();this.verifying=true;this.renderAuth();accountUI('account-feedback').textContent='Checking your code…';
-    try{await this.request('/api/auth/verify',{email:pending.email,code});if(epoch!==this.authEpoch)return;accountUI('account-code').value='';await this.initialize();}
-    catch(error){if(epoch===this.authEpoch)accountUI('account-feedback').textContent=error.message;}
-    finally{this.verifying=false;this.renderAuth();}
+    try{
+      await this.request('/api/auth/verify',{email:pending.email,code});
+      if(epoch!==this.authEpoch)return;
+      this.pendingCode=null;accountUI('account-code').value='';await this.initialize();
+    }catch(error){
+      if(error.status===429)this.verifyCooldowns.set(pending.email,this.retryDeadline(error.retryAfterSeconds));
+      if(epoch!==this.authEpoch)return;
+      if(error.status===400)accountUI('account-code').setAttribute('aria-invalid','true');
+      accountUI('account-feedback').textContent=error.status?error.message:'Could not reach Harmonious. Check your connection and try again.';
+    }finally{
+      this.verifying=false;this.renderAuth();
+      if(epoch===this.authEpoch&&!this.home.card.hidden)accountUI(this.pendingCode?'account-code':'account-email').focus();
+    }
   }
   async initialize(){
     const c=this.controller,previousReady=c.ready;clearTimeout(this.timer);this.loading=true;c.ready=false;
+    // Credentials were already accepted. A failed load should retry the
+    // session and workspace, without asking for a spent code or password.
+    const signingIn=this.verifying||this.testAccounts.signingIn;
+    if(signingIn){this.home.show('loading');accountUI('home-status').textContent='Opening your account…';}
     try{
-      const session=await this.request('/api/session');this.signup=session.signup;this.testAccounts.session(session);this.facilitator?.session(session);
+      const session=await this.request('/api/session');this.signup=session.signup;this.testAccount=!!session.testAccount;this.testAccounts.session(session);this.facilitator?.session(session);
       this.renderAuth();
-      if(!session.actor){document.body.classList.add('account-locked');this.home.signedOut();this.status('Sign in to open your maps');return;}
+      if(!session.actor){
+        document.body.classList.add('account-locked');
+        if(signingIn){
+          this.home.show('auth');
+          accountUI('account-feedback').textContent='Your session could not start. Check that cookies are allowed for this site, then sign in again.';
+        }else this.home.signedOut();
+        this.status('Sign in to open your maps');return;
+      }
       const data=await this.request('/api/workspace'),restoreDestination=this.home.hasDestination();c.message();if(this.accept(data,true)===false){c.ready=previousReady;return;}this.blocked=false;
       this.authEpoch++;this.pendingCode=null;accountUI('account-code').value='';accountUI('account-name').value='';clearTimeout(this.codeCooldownTimer);
       document.body.classList.remove('account-locked');accountUI('account-display').textContent=this.actor.name;accountUI('account-feedback').textContent='';this.facilitator?.render();this.status();
       this.home.signedIn(restoreDestination);
-    }catch(error){this.home.unavailable(error.message);accountUI('account-feedback').textContent=error.message;c.message(error.message);this.status('Account unavailable');}
+    }catch(error){
+      const message=error instanceof TypeError?'Could not reach Harmonious. Check your connection and try again.':error.message;
+      this.home.unavailable(message);
+      if(!accountUI('home-retry').hidden)accountUI('home-retry').focus();
+      accountUI('account-feedback').textContent=message;c.message(message);this.status('Account unavailable');
+    }
     finally{this.loading=false;this.activity?.sync();}
   }
   accept(data,reset=false){
@@ -419,7 +509,7 @@ export class AccountWorkspace{
       if(file.size>2_000_000)throw Error('This file exceeds the 2 MB import limit.');const source=validateWorkspace(JSON.parse(await file.text()));
       if(!confirm(`Import ${source.maps.length} maps as private copies owned by you? The original file keeps its participant identities and co-signs; those will not be recorded as authenticated choices.`))return;
       if(!c.editor.beforeLeave())return;c.captureActive();const candidate=accountClone(c.workspace),mapping=new Map();
-      for(const original of source.maps){const map=detachQuestionnaire(accountClone(original));map.id=newId('map');mapping.set(original.id,map.id);map.name=map.name.slice(0,88)+' (imported)';map.ownerId=this.actor.id;map.person=this.actor.name;map.visibility='private';delete map.unavailable;delete map.interactionApplications;map.revision=1;map.updatedAt=new Date().toISOString();for(const n of map.nodes){delete n.ideaId;delete n.ideaVersion;delete n.copiedFrom;delete n.reuseMode;if(original.ownerId!==this.actor.id)n.confidence=null;}candidate.maps.push(map);synchronizeIdeas(candidate,map);}
+      for(const original of source.maps){const map=detachQuestionnaire(accountClone(original));map.id=newId('map');mapping.set(original.id,map.id);map.name=map.name.slice(0,88)+' (imported)';map.ownerId=this.actor.id;map.person=this.actor.name;map.visibility='private';delete map.unavailable;delete map.interactionApplications;map.revision=1;map.updatedAt=new Date().toISOString();for(const n of map.nodes){delete n.ideaId;delete n.ideaVersion;delete n.copiedFrom;delete n.deletedSource;delete n.reuseMode;if(original.ownerId!==this.actor.id)n.confidence=null;}candidate.maps.push(map);synchronizeIdeas(candidate,map);}
       // Historical judgments remain in the original backup. Importing a map
       // does not assert a fresh comparison against possibly changed sources.
       validateWorkspace(candidate);c.workspace=candidate;c.loadMap(mapping.values().next().value);c.populateMaps();c.markDirty();c.message('Private map copies imported. Your original file retains the earlier comparisons, arguments, participant identities, and co-signs.');

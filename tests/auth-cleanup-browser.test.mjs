@@ -16,6 +16,7 @@ const users=new Map([[existing.email,existing],[pending.email,pending]]),session
 await accountWorkspace(store,{id:existing.id,name:'Saved display name'});
 await edit(store,{id:existing.id},w=>{w.maps[0].name='Returning map';});
 const initial=(await accountWorkspace(store,{id:existing.id})).workspace,map=initial.maps[0];
+const revoked=new Set();
 const authFetch=async(url,options)=>{
  const path=new URL(url).pathname.replace('/auth/v1/',''),body=options.body?JSON.parse(options.body):null;
  if(path==='otp'){
@@ -33,7 +34,15 @@ const authFetch=async(url,options)=>{
   user.email_confirmed_at||='2026-10-23';const token=crypto.randomUUID();sessions.set(token,user);return Response.json({user,access_token:token,refresh_token:token,expires_in:3600});
  }
  if(path==='user'){const user=sessions.get(options.headers.authorization?.replace('Bearer ',''));return Response.json(user||{},{status:user?200:401});}
- if(path==='logout'){sessions.delete(options.headers.authorization?.replace('Bearer ',''));return Response.json({});}
+ if(path==='logout'){
+  const current=options.headers.authorization?.replace('Bearer ',''),scope=new URL(url).searchParams.get('scope');
+  if(scope==='others'){
+   for(const [token,user] of sessions)if(token!==current&&sessions.get(current)===user)revoked.add(token);
+  }else if(scope==='local')sessions.delete(current);
+  else throw Error('Unexpected sign-out scope');
+  return new Response(null,{status:204});
+ }
+ if(path==='token'&&revoked.has(body.refresh_token))return Response.json({},{status:400});
  if(path==='token'){const user=sessions.get(body.refresh_token);return user?Response.json({user,access_token:body.refresh_token,refresh_token:body.refresh_token,expires_in:3600}):Response.json({},{status:400});}
  throw Error('Unexpected Auth request '+path);
 };
@@ -59,6 +68,7 @@ try{
  const pilotDialog=page=>page.locator('#questionnaire-dialog[open]').getByRole('heading',{name:'Worldview questionnaire',exact:true});
  const checkSignup=async(page,mode)=>{
   const help=page.locator('#account-signup-help');
+  assert(await page.locator('#account-use-code').isHidden());
   assert(await help.isVisible());
   const text=await help.innerText();
   assert.match(text,mode==='invite'?/invitation to join/i:/anyone can join.*verifying their email/i);
@@ -99,6 +109,8 @@ try{
  await entry.getByText('Enter your invited email to sign in, or choose Create account.',{exact:true}).waitFor();
  assert(await entry.locator('#account-signup-help').isHidden());
  assert(await entry.locator('#account-send').isDisabled());
+ await entry.locator('#account-email').fill(existing.email);
+ assert(await entry.locator('#account-use-code').isDisabled());
  await entry.locator('#home-back').click();await chooseFromHome(entry,'questionnaire');
  await checkSignup(entry,'invite');
  await entry.getByRole('button',{name:'Complete test challenge'}).click();
@@ -109,7 +121,9 @@ try{
  await send(page,' RETURNING@example.test ');assert.deepEqual(sends.at(-1),{email:existing.email,create_user:false});
  assert.match(await page.locator('#account-code-destination').textContent(),/returning@example.test/);assert(await page.locator('#account-resend').isDisabled());assert.equal(await page.locator('#account-code').getAttribute('autocomplete'),'one-time-code');
  await verify(page,'000000');await page.getByText('This code is invalid or expired. Request another code.',{exact:true}).waitFor();assert.equal(await page.locator('#account-code').inputValue(),'000000');
+ assert.equal(await page.locator('#account-code').getAttribute('aria-invalid'),'true');
  failVerify.set(existing.email,503);await verify(page);await page.getByText('Sign-in is temporarily unavailable. Please try again.',{exact:true}).waitFor();failVerify.delete(existing.email);
+ assert.equal(await page.locator('#account-code').getAttribute('aria-invalid'),null);
  let releaseVerify;holdVerify.set(existing.email,new Promise(r=>{releaseVerify=r;}));const beforeVerify=verifies.length;
  await page.locator('#account-code').fill('123456');await page.locator('#account-code-form').evaluate(form=>{form.requestSubmit();form.requestSubmit();});
  await page.waitForFunction(()=>document.getElementById('account-verify').disabled);assert(await page.locator('#account-change-email').isDisabled());assert(await page.locator('#account-intent-signup').isDisabled());assert(await page.getByRole('button',{name:'Use a test account',exact:true}).isDisabled());
@@ -118,6 +132,75 @@ try{
  await page.locator('body[data-presentation=outline]').waitFor();await page.locator('#map-heading').getByText('Returning map',{exact:true}).waitFor();assert.equal(new URL(page.url()).hash.includes('node=status'),true,'Sign-in keeps the selected node and presentation');
  await signout(page);await page.locator('#account-intent-signup').click();await page.locator('#account-name').fill('Unexpected replacement');await send(page,existing.email);await verify(page);await page.locator('#account-display').getByText('Saved display name',{exact:true}).waitFor();assert.equal((await store.snapshot()).records.filter(r=>r.kind==='map'&&r.ownerId===existing.id).length,1,'Duplicate signup reuses the private map');
  await page.reload();await page.locator('#account-display').getByText('Saved display name',{exact:true}).waitFor();
+
+ // Recover a code after a reload. No email or code is stored by the client.
+ const recovery=await makePage(320);
+ await recovery.goto(origin+'/#map='+map.id+'&node=status&layout=outline');await ready(recovery);
+ await send(recovery,existing.email);const sentBeforeReload=sends.length;
+ await recovery.reload();await ready(recovery);
+ const address=recovery.locator('#account-email'),useCode=recovery.locator('#account-use-code'),code=recovery.locator('#account-code');
+ assert.equal(await address.inputValue(),'');
+ assert(await useCode.isDisabled());assert(await recovery.locator('#account-verify').isDisabled());
+ await address.fill('bad@address');assert(await useCode.isDisabled());
+ await address.fill(existing.email);await useCode.press('Enter');
+ assert.equal(await recovery.evaluate(()=>document.activeElement.id),'account-code');
+ assert.equal(sends.length,sentBeforeReload);
+ const help=recovery.locator('#account-access-help');
+ await help.locator('summary').press('Enter');
+ assert.match(await help.innerText(),/spam.*expired.*Resend code.*email provider.*separate account/s);
+ await noOverflow(recovery);await help.locator('summary').press('Enter');
+
+ // Delivery and verification can have independent limits. Keep the typed code
+ // through a failed resend and enforce the wait for keyboard submissions too.
+ await recovery.route('**/api/auth/verify',route=>route.fulfill({status:429,json:{error:'Please wait before trying another code.',retryAfterSeconds:120}}),{times:1});
+ await verify(recovery);await recovery.locator('#account-verify-wait').waitFor();
+ const retry=recovery.locator('#account-verify'),resend=recovery.locator('#account-resend');
+ assert(await retry.isDisabled());assert(await resend.isEnabled());
+ await recovery.route('**/api/auth/code',route=>route.fulfill({status:429,json:{error:'Please wait before requesting another code.',retryAfterSeconds:180}}),{times:1});
+ await resend.press('Enter');await recovery.locator('#account-code-wait').waitFor();
+ assert.equal(await code.inputValue(),'123456');await noOverflow(recovery);
+ const beforeRetry=verifies.length;
+ await recovery.clock.fastForward(61000);assert(await retry.isDisabled());assert(await resend.isDisabled());
+ await recovery.locator('#account-code-form').evaluate(form=>form.requestSubmit());
+ await recovery.clock.fastForward(61000);assert(await retry.isEnabled());assert(await resend.isDisabled());
+ assert.equal(verifies.length,beforeRetry);
+
+ // Verification succeeded, but loading the workspace failed. Retry with the
+ // new session, without spending the same code twice or losing the deep link.
+ await recovery.route('**/api/workspace',route=>route.fulfill({status:503,json:{error:'Temporarily unavailable.'}}),{times:1});
+ await code.press('Enter');await recovery.locator('#home-retry').waitFor();
+ assert.equal(await recovery.evaluate(()=>document.activeElement.id),'home-retry');
+ assert.equal(await code.inputValue(),'');await recovery.keyboard.press('Enter');
+ await recovery.locator('#account-display').getByText('Saved display name',{exact:true}).waitFor();
+ await recovery.locator('#map-heading').getByText('Returning map',{exact:true}).waitFor();
+ assert(new URL(recovery.url()).hash.includes('node=status'));
+ assert.equal(sends.length,sentBeforeReload);assert.equal(verifies.length,beforeRetry+1);
+ // Two real browser cookie jars and a fictional Auth provider. Other
+ // sessions might keep working until the access cookie expires.
+ await recovery.locator('.account-menu > summary').click();
+ await recovery.locator('#account-access').click();
+ await recovery.locator('#signout-others').click();
+ await recovery.locator('#account-access-status').filter({hasText:/still signed in here/}).waitFor();
+ const getSession=async tab=>(await tab.context().request.get(origin+'/api/session')).json();
+ assert.equal((await getSession(page)).actor.id,existing.id);
+ for(const tab of [page,recovery])await tab.context().clearCookies({name:'harmonious-access'});
+ assert.equal((await getSession(page)).actor,null);
+ assert.equal((await page.context().request.get(origin+'/api/workspace')).status(),401);
+ assert.equal((await getSession(recovery)).actor.id,existing.id);
+ await recovery.reload();await recovery.locator('#map-heading').getByText('Returning map',{exact:true}).waitFor();
+ await page.close();await recovery.close();
+
+ // If a browser cannot retain the session, the workspace must stay locked.
+ const blocked=await makePage(390);
+ await blocked.goto(origin);await blocked.locator('#home-signin').click();await ready(blocked);
+ await send(blocked,existing.email);
+ await blocked.route('**/api/session',route=>route.fulfill({json:{actor:null,signup:{mode:'public'}}}),{times:1});
+ await verify(blocked);await blocked.getByText(/Check that cookies are allowed/).waitFor();
+ assert.equal(await blocked.locator('#account-code').inputValue(),'');
+ assert.equal(await blocked.locator('#account-email').inputValue(),existing.email);
+ assert.equal(await blocked.evaluate(()=>document.activeElement.id),'account-email');
+ assert(await blocked.locator('body.account-locked').count());
+ await blocked.close();
 
  const unknown=await makePage(390);await unknown.goto(origin+'/#comparison=not-visible&layout=outline');await ready(unknown);const beforeUnknown=await store.snapshot(),userCount=users.size;
  await send(unknown,'unknown@example.test');assert.match(await unknown.locator('#account-feedback').textContent(),/If this address can sign in/);assert.equal(users.size,userCount);assert.deepEqual(await store.snapshot(),beforeUnknown);assert(await unknown.locator('#account-intent-signup').isVisible());
@@ -173,6 +256,8 @@ try{
  assert.deepEqual(guestRequests,['/api/session'],'Choosing or previewing a questionnaire must not load account data');
  await signup.locator('#account-name').fill('Abandoned name');await signup.locator('#account-email').fill('abandoned@example.test');
  await signup.getByRole('button',{name:'Use a test account',exact:true}).click();
+ assert(await signup.locator('#account-access-help').isHidden());
+ assert(await signup.locator('#account-use-code').isHidden());
  assert(await signup.locator('#account-signup-help').isHidden());
  await signup.locator('#test-username').fill('discarded');await signup.locator('#test-password').fill('discarded');
  await signup.locator('#home-back').click();
@@ -289,5 +374,5 @@ try{
  await send(reader,pending.email);await verify(reader);
  await reader.locator('#outline-source').waitFor();
  assert((await reader.locator('#reference-detail').innerText()).includes(node.title));
- assert.deepEqual(errors,[]);console.log('Authentication browser: signed-out home, pilot preview, starter choices, draft selection and resumption, authenticated discovery, email-only sign-in, explicit signup, canonical names, immutable resend/verify, cooldown/errors, stale sends, duplicate submissions, test-flow switching, destination restoration, unknown-account protection and mobile layouts passed.');
+ assert.deepEqual(errors,[]);console.log('Authentication browser: signed-out home, pilot preview, starter choices, draft selection and resumption, authenticated discovery, email-only sign-in, explicit signup, canonical names, immutable resend/verify, interrupted codes, throttling, session retries, stale sends, duplicate submissions, test-flow switching, destination restoration, unknown-account protection and mobile layouts passed.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

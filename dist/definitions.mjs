@@ -25,7 +25,8 @@ export function makeDefinition(ws,input,actor,old=null){
   const versions=old?[...old.versions]:[];
   if(!old||input.title!==undefined)versions.push({version:versions.length+1,title:input.title?.trim()||'',body:input.body?.trim()||'',createdAt:new Date().toISOString()});
   const d={id:old?.id||'definition-'+crypto.randomUUID(),authorId:actor,type:old?.type||input.type,status:input.status||old?.status||'active',versions};
-  if(old?.copiedFrom||input.copiedFrom)d.copiedFrom=structuredClone(old?.copiedFrom||input.copiedFrom);
+  if(old?.deletedSource===true)d.deletedSource=true;
+  else if(old?.copiedFrom||input.copiedFrom)d.copiedFrom=structuredClone(old?.copiedFrom||input.copiedFrom);
   validateDefinitions({...ws,definitions:[...(ws.definitions||[]).filter(e=>e.id!==d.id),d]});validateDefinitionEdit(old,d,actor);return d;
 }
 export function validDefinitionOrigin(ref,actor){return ref&&typeof ref.definitionId==='string'&&ref.definitionId.length>0&&ref.definitionId.length<=200&&typeof ref.authorId==='string'&&ref.authorId!==actor&&['definition','standard','principle','belief','other'].includes(ref.type)&&Number.isSafeInteger(ref.version)&&ref.version>0&&typeof ref.title==='string'&&ref.title.trim().length>0&&ref.title.length<=200&&typeof ref.body==='string'&&ref.body.trim().length>0&&ref.body.length<=10000;}

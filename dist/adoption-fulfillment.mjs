@@ -70,6 +70,7 @@ export async function prepareAdoption(ws,input,actor){
     check(destination.questionnaire?.status!=='draft','Finish the questionnaire before adding nodes to this map.');
     const parent=destination.nodes.find(n=>n.id===input.parentId);check(parent,'Choose a parent in your comparison map.');
     node={...clone(preview.sourceNode),id:'node-'+crypto.randomUUID(),parent:parent.id,title:(input.title??preview.sourceNode.title).trim(),summary:(input.summary??preview.sourceNode.summary).trim(),details:(input.details??preview.sourceNode.details).trim(),kind:input.kind||preview.sourceNode.kind,confidence:null,structuralType:'nesting',reuseMode:'adapted',copiedFrom:{ideaId:preview.sourceNode.ideaId,version:preview.sourceNode.ideaVersion,mapId:preview.sourceMap.id,nodeId:preview.sourceNode.id}};
+    delete node.deletedSource;
     delete node.questionnaireItem;
     delete node.questionnaireRating;
     check(node.title.length>0&&node.title.length<=200&&node.summary.length<=10000&&node.details.length<=10000,'Use a title of 1–200 characters and explanations up to 10,000 characters.');delete node.ideaId;delete node.ideaVersion;destination.nodes.push(node);destination.revision++;destination.updatedAt=new Date().toISOString();synchronizeIdeas(candidate,destination);

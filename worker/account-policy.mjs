@@ -268,7 +268,18 @@ export function validateAccountChanges(snapshot,actorId,input,{allowMapDeletion=
   check(candidate.participants.some(p=>p.id===actorId),'Account profile is missing.');
   for(const change of input){
     const {kind,value}=change,old=snapshot.records.find(r=>r.kind===kind&&r.id===change.id)?.value;
-    if(kind==='definition')validateDefinitionEdit(old,value,actorId);
+    // Only the account erasure process may retire an attribution. Copying,
+    // importing or editing a node cannot claim a former member as its source.
+    if(kind==='definition') {
+      check(value.deletedSource===old?.deletedSource,'Definition attribution cannot change.',403);
+      validateDefinitionEdit(old,value,actorId);
+    }
+    if(kind==='map'){
+      const retired=new Set((old?.nodes||[]).filter(n=>n.deletedSource===true).map(n=>n.id));
+      for(const node of value.nodes){
+        check(retired.has(node.id)?node.deletedSource===true&&!node.copiedFrom:node.deletedSource===undefined,'Node attribution cannot change.',403);
+      }
+    }
     if(kind==='discussion'){
       const newRecordIds=input.filter(c=>c.kind==='discussion'&&!snapshot.records.some(r=>r.kind==='discussion'&&r.id===c.id)).map(c=>c.id);
       try{validateDiscussionEdit(candidate,old,value,actorId,{newRecordIds});}catch(error){throw new AccountError(error.message,error.status||403);}

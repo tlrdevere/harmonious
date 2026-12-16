@@ -68,6 +68,10 @@ body.accounts.account-locked {display:block;overflow:auto;height:auto;min-height
 .account-intents button,.account-code-actions button {border-radius:24px}
 .account-intents button[aria-pressed=true] {background:var(--ink);border-color:var(--ink)}
 #account-feedback {color:var(--accent);margin:12px 0;font-size:15px}
+#account-access-help {border-top:1px solid var(--line);margin-top:12px}
+#account-access-help summary {padding:12px 0;min-height:44px;cursor:pointer;color:var(--accent);font-weight:600}
+#account-access-help p {margin-bottom:10px;font-size:.925rem}
+#account-verify-wait {color:var(--ink)}
 #account-challenge {max-width:100%;overflow:auto}
 @media(max-height:860px) and (min-width:761px){
   .account-card {margin-top:16px;padding:20px}

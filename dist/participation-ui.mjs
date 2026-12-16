@@ -1,3 +1,4 @@
+import {DELETED_SOURCE_NAME} from './account-model.mjs';
 import {ComparisonCanvas} from './compare-canvas.mjs';
 import {referenceLocation} from './interaction-nodes-ui.mjs';
 import {NODE_KINDS,frameOf} from './model.mjs';
@@ -77,7 +78,8 @@ export class ParticipationUI{
     const idea=this.workspace.ideas.find(i=>i.id===node.ideaId),latest=idea.versions.at(-1),counts=nodeEndorsements(this.index,node);host.append(adEl('p',`Wording version ${node.ideaVersion}`,'wording-version'));
     if(latest.version!==node.ideaVersion){host.append(adEl('p',`A newer version (${latest.version}) is available. Existing co-signs stay with their recorded wording.`,'review-warning'));}
     if(idea.originMapId!==map.id||idea.originNodeId!==node.id||latest.version!==node.ideaVersion){const original=this.workspace.maps.find(m=>m.id===idea.originMapId);if(original?.nodes.some(n=>n.id===idea.originNodeId)){const button=adEl('button',`Open original in ${original.name}`,'text-button');button.onclick=()=>this.openMap(original.id,idea.originNodeId);host.append(button);}}
-    if(node.copiedFrom){const original=this.workspace.maps.find(m=>m.id===node.copiedFrom.mapId);host.append(adEl('p',`${node.reuseMode==='linked'?'Shared from':'Adapted from'} ${original?.name||'an earlier source map'}.`,'field-help'));}
+    if(node.deletedSource===true)host.append(adEl('p','Copied from '+DELETED_SOURCE_NAME+'.','field-help'));
+    else if(node.copiedFrom){const original=this.workspace.maps.find(m=>m.id===node.copiedFrom.mapId);host.append(adEl('p',`${node.reuseMode==='linked'?'Shared from':'Adapted from'} ${original?.name||'an earlier source map'}.`,'field-help'));}
     supporters.append(adEl('strong',`${counts.current.size} current ${counts.current.size===1?'co-sign':'co-signs'}`),adEl('p',counts.current.size?this.names(counts.current):'No current co-signs yet.'));
     if(counts.review.size)supporters.append(adEl('p',`${counts.review.size} need review: ${this.names(counts.review)}`,'review-warning'));
     if(counts.current.has(this.actorId)){const b=adEl('button','Review or withdraw my co-signs','text-button');b.onclick=()=>{this.history=true;this.renderExplore();};supporters.append(b);}

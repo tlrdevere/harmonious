@@ -1,5 +1,24 @@
 import {AccountError} from './account-policy.mjs';
 import {TEST_ACCOUNT_DOMAIN,isTestUser,testCredentials,testEmail} from './test-accounts.mjs';
+// Forward a bounded duration, never the provider's error text or raw headers.
+function throttled(response,message){
+  const hint=response.headers.get('Retry-After')?.trim();
+  let seconds=60;
+  if(hint&&/^\d+$/.test(hint))seconds=Number(hint);
+  else if(hint){
+    const date=new Date(hint);
+    if(Number.isFinite(date.getTime())&&date.toUTCString()===hint)seconds=Math.ceil((date.getTime()-Date.now())/1000);
+  }
+  const error=new AccountError(message,429);
+  error.retryAfterSeconds=Math.max(1,Math.min(3600,seconds));
+  return error;
+}
+async function issuedSession(response){
+  const session=await response.json().catch(()=>null);
+  if(!session?.user||![session.access_token,session.refresh_token].every(token=>typeof token==='string'&&token.length))
+    throw new AccountError('Sign-in is temporarily unavailable. Please try again.',503);
+  return session;
+}
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function accountConfiguration(env){
   if(!env.APP_ORIGIN||!env.SUPABASE_URL||!env.SUPABASE_PUBLISHABLE_KEY||!env.SUPABASE_SECRET_KEY)return false;
@@ -47,17 +66,20 @@ export class AccountAuth{
   }
   async signInTest(input){
     const {username,password}=testCredentials(input),response=await this.call('token?grant_type=password',{email:testEmail(username),password});
-    if(!response.ok)throw new AccountError(response.status===429?'Please wait before trying again.':response.status>=500?'Test sign-in is temporarily unavailable.':'The test username or password is incorrect.',response.status===429?429:response.status>=500?503:400);
-    const session=await response.json();if(!isTestUser(session.user)||session.user.email!==testEmail(username))throw new AccountError('The test username or password is incorrect.',400);
+    if(response.status===429)throw throttled(response,'Please wait before trying again.');
+    if(!response.ok)throw new AccountError(response.status>=500?'Test sign-in is temporarily unavailable.':'The test username or password is incorrect.',response.status>=500?503:400);
+    const session=await issuedSession(response);
+    if(!isTestUser(session.user)||session.user.email!==testEmail(username))throw new AccountError('The test username or password is incorrect.',400);
     return {actor:this.actor(session.user),cookies:this.cookies(session)};
   }
   async identify(request){
     const [access,refresh]=this.tokens(request);let response;
-    if(access){response=await this.call('user',undefined,access);if(response.ok)return {actor:this.actor(await response.json()),cookies:[]};if(response.status!==401&&response.status!==403)throw new AccountError('Sign-in is temporarily unavailable.',503);}
+    if(access){response=await this.call('user',undefined,access);if(response.ok)return {actor:this.actor(await response.json()),cookies:[],accessToken:access};if(response.status!==401&&response.status!==403)throw new AccountError('Sign-in is temporarily unavailable.',503);}
     if(!refresh)return {actor:null,cookies:[]};
     response=await this.call('token?grant_type=refresh_token',{refresh_token:refresh});
     if(!response.ok){if(response.status>=500||response.status===429)throw new AccountError('Sign-in is temporarily unavailable.',503);return {actor:null,cookies:this.cookies()};}
-    const session=await response.json();return {actor:this.actor(session.user),cookies:this.cookies(session)};
+    const session=await issuedSession(response);
+    return {actor:this.actor(session.user),cookies:this.cookies(session),accessToken:session.access_token};
   }
   async requestCode(input,request){
     const intent=input?.intent;
@@ -70,13 +92,14 @@ export class AccountAuth{
     // Harmonious profiles remain authoritative even after duplicate signup.
     const response=await this.call('otp',{email,create_user:intent==='signup',...(intent==='signup'?{data:{display_name:name}}:{})});
     if(!response.ok){
+      if(response.status===429)throw throttled(response,'Please wait before requesting another code.');
       const error=await response.json().catch(()=>({}));
       const code=error.code||error.error_code;
       // Auth's OTP endpoint uses this precise response for a nonexistent user
       // when create_user is false. Do not hide provider outages or other errors.
       if(!(intent==='signin'&&response.status===422&&code==='otp_disabled')){
         if(code==='captcha_failed')throw new AccountError('The security check expired or could not be verified. Please try again.',400);
-        throw new AccountError(response.status===429?'Please wait before requesting another code.':'The sign-in email could not be sent. Please try again later.',response.status===429?429:503);
+        throw new AccountError('The sign-in email could not be sent. Please try again later.',503);
       }
     }
     return {message:'If this address can sign in, a code will arrive shortly.',resendAfterSeconds:60};
@@ -87,8 +110,32 @@ export class AccountAuth{
     if(!this.allowed(email))throw new AccountError('This beta is available to invited email addresses.',403);
     if(!/^[0-9]{6,10}$/.test(token))throw new AccountError('Enter the code from your sign-in email.');
     const response=await this.call('verify',{email,token,type:'email'});
-    if(!response.ok)throw new AccountError(response.status===429?'Please wait before trying another code.':response.status>=500?'Sign-in is temporarily unavailable. Please try again.':'This code is invalid or expired. Request another code.',response.status===429?429:response.status>=500?503:400);
-    const session=await response.json();return {actor:this.actor(session.user),cookies:this.cookies(session)};
+    if(response.status===429)throw throttled(response,'Please wait before trying another code.');
+    if(!response.ok)throw new AccountError(response.status>=500?'Sign-in is temporarily unavailable. Please try again.':'This code is invalid or expired. Request another code.',response.status>=500?503:400);
+    const session=await issuedSession(response);
+    if(session.user.email?.toLowerCase()!==email)throw new AccountError('Sign-in could not be confirmed. Request another code.',403);
+    return {actor:this.actor(session.user),cookies:this.cookies(session)};
   }
-  async logout(request){const [access]=this.tokens(request);if(access)await this.call('logout?scope=local',{},access);return this.cookies();}
+  async signOutOthers(accessToken){
+    if(!accessToken)throw new AccountError('Sign in again before signing out other sessions.',401);
+    const response=await this.call('logout?scope=others',{},accessToken);
+    if(response.status===401||response.status===403)throw new AccountError('Sign in again before signing out other sessions.',401);
+    if(response.status===429)throw throttled(response,'Please wait before signing out other sessions.');
+    if(!response.ok)throw new AccountError('Could not confirm sign-out on other devices. Please try again.',503);
+  }
+  async logout(request){
+    const [access,refresh]=this.tokens(request);
+    try{
+      const result=access?await this.call('logout?scope=local',{},access):null;
+      // Access cookies can expire long before the refresh cookie. Revoke
+      // that session too, without returning the temporary tokens to the browser.
+      if(refresh&&(!result||result.status===401||result.status===403)){
+        const renewed=await this.call('token?grant_type=refresh_token',{refresh_token:refresh});
+        if(renewed.ok)await this.call('logout?scope=local',{},(await issuedSession(renewed)).access_token);
+      }
+    }catch{
+      // A provider outage must never strand a local session on a shared device.
+    }
+    return this.cookies();
+  }
 }
