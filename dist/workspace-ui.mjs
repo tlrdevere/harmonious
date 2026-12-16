@@ -358,7 +358,12 @@ export class WorkspaceController{
   }
   async openFile(file){
     if(!file)return;try{if(file.size>2_000_000)throw Error('This file exceeds the 2 MB prototype limit.');const workspace=validateWorkspace(JSON.parse(await file.text()));if((this.workspaceDirty||this.comparisonDirty||this.discussion?.dirty||this.argument?.dirty||this.editor.hasDraft())&&!confirm('Replace the current unsaved workspace with this file?'))return;
-      this.argument?.reset();this.loadingMap=true;this.workspace=workspace;this.activeMapId=workspace.maps[0]?.id||null;this.sides={a:{mapId:workspace.maps[0]?.id||null,nodeId:null},b:{mapId:workspace.maps[1]?.id||null,nodeId:null}};this.activeComparisonPair=null;this.clearComparison();this.loadMap(this.activeMapId);this.populateMaps();this.workspaceDirty=!this.fileMode;this.status('Workspace file opened');this.message();if(this.mode==='compare')this.renderComparison();this.participation.peopleSelection=null;this.participation.refresh();}
+      this.argument?.reset();this.loadingMap=true;this.workspace=workspace;this.activeMapId=workspace.maps[0]?.id||null;this.sides={a:{mapId:workspace.maps[0]?.id||null,nodeId:null},b:{mapId:workspace.maps[1]?.id||null,nodeId:null}};this.activeComparisonPair=null;this.clearComparison();
+      if(this.mode==='compare'){
+        // The old file's selection and address cannot identify a pair in this file.
+        this.library.resetVisit();this.library.mapFilter.value='';this.setComparisonRoute();
+      }
+      this.loadMap(this.activeMapId);this.populateMaps();this.workspaceDirty=!this.fileMode;this.status('Workspace file opened');this.message();if(this.mode==='compare')this.renderComparison();this.participation.peopleSelection=null;this.participation.refresh();}
     catch(error){this.message(`File was not opened: ${error.message}`);}finally{ui('workspace-file').value='';}
   }
   showMapDialog(rename=false,{type='personal',newPerson=false,fromMapId=null}={}){
