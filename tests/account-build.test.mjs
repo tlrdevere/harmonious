@@ -35,7 +35,10 @@ const get=async path=>{
 const htmlResponse=await get('/'),html=await htmlResponse.text();assert.equal(htmlResponse.status,200);assert(html.includes('beta-boot.mjs'));assert(html.includes('accounts.css'));assert(!html.includes('sb_secret_never_in_a_response'));
 assert(html.includes('Overall comparisons'));assert(html.includes('comparison-back'));
 const styles=body=>[...body.matchAll(/<link rel="stylesheet" href="\.\/([^"]+)">/g)].map(m=>m[1]);
-const shared=styles((await clientAssets({accounts:false}))['/'].body);
+assert(html.includes('<body class="accounts account-locked"><main id="account-gate"'));
+const standalone=(await clientAssets({accounts:false}))['/'].body;
+assert(!standalone.includes('account-locked'));
+const shared=styles(standalone);
 assert.equal(shared[0],'fonts.css');
 assert.equal(shared.at(-1),'design.css');
 assert(!shared.includes('home.css'));

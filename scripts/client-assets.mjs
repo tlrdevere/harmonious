@@ -9,8 +9,11 @@ export async function clientAssets({accounts=true}={}){
     let body=await readFile(new URL('../dist/'+file,import.meta.url),'utf8');
     if(accounts&&file==='index.html'){
       const styles=['accounts.css','activity.css','design.css','home.css'];
+      // Hide workspace controls even before the module graph finishes loading.
+      const gate='<main id="account-gate" class="account-gate"><p class="home-status" role="status">Opening Harmonious…</p><noscript>Turn on JavaScript to use Harmonious.</noscript></main>';
       body=body.replace('<link rel="stylesheet" href="./design.css">',
         styles.map(name=>`<link rel="stylesheet" href="./${name}">`).join(''))
+        .replace('<body>','<body class="accounts account-locked">'+gate)
         .replace('src="./app.mjs"','src="./beta-boot.mjs"');
     }
     assets['/'+file]={body,type:file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'};
