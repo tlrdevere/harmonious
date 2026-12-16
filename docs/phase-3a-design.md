@@ -2,17 +2,21 @@
 
 ## Current review · The Harmonious homepage
 
-December 15, 2026 · `feature/phase-3-design-discovery` · homepage `18019ae`
+December 15, 2026 · `feature/phase-3-design-discovery` · homepage `ded4d18`
 
 Open the [homepage study](phase-3a/home.html) in a browser. The owner wants the main entrance to work across topics. Keep examples about a particular issue for a map or a future group space. The earlier gallery below remains useful for comparing reading and conversation layouts.
 
 **Think together. Act together.** The owner wants people to see how comparing worldviews can help them build consensus around a change. The homepage places the original logo above the headline and leaves out the illustrations from `ddcc5eb`. The short introduction connects a personal map to deciding together what to change and how.
 
-Choosing a questionnaire is the primary action. Starting from scratch and exploring shared maps remain available independently. Only the existing pilot is described. **How it works** explains how to ask about an idea and look for a step both participants can support. The three expandable frame questions appear there and in the map previews. A future About page and the wider site structure remain undecided.
+Use three short statements on separate lines beneath the headline. The working copy moves from mapping your own worldview to exchanging ideas with others to building consensus and acting. Keep the wording open for refinement.
+
+The signed-out homepage directs visitors to start their own map. Choosing a questionnaire is the primary action and starting from scratch is also available. Only the existing pilot is described. **Explore maps** appears after sign-in. Signed-in people can browse accessible shared maps without taking a questionnaire or creating a map first.
+
+The owner is content to leave **How it works** as it is for now. It explains how to ask about an idea and look for a step both participants can support. The three expandable frame questions appear there and in the map previews. A future About page and the wider site structure remain undecided.
 
 **Returning** and **Sign in** simulate a fictional member with an existing private map. Links show short explanations of the next step. No real sign-in, map access, questionnaire submission or change to sharing is part of this study. **Phone** shows the narrow layout.
 
-Preflight passed. Chromium checks covered first and returning visits, navigation, expanded prompts and layout changes across 17 widths from 320 to 1,210 px. Keyboard checks and dark appearance checks passed at phone and desktop widths. Physical phones and participant feedback remain outstanding. Next, review whether the two sentences make the connection between mapping and collective action clear enough for a new visitor.
+Preflight passed. Chromium checks at 29 widths from 320 to 1,440 px covered line breaks, navigation, sign-in, sign-out and restoring a previously open Explore view while signed out. Four keyboard walkthroughs passed. Physical phones and participant feedback remain outstanding. No further homepage preview is requested. Confirm the next Phase 3 step before applying changes to the app.
 
 ## Earlier review · Reading and discussing one idea
 
