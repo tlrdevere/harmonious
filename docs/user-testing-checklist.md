@@ -1,5 +1,14 @@
 # Harmonious: what to check on your next visit
 
+## Phase 3C · Questionnaire onboarding (development branch)
+
+- [ ] On a phone, open **Choose a questionnaire**. Read the example before signing in. Close it and check that **Start from scratch** remains available. On desktop, use Tab, Enter and Escape.
+- [ ] Sign in directly with an unused starter map. Can you find the pilot and **Explore maps** without opening or editing a map first?
+- [ ] Rate a statement neutral, answer another with only a note, and skip a third. Check both counts, including an additional question. Save a draft and sign out.
+- [ ] Choose the pilot again and sign in. Check the answers on the original map. With two saved drafts, identify each by name, count and last update. Choose the older one and check that the other is unchanged.
+- [ ] Submit a private map. From results, find a new idea and edit it. Repeat with a Philosophy-only response. Using a second disposable account, check that answers appear only after sharing and disappear from shared browsing when made private again.
+- [ ] On iPhone Safari and Android, try larger text, rotation and writing a long note with the keyboard open. Check that the draft and submit buttons are reachable and that validation is easy to find.
+
 ## Phase 3B · Starting and returning (development branch)
 
 Use disposable accounts. Try a small phone in Outline and a desktop with the keyboard.
