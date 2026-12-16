@@ -300,6 +300,7 @@ export class LibraryUI{
     const actions=libEl('div','','library-actions');
     if(owners.every(Boolean)){
       card.querySelector('h2').after(libEl('p',owners.join(' · '),'library-owners'));
+      actions.append(libButton('Conversations',()=>this.c.discussion.openLibraryPair(thread.id,{conversations:true}),'library-conversations'));
     }
     actions.append(card.querySelector('button'));card.append(actions);
     return card;

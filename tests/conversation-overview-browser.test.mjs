@@ -3,7 +3,7 @@ import {pathToFileURL} from 'node:url';
 import {clientAssets} from '../scripts/client-assets.mjs';
 import {handleAccountAPI,startAccountComparison} from '../worker/account-api.mjs';
 import {alice,bob,memoryStore,seedActor,edit,addNode,view} from './accounts.test.mjs';
-import {synchronizeIdeas} from '../dist/adoption.mjs';
+import {createOwnedMap,synchronizeIdeas} from '../dist/adoption.mjs';
 import {makeDiscussion} from '../dist/discussion.mjs';
 
 const {chromium}=await import(pathToFileURL(process.env.HARMONIOUS_PLAYWRIGHT));
@@ -36,6 +36,9 @@ await edit(store,bob,ws=>{
   synchronizeIdeas(ws,map);
 });
 const compare=async(actor,target)=>(await startAccountComparison(store,actor.id,{aMapId:target.mapId,bMapId:topic.mapId})).comparisonThread;
+let otherBobMap;
+await edit(store,bob,ws=>{otherBobMap=createOwnedMap(ws,{name:'Private travel notes',ownerId:bob.id});otherBobMap.visibility='private';});
+const empty=await compare(bob,{mapId:otherBobMap.id});
 const thread=await compare(alice,sameTitle),other=await compare(casey,timetable);
 const post=async(actor,target,mode,action,body,{options=[],reference=null,comparisonId=thread.id}={})=>{
   let entry;
@@ -65,6 +68,7 @@ assert((await view(store,bob)).workspace.discussions.some(r=>r.id===separate.id)
 const env={APP_ORIGIN:'https://harmonious.example',SUPABASE_URL:'https://test.supabase.co',SUPABASE_PUBLISHABLE_KEY:'test-public',SUPABASE_SECRET_KEY:'test-server',SIGNUP_MODE:'public'};
 const auth={identify:async()=>({actor:bob,cookies:[]})};
 const errors=[],writes=[];
+let pauseRefresh;
 const browser=await chromium.launch({headless:true,channel:process.env.HARMONIOUS_BROWSER||'msedge'});
 try{
   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
@@ -77,7 +81,10 @@ try{
       const asset=assets[url.pathname];
       return asset?route.fulfill({body:asset.body,contentType:asset.type}):route.fulfill({status:404});
     }
-    if(req.method()!=='GET'&&['/api/workspace','/api/activity/read','/api/activity/mute'].includes(url.pathname))writes.push(url.pathname);
+    if(req.method()!=='GET'&&['/api/workspace','/api/activity/read','/api/activity/mute','/api/comparisons'].includes(url.pathname))writes.push(url.pathname);
+    if(pauseRefresh&&url.pathname==='/api/workspace'&&req.method()==='GET'){
+      const pause=pauseRefresh;pauseRefresh=null;await pause;
+    }
     const response=await handleAccountAPI(new Request(url,{method:req.method(),headers:req.headers(),body:req.postDataBuffer()}),env,{store,auth});
     if(!response.ok)errors.push([url.pathname,response.status]);
     await route.fulfill({status:response.status,contentType:'application/json',body:await response.text()});
@@ -90,6 +97,8 @@ try{
   const modeFilter=overview.getByRole('combobox',{name:'Conversation mode'});
   const button=name=>pop.getByRole('button',{name,exact:true});
   const conversations=page.getByRole('button',{name:'Conversations',exact:true});
+  const shortcut=pair=>page.locator('#library-results [data-comparison="'+pair.id+'"] .library-conversations');
+  const currentPair=()=>new URLSearchParams(new URL(page.url()).hash.slice(1)).get('comparison');
   const attached=target=>page.locator('#outline-comparison .outline-node-card[data-map-id="'+target.mapId+'"][data-node-id="'+target.nodeId+'"] .outline-conversations');
   const checkFocus=async locator=>{
     await page.waitForFunction(()=>{
@@ -120,7 +129,34 @@ try{
     assert.equal(await row(separate).count(),0);
     assert(!(await overview.innerText()).includes(separate.body));
   };
-  await visit('outline','compare');
+  // Both Library entry points must mount the chosen comparison before
+  // opening the overview. An empty pair has no inherited results or filters.
+  await page.goto(env.APP_ORIGIN+'/#library=maps&home=1&layout=outline');
+  await shortcut(thread).tap();await checkGroups();await checkFocus(button('Close'));
+  assert.equal(currentPair(),thread.id);
+  await search.fill('queue');await modeFilter.selectOption('inquiry');
+  await page.locator('#comparison-library').tap();
+  await shortcut(other).tap();await row(separate).waitFor();
+  assert.equal(currentPair(),other.id);assert.equal(await search.inputValue(),'');
+  assert.equal(await modeFilter.inputValue(),'');assert.equal(await row(question).count(),0);
+  await page.locator('#comparison-library').tap();await shortcut(empty).tap();
+  await overview.getByText(/No conversations yet/).waitFor();
+  assert.equal(currentPair(),empty.id);assert.equal(await overview.locator('[data-entry]').count(),0);
+  await button('Close').tap();await checkFocus(conversations);
+  await page.locator('#comparison-library').tap();
+
+  // A delayed access check cannot take over a later search in the Library.
+  let release;
+  pauseRefresh=new Promise(resolve=>{release=resolve;});
+  const requested=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/workspace'&&r.method()==='GET');
+  await shortcut(thread).tap();await requested;
+  await page.locator('#library-search').fill('Station reports');
+  const selected=await shortcut(other).elementHandle();
+  release();await selected.waitForElementState('hidden');
+  await shortcut(other).waitFor();
+  assert.equal(currentPair(),null);assert.equal(await page.locator('#library-search').inputValue(),'Station reports');
+  await page.locator('#library-search').fill('');
+  await shortcut(thread).tap();await overview.waitFor();
   await checkGroups();await noOverflow();
   await button('Close').tap();
   assert.equal(await attached(topic).innerText(),'3 conversations');
@@ -199,6 +235,11 @@ try{
   assert.equal(await attached(topic).innerText(),'2 conversations');
 
   await page.setViewportSize({width:1280,height:900});
+  await page.goto(env.APP_ORIGIN+'/#library=comparisons&layout=canvas');
+  await shortcut(thread).waitFor();await shortcut(thread).focus();await page.keyboard.press('Enter');
+  await page.waitForURL(url=>new URLSearchParams(url.hash.slice(1)).get('comparison')===thread.id);
+  await row(question).waitFor();await checkFocus(button('Close'));
+  assert.equal(currentPair(),thread.id);
   await visit('canvas','inquiry');
   await row(position).click();await button('Back to conversations').waitFor();
   await assertMode('compare');
@@ -245,6 +286,15 @@ try{
   await priorLink.waitForElementState('hidden');
   await button('Back to Request reason').tap();await button('Back to conversations').tap();
   assert.equal(await search.inputValue(),'priority');await checkFocus(row(question));
+
+  // A previously rendered shortcut must not reveal stale content when
+  // the other participant withdraws the source before it is activated.
+  await page.locator('#comparison-library').tap();await shortcut(thread).waitFor();
+  await edit(store,alice,ws=>{ws.maps.find(m=>m.id===sameTitle.mapId).visibility='private';});
+  await shortcut(thread).tap();
+  await page.locator('#workspace-message').filter({hasText:'unavailable'}).waitFor();
+  assert.equal(currentPair(),null);assert.equal(await overview.isVisible(),false);
+  assert.equal(await shortcut(thread).count(),0);
   assert.deepEqual(writes,[],'Browsing conversations must not mark Activity read, change mutes or edit maps.');
   assert.deepEqual(errors,[]);
   console.log('Conversation overview passed for original claims, comparison scope, cross-mode search, citation and long-list returns, privacy, draft guards, Activity and narrow layout.');
