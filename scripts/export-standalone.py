@@ -57,7 +57,13 @@ participation=html.replace('workspaceController.initialize();', "workspaceContro
 participation=participation.replace('<title>Harmonious — Worldview Map</title>', '<title>Harmonious — Co-sign & Build Pods</title>')
 participation=participation.replace('Mapping prototype</span>', 'Co-sign prototype</span>')
 (root/'review/Harmonious-cosign-prototype.html').write_text(participation,encoding='utf-8')
-inquiry=html.replace('workspaceController.initialize();', "workspaceController.initialize().then(()=>{const maps=workspaceController.workspace.maps.filter(m=>!m.unavailable);workspaceController.library.createComparison(maps[0]?.id||null,null,maps[1]?.id||null);workspaceController.discussion.reasoning.setFocus('inquiry');});")
+inquiry=html.replace('workspaceController.initialize();', """workspaceController.initialize().then(()=>{
+  const ws=workspaceController.workspace;
+  const pair=startComparisonThread(ws,ws.maps[0].id,ws.maps[1].id);
+  workspaceController.showMode('compare');
+  workspaceController.openComparisonPair(comparisonPairKey(pair));
+  workspaceController.discussion.reasoning.setFocus('inquiry');
+});""")
 inquiry=inquiry.replace('<title>Harmonious — Worldview Map</title>', '<title>Harmonious — Inquiry Mode Preview</title>')
 (root/'review/Harmonious-inquiry-preview.html').write_text(inquiry,encoding='utf-8')
 grammar=html.replace('workspaceController.initialize();',(root/'scripts/interaction-preview.js').read_text(encoding='utf-8'))
