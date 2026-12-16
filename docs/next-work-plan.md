@@ -49,9 +49,15 @@ All 98 local release checks passed. Focused checks also passed after the final r
 
 All 99 local release checks passed, including citation access, conversation discovery, Activity integration and the Worker build. The standalone questionnaire, compass and citation walkthrough passed separately. The live beta is unchanged.
 
-**Next decision — Phase 2 walkthrough.** Review [the phone checklist](user-testing-checklist.md) on actual iOS and Android devices before moving on to the visual direction and discovery work in Phase 3. Keep a live beta release separate.
+**Phase 2 follow-up.** Review [the phone checklist](user-testing-checklist.md) on actual iOS and Android devices. The owner has moved on to visual exploration. Keep a live beta release separate.
 
 Future group discussions may happen within pods, among followers or publicly. Keep each discussion tied to its source node and scope it to its own audience. Separate permission to read, reply and receive notifications. Sharing a node more widely must never make earlier conversations public. Audience rules and implementation remain open for a later phase.
+
+### Phase 3 — Visual direction and discovery
+
+**Phase 3A ready for owner review, December 15.** The [four design studies](phase-3a-design.md) on `feature/phase-3-design-discovery` at `c542ebd` compare the same fictional idea, its node, a private discussion and a personal Outline on desktop and phone. Preflight, Chromium walkthroughs and responsive layout checks passed. Pick a direction or specific elements before applying changes to the app. Worker 73 remains live.
+
+**Phase 3C preference, deferred.** Encourage people to begin with a questionnaire and let them choose which one to take as options become available. Explain what to expect during the questionnaire and what happens afterward, including the resulting map and its visibility. Keep both creating a worldview from scratch and browsing other people’s accessible maps available without taking a questionnaire.
 
 ### Consensus pods as a view
 
