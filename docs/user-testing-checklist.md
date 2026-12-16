@@ -1,5 +1,15 @@
 # Harmonious: what to check on your next visit
 
+## Phase 3F · Participant review (development branch)
+
+Use the [fictional sessions and neutral task prompts](phase-3f/field-guide.md) before showing a participant the steps below. Keep [scripted observations](phase-3f-usability.md) separate from participant results. Use made-up content throughout.
+
+- [ ] Record first actions, prompts needed and mistaken audience predictions on iPhone Safari, Android Chrome and a desktop keyboard.
+- [ ] Check an unanswered question before and after choosing Respond. Distinguish the question author, the claim owner and the owner of a cited node.
+- [ ] Check Enter in a new node title with fictional data. The current version can publish immediately. A corrected version should retain the draft until the participant explicitly sends it.
+- [ ] Ask who can read an earlier question when a private map becomes shared and who can read an edited questionnaire note.
+- [ ] Observe partial submission and return to a saved draft at enlarged text sizes. Keep a Compass answer open through a refresh and compare browser Back with the app’s return control.
+
 ## Phase 3E · Returning to a map or conversation (development branch)
 
 Use two disposable accounts and a pair of shared maps with the same title. Try each route in Outline on iPhone Safari and Android, then on desktop in Outline and Canvas. Record the first place someone looks and any step where they need help.

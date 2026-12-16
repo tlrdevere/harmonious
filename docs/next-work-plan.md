@@ -67,7 +67,9 @@ Future group discussions may happen within pods, among followers or publicly. Ke
 
 All 100 active local release checks passed across runs, along with the six standalone previews. A layout change during navigation and a stale comparison link on file import were corrected and retested. Worker 73 remains live.
 
-**Proposed Phase 3F · Usability review.** Use the [checklist](user-testing-checklist.md) with iPhone Safari, Android and a desktop keyboard. Watch where people look first for a shared map and an older conversation. If either is consistently hard to find, try its shortcut independently before considering moving Pods. Keep Ideas and profile expansion deferred.
+**Phase 3F · [Usability review](phase-3f-usability.md), December 16.** Reviewed the development app at `22f29b8` on `feature/phase-3-design-discovery`. The [fictional practice sessions](../scripts/review-phase-3f.mjs) at `bce1204` support the [participant walkthrough](phase-3f/field-guide.md). Preflight, nine focused browser suites and the independent Worker build and test passed. The review found that Enter in a new node title can send the reply and publish the node before the audience notice is visible. Some audience labels also obscure who can read an earlier message after a map is shared. The app and Worker 73 remain unchanged.
+
+**Next decision.** Prioritize an explicit send action and accurate audience cues, then make partial questionnaire submission clear and preserve reading position through refresh. Observe real participants on iPhone Safari, Android and desktop keyboards before changing the main navigation. Test a shortcut independently if discovery or conversation retrieval repeatedly causes difficulty. Leave Pods in place and keep Ideas and profile expansion deferred.
 
 ### Consensus pods as a view
 
