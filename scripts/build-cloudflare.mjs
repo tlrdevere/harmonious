@@ -2,8 +2,10 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {build} from 'esbuild';
 import {clientAssets} from './client-assets.mjs';
-const assets=await clientAssets();
-const entry=`import {handleAccountAPI} from './worker/account-api.mjs';\nconst betaAssets=${JSON.stringify(assets)};
+// Staging reuses the same application without reading or replacing the beta artifact.
+export async function cloudflareBundle(){
+  const assets=await clientAssets();
+  const entry=`import {handleAccountAPI} from './worker/account-api.mjs';\nconst betaAssets=${JSON.stringify(assets)};
 export default {async fetch(request,env){
   const url=new URL(request.url);let response;
   if(url.pathname.startsWith('/api/'))response=await handleAccountAPI(request,env);
@@ -16,7 +18,14 @@ export default {async fetch(request,env){
   if(url.protocol==='https:')headers.set('strict-transport-security','max-age=31536000');
   return new Response(response.body,{status:response.status,headers});
 }};\n`;
-const result=await build({stdin:{contents:entry,resolveDir:process.cwd(),sourcefile:'cloudflare-entry.mjs'},bundle:true,format:'esm',platform:'browser',target:'es2022',write:false});
-const output=result.outputFiles[0].text;
-execFileSync('node',['--check','--input-type=module'],{input:output});await mkdir('build/cloudflare',{recursive:true});await writeFile('build/cloudflare/worker.mjs',output);
-console.log('Independent Cloudflare Worker built with account APIs and all frontend assets.');
+  const result=await build({stdin:{contents:entry,resolveDir:process.cwd(),sourcefile:'cloudflare-entry.mjs'},bundle:true,format:'esm',platform:'browser',target:'es2022',write:false});
+  const output=result.outputFiles[0].text;
+  execFileSync('node',['--check','--input-type=module'],{input:output});
+  return output;
+}
+if(import.meta.main){
+  const output=await cloudflareBundle();
+  await mkdir('build/cloudflare',{recursive:true});
+  await writeFile('build/cloudflare/worker.mjs',output);
+  console.log('Independent Cloudflare Worker built with account APIs and all frontend assets.');
+}

@@ -55,16 +55,19 @@ export function checkStaging(plan) {
   }
 }
 
+export function readStagingPlan() {
+  check(!process.stdin.isTTY, 'Pipe a nonsecret JSON plan to the script.');
+  try {
+    return JSON.parse(readFileSync(0, 'utf8'));
+  } catch {
+    throw new Error('Could not read the plan. Supply valid JSON on standard input.');
+  }
+}
+
 if (import.meta.main) {
   try {
-    check(process.argv.length === 2 && !process.stdin.isTTY, 'Pipe a nonsecret JSON plan to node scripts/check-staging.mjs.');
-    let plan;
-    try {
-      plan = JSON.parse(readFileSync(0, 'utf8'));
-    } catch {
-      throw new Error('Could not read the plan. Supply valid JSON on standard input.');
-    }
-    checkStaging(plan);
+    check(process.argv.length === 2, 'Pipe a nonsecret JSON plan to node scripts/check-staging.mjs.');
+    checkStaging(readStagingPlan());
     console.log('Offline plan passed. Worker names, app origins and Supabase projects differ. Staging requires invitations. No live settings checked.');
   } catch (error) {
     console.error(error.message);
