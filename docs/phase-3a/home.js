@@ -55,7 +55,7 @@
     explore: {
       title:'Explore shared maps',
       rows:[
-        ['Browse first','Once signed in, you can read maps people have shared with you. You can explore without completing a questionnaire or creating your own map.'],
+        ['Browse first','Read maps people have shared with you. You can explore without completing a questionnaire or creating your own map.'],
         ['Follow an idea','Open an idea to see what led someone to it. Ask the author about that idea in a conversation only the two of you can read.']
       ]
     },
@@ -72,18 +72,20 @@
   const preferences = {title:100, logo:100, privacy:true};
   const action = (where,text) => button(where,text + svg('arrow'),'hh-primary');
   const explore = button('explore',svg('compass')+'Explore maps','hh-explore');
+  const canOpen = (key, member) => typeof key === 'string' && Object.hasOwn(previews,key)
+    && (member || (key !== 'explore' && key !== 'mine'));
 
   function hero() {
-    const text = state.member
-      ? 'Welcome back, Alex. Revisit your map or compare it with someone else’s to find a change you both support.'
-      : 'Map your worldview and compare it with others. Build consensus on what to change and how to do it.';
+    const steps = state.member
+      ? ['Welcome back, Alex.', 'Compare ideas with others.', 'Find a step you can take together.']
+      : ['Map your worldview.', 'Exchange ideas with others.', 'Build consensus and act.'];
     const choices = state.member
       ? action('mine','Open my map') + button('guide','Questionnaires','hh-secondary')
       : action('guide','Choose a questionnaire') + button('blank','Start from scratch','hh-secondary');
     return `<div class="hh-intro">
       <img class="hh-logo" src="assets/logo.webp" alt="">
       <h1>Think together.<br><em>Act together.</em></h1>
-      <p>${text}</p>
+      <p>${steps.map(line => `<span class="hh-step">${line}</span>`).join(' ')}</p>
       <div class="hh-choices">${choices}</div>
       ${privateLabel(state.member ? 'Your map is private.' : 'Your map stays private until you share it.')}
     </div>`;
@@ -118,9 +120,9 @@
     stage.classList.toggle('hh-phone',state.phone);
     for (const control of root.querySelectorAll('[data-size]')) control.setAttribute('aria-pressed', (control.dataset.size === 'phone') === state.phone);
     for (const control of root.querySelectorAll('[data-visit]')) control.setAttribute('aria-pressed', (control.dataset.visit === 'return') === state.member);
-    stage.innerHTML = `<header class="hh-header">
+    stage.innerHTML = `<header class="hh-header${state.member ? '' : ' hh-guest'}">
       ${button('home','Harmonious','hh-brand','aria-label="Harmonious home"')}
-      <nav aria-label="Main">${button('how','How it works','hh-how')}${explore}
+      <nav aria-label="Main">${button('how','How it works','hh-how')}${state.member ? explore : ''}
         ${button('visit', state.member ? 'Sign out' : 'Sign in','hh-sign')}
       </nav>
     </header>
@@ -144,7 +146,7 @@
       state = {
         phone:stored.phone === true, member:stored.member === true,
         frame:[0,1,2].includes(stored.frame) ? stored.frame : -1,
-        panel:typeof stored.panel === 'string' && Object.hasOwn(previews,stored.panel) ? stored.panel : ''
+        panel:canOpen(stored.panel,stored.member === true) ? stored.panel : ''
       };
     }
     render();
@@ -163,7 +165,7 @@
       state.panel = '';
       state.frame = -1;
       focus = key === 'close' ? previous || 'home' : 'home';
-    } else if (Object.hasOwn(previews,key)) {
+    } else if (canOpen(key,state.member)) {
       previous = state.panel === 'guide' && key === 'blank' ? 'guide' : key;
       state.panel = key;
       state.frame = -1;

@@ -62,6 +62,7 @@
   max-width:48ch; font-size:clamp(17px,1.97cqw,22px); line-height:1.5; color:var(--hh-text);
   margin:clamp(18px,2cqw,26px) auto 0; text-wrap:balance
 }
+.hh-stage .hh-step { display:block }
 .hh-stage .hh-choices { display:flex; justify-content:center; flex-wrap:wrap; align-items:center; gap:8px clamp(20px,3cqw,34px); margin:clamp(26px,3.2cqw,40px) 0 0 }
 .hh-stage .hh-primary {
   font:620 clamp(15px,1.52cqw,17px)/1.4 var(--hh-sans); padding:15px clamp(20px,2.6cqw,30px);
@@ -119,6 +120,11 @@
   .hh-stage .hh-how,.hh-stage .hh-explore { font-size:14px; font-weight:590 }
   .hh-stage .hh-how { justify-self:start }
   .hh-stage .hh-explore { justify-self:end }
+  .hh-stage .hh-header.hh-guest { display:flex; padding-top:0; gap:8px }
+  .hh-stage .hh-guest nav { display:flex; gap:clamp(8px,3cqw,16px) }
+  .hh-stage .hh-guest .hh-brand { font-size:clamp(21px,6cqw,27px) }
+  .hh-stage .hh-guest :is(.hh-how,.hh-sign) { font-size:clamp(12px,3.5cqw,14px) }
+  .hh-stage .hh-guest .hh-sign { padding-inline:clamp(10px,3cqw,16px) }
   .hh-stage h1 { font-size:calc(13.1cqw * var(--hh-scale)) }
   .hh-stage .hh-main { padding:36px 5% 44px }
   .hh-stage .hh-intro p { font-size:16px; max-width:36ch }
