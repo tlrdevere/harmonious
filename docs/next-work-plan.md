@@ -61,6 +61,10 @@ Future group discussions may happen within pods, among followers or publicly. Ke
 
 **Phase 3C · [Questionnaire onboarding](phase-3c-onboarding.md), December 15.** Local implementation on `feature/phase-3-design-discovery` at `07ec17a` offers a preview of the U.S. pilot before sign-in, guides new members from My maps, resumes private drafts and opens the resulting map or Philosophy answers. Starting from scratch and browsing accessible maps after sign-in remain available. All 99 local release checks and six standalone preview checks passed. Physical phones remain on the [checklist](user-testing-checklist.md). Worker 73 remains live.
 
+**Phase 3D · [Ideas from shared maps](phase-3d-discovery.md), December 15.** Local implementation on `feature/phase-3-design-discovery` at `02ff5fa` adds **Ideas** to Explore maps after sign-in. List remains the default and supports searching by map or person. Readers can search node titles and summaries, filter by frame, reveal the source and return from the exact node. All 100 local release checks and eight standalone preview checks passed. Sharing, profiles and the live beta are unchanged.
+
+**Phase 3 follow-up.** Use the [phone and keyboard checklist](user-testing-checklist.md) to see whether readers understand a claim and its owner's position before seeing a name. Decide which view should open first and how much attribution to show. Keep public profiles and wider access as separate decisions.
+
 ### Consensus pods as a view
 
 Today a reader chooses a map, a set of people and a co-sign threshold to find shared nodes. The proposed Pod Builder would also let a reader choose the criteria and discover overlapping groups of people who satisfy them. A community determines which people and material the reader may see. Running a search would confer no membership or extra access.
@@ -72,7 +76,7 @@ Today a reader chooses a map, a set of people and a co-sign threshold to find sh
 
 ### Worldview building and idea-first browsing
 
-Explore importing an existing outline or structured file into editable map branches, with a preview of frame placement before saving. Consider exporting a readable outline and a reusable structured map. The current workspace backup and restore tools provide a starting point. For idea-first browsing, test whether showing a claim and its context before revealing the author helps readers evaluate it. Decide how to handle names, photos, bios and attribution after testing.
+Explore importing an existing outline or structured file into editable map branches, with a preview of frame placement before saving. Consider exporting a readable outline and a reusable structured map. The current workspace backup and restore tools provide a starting point. The [Phase 3D trial](phase-3d-discovery.md) covers reading a claim in context before revealing the map owner. Decide how to handle names, photos, bios and attribution after testing.
 
 ## Earlier release notes
 

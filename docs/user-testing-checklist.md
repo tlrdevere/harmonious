@@ -1,5 +1,15 @@
 # Harmonious: what to check on your next visit
 
+## Phase 3D · Ideas from shared maps (development branch)
+
+Use two disposable accounts. Try Outline on iPhone Safari and Android, then Canvas on desktop with the keyboard.
+
+- [ ] As a signed-out visitor, confirm that Explore maps is unavailable. Sign in without taking a questionnaire. Open **Explore maps**, find a person in List, then choose **Ideas**.
+- [ ] Read a nested node. Identify its frame and parent before revealing the source. Find a questionnaire statement rated Disagree. Can you tell which position the map owner took?
+- [ ] Search by a word in a visible summary, choose a frame and open a result. Check its title, branch and owner in the map. Use **Back to ideas** and confirm that the search, filter and place in the list return.
+- [ ] Try **Show more ideas** with enlarged text. Tab to a source, reveal it, wait through a refresh and continue with the keyboard. Try the phone keyboard and rotate the screen.
+- [ ] Have the second person make the map private. Try opening a previously shown result. Repeat while already reading the source and wait for a refresh. Check that neither path takes you to a different map.
+
 ## Phase 3C · Questionnaire onboarding (development branch)
 
 - [ ] On a phone, open **Choose a questionnaire**. Read the example before signing in. Close it and check that **Start from scratch** remains available. On desktop, use Tab, Enter and Escape.
