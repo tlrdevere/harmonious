@@ -137,6 +137,9 @@ try{
     const route=new URLSearchParams({comparison:thread.id,view:'inquiry',entry:request.id,layout:'outline'});
     await page.goto(env.APP_ORIGIN+'/#'+route);
     await page.locator('#outline-comparison').waitFor();
+    await includes(pop.locator('.interaction-context'),claimTitle,bob.name,before.name);
+    await includes(pop.locator('.discussion-byline'),'Asked by '+alice.name);
+    await includes(pop.locator('.interaction-audience'),'Only you and '+alice.name);
     await button('Respond').tap();
     await includes(pop.locator('.interaction-context'),claimTitle,bob.name,alice.name,request.body);
     await pop.locator('input[value="answer"]').check();
@@ -198,19 +201,27 @@ try{
   await frame.selectOption('status');
   const title='Buses wait through two green lights',comment='I see this every morning at East station.';
   const newTitle=pop.locator('#interaction-new-title');
-  await newTitle.fill(title);await pop.locator('#interaction-comment').fill(comment);
+  const sendNew=button('Send response and add shared node');
+  await inView(pop.locator('.interaction-audience'));
+  assert.equal(await newTitle.getAttribute('aria-describedby'),await pop.locator('.interaction-audience').getAttribute('id'));
   const audience=await pop.locator('.interaction-audience').innerText();
   assert.match(audience,/comparison/i);assert.match(audience,/shared/i);
-  await includes(pop.locator('.interaction-audience'),alice.name,before.name,'Status Quo');
+  await includes(pop.locator('.interaction-audience'),alice.name,before.name,'Status Quo','Everyone in the beta');
+  await newTitle.fill(title);await newTitle.press('Enter');
+  await pop.locator('.interaction-form').evaluate(form=>form.requestSubmit());
+  await inView(newTitle,true);
+  assert.equal(await newTitle.inputValue(),title);
+  assert.deepEqual(await answers(requests[1]),[],'Enter and implicit form submission leave the response as a draft.');
+  await pop.locator('#interaction-comment').fill(comment);
   await noOverflow();assert.equal(writes.length,1);
-  loseAcknowledgement=true;await send();
+  loseAcknowledgement=true;await sendNew.press('Enter');
   await pop.getByRole('alert').filter({hasText:'acknowledgement was lost'}).waitFor();
   assert.equal(await newTitle.inputValue(),title);
   assert.deepEqual(writes[1],['discussion','idea','map']);
-  await newTitle.fill('Further edits after the lost reply');await send();
+  await newTitle.fill('Further edits after the lost reply');await sendNew.tap();
   await pop.getByRole('alert').filter({hasText:'further changes'}).waitFor();
   assert.equal(await newTitle.inputValue(),'Further edits after the lost reply');
-  await newTitle.fill(title);await send();await saved();
+  await newTitle.fill(title);await sendNew.tap();await saved();
   assert.equal(writes.length,2,'Retry acknowledges the same message, idea and node.');
   const replies=await answers(requests[1]),sent=await sharedMap();
   assert.equal(replies.length,1);assert.equal(replies[0].body,comment);
@@ -255,9 +266,10 @@ try{
   assert.deepEqual(applied.relations.map(e=>[e.from,e.to,e.type]),[[added[0].id,claim.id,'reason']]);
 
   // A message from a comparison with a private map reaches the other participant
-  // only after the owner shares that map. The compose form must explain this.
+  // only after the owner shares that map. Show this both before and after sending.
   const privateMap=(await workspace()).maps.find(m=>m.name==='Private plans');
   const {comparisonThread:privateThread}=await startAccountComparison(store,bob.id,{aMapId:privateMap.id,bMapId:originMap.id});
+  await page.clock.install();
   await page.goto(env.APP_ORIGIN+'/?private#'+new URLSearchParams({comparison:privateThread.id,view:'inquiry',layout:'outline'}));
   await page.locator('#outline-comparison .outline-node-card[data-node-id="'+other.id+'"]').getByRole('button',{name:/^Actions for /}).tap();
   await button('Request reason').tap();
@@ -265,10 +277,15 @@ try{
   assert.match(warning,/Alice/);assert.match(warning,/private/i);assert.match(warning,/later|if you share/i);
   await pop.locator('#interaction-comment').fill('What contributes to the delays?');
   await button('Send request').tap();await saved();
+  await includes(pop.locator('.interaction-context'),alice.name,originMap.name,other.title);
+  await includes(pop.locator('.discussion-byline'),'Asked by '+bob.name);
+  await includes(pop.locator('.interaction-audience'),warning);
   const privateMessages=async actor=>(await workspace(actor)).discussions.filter(r=>r.comparisonId===privateThread.id);
   assert.equal((await privateMessages(bob)).length,1);assert.equal((await privateMessages(alice)).length,0);
   await edit(store,bob,ws=>{ws.maps.find(m=>m.id===privateMap.id).visibility='shared';});
   assert.equal((await privateMessages(alice)).length,1);assert.equal((await privateMessages(reader)).length,0);
+  await page.clock.fastForward(31000);
+  await pop.locator('.interaction-audience').filter({hasText:'Only you and '+alice.name}).waitFor();
 
   // The incoming question can lose access independently of the draft. A
   // refreshed form must clear the quote and its citation, keeping Bob's text.

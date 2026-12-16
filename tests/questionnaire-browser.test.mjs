@@ -115,6 +115,7 @@ try{
   assert.equal(await a.locator('#questionnaire-note-1').inputValue(),note);
   await progress(a,6,0);
   await submit(a);
+  assert.equal(await a.locator('#questionnaire-skipped').innerText(),'Answer skipped questions (24)');
   assert.match(await a.locator('.questionnaire-next').innerText(),/Your map is private/);
   assert(await a.locator('#questionnaire-view-map').isVisible());
   assert(await a.locator('#questionnaire-view-philosophy').isVisible());
@@ -143,7 +144,7 @@ try{
   await b.locator('#reference-title').filter({hasText:name}).waitFor();
   await b.locator('#source-questionnaire').click();
   await b.getByRole('heading',{name:'Questionnaire results'}).waitFor();
-  assert.equal(await b.locator('.questionnaire-next,#questionnaire-share').count(),0);
+  assert.equal(await b.locator('.questionnaire-next,#questionnaire-share,#questionnaire-skipped').count(),0);
   await b.locator('#questionnaire-dismiss').click();
   await b.locator('#source-philosophy').click();await b.locator('[data-philosophy-node="philosophy"]').waitFor();
   assert.equal(await b.locator('#questionnaire-dialog').getByRole('button',{name:'Edit wording'}).count(),0);
@@ -226,15 +227,59 @@ try{
   assert.equal(await b.locator('#library-results').getByText('Just one axis',{exact:true}).count(),0);
   assert(await b.locator('#discover-workspace').isHidden());
 
+  // Returning later can add only the missing items. The original map, owner
+  // and readers remain the same when the map becomes eligible for the Compass.
+  const belief=PILOT_ITEMS.find(item=>!item.core&&item.frame==='philosophy');
+  const response=a.locator('fieldset').filter({has:a.locator('#questionnaire-note-'+belief.id)});
+  await share(a);
+  const partial=await find(alice,'Just one axis');
+  await a.locator('#questionnaire-dismiss').click();
+  await a.reload();
+  await a.locator('#map-questionnaire').click();
+  await a.locator('#questionnaire-skipped').click();
+  assert.equal(await a.locator('#questionnaire-rating-4,#questionnaire-rating-9').count(),0);
+  assert.match(await a.locator('.questionnaire-audience').innerText(),/Shared with beta participants/);
+  assert.equal(await a.locator('#questionnaire-add-answers').innerText(),'Add shared answers');
+  await a.locator('#questionnaire-add-answers').click();
+  assert.match(await a.locator('.questionnaire-error').innerText(),/at least one rating or note/);
+  await fillRatings(a,{5:2});
+  assert.equal(await a.locator('.questionnaire-error').innerText(),'');
+  a.once('dialog',d=>d.dismiss());
+  await a.locator('#questionnaire-skipped-cancel').click();
+  assert.equal(await a.locator('#questionnaire-rating-5').inputValue(),'2');
+  a.once('dialog',d=>d.accept());
+  await a.locator('#questionnaire-skipped-cancel').click();
+  await a.locator('#questionnaire-skipped:focus').waitFor();
+  assert.deepEqual(await find(alice,'Just one axis'),partial);
+  await a.locator('#questionnaire-skipped').click();
+  assert.equal(await a.locator('#questionnaire-rating-5').inputValue(),'');
+  await fillRatings(a,{5:3,6:3});
+  await a.locator('.questionnaire-extra > summary').click();
+  await response.locator('summary').click();
+  await response.locator('textarea').fill('An added principle.');
+  assert.equal(await a.locator('#questionnaire-progress').innerText(),'New answers 2/10 core · 1/18 optional');
+  await a.locator('#questionnaire-add-answers').click();
+  await a.getByText('Economic -2.5 (2/3) · Social 0 (2/3)',{exact:true}).waitFor();
+  assert.equal(await a.locator('.questionnaire-added').innerText(),'Added 3 answers to your map.');
+  assert.equal(await a.locator('#questionnaire-skipped').innerText(),'Answer skipped questions (25)');
+  const updated=await find(alice,'Just one axis');
+  assert.equal(updated.id,partial.id);assert.equal(updated.visibility,'shared');
+  for(const original of partial.nodes)assert.deepEqual(updated.nodes.find(n=>n.id===original.id),original);
+  assert.equal(updated.philosophyNodes.find(n=>n.questionnaireItem===belief.id).details,'An added principle.');
+  await compass(b);
+  await b.getByRole('button',{name:/Just one axis .*at economic -2.5, social 0.0/}).click();
+  await b.locator('.compass-answers summary').click();await b.getByText('An added principle.',{exact:true}).waitFor();
+  await a.locator('.questionnaire-answer').filter({hasText:belief.statement}).getByRole('button',{name:'Change my answer'}).click();
+  assert.match(await a.locator('.questionnaire-audience').innerText(),/Shared with beta participants/);
+  await a.locator('#questionnaire-dismiss').click();
+
   // A single note on an optional Philosophy statement creates no node in the three main frames.
   await a.setViewportSize({width:320,height:568});
   await createPilot(a,'One principle','outline');
   const firstStatement=await a.locator('#questionnaire-statement-1').boundingBox();
   assert(firstStatement.y+firstStatement.height<=(await a.locator('.questionnaire-actions').boundingBox()).y,'The first statement fits above the actions on a small phone');
-  assert.match(await a.locator('.questionnaire-content').innerText(),/can’t return to skipped questions/);
-  const belief=PILOT_ITEMS.find(item=>!item.core&&item.frame==='philosophy');
+  assert.match(await a.locator('.questionnaire-content').innerText(),/answer skipped questions later/);
   await a.locator('.questionnaire-extra > summary').click();
-  const response=a.locator('fieldset').filter({has:a.locator('#questionnaire-note-'+belief.id)});
   await response.locator('summary').click();
   await response.locator('textarea').fill('This principle matters to me.');
   await progress(a,0,1);
@@ -249,6 +294,21 @@ try{
   await a.locator('#map-questionnaire').click();
   await a.getByRole('heading',{name:'Questionnaire results'}).waitFor();
   assert.equal(await a.locator('.questionnaire-next').count(),0,'Reopening results does not repeat the submission prompt');
+  await a.locator('#questionnaire-skipped').click();
+  assert(await fits());
+  assert.equal(await a.locator('#questionnaire-add-answers').innerText(),'Add answers');
+  assert.equal(await response.count(),0,'The note-only answer is already complete');
+  await fillRatings(a,Object.fromEntries(PILOT_ITEMS.filter(i=>i.core).map(i=>[i.id,3])));
+  await a.locator('#questionnaire-add-answers').click();
+  await a.locator('#questionnaire-skipped').click();
+  assert.equal(await a.locator('#questionnaire-progress').innerText(),'New answers 0/17 optional');
+  assert(await a.locator('.questionnaire-extra[open]').isVisible());
+  await fillRatings(a,Object.fromEntries(PILOT_ITEMS.filter(i=>!i.core&&i!==belief).map(i=>[i.id,3])));
+  await a.locator('#questionnaire-add-answers').click();
+  await a.getByRole('heading',{name:'Questionnaire results'}).waitFor();
+  assert.equal(await a.locator('#questionnaire-skipped').count(),0);
+  assert.equal(await a.locator('.questionnaire-answer').count(),PILOT_ITEMS.length);
+  assert.equal(await find(bob,'One principle'),undefined);
   await a.locator('#questionnaire-dismiss').click();
 
   await createPilot(a,'First outline node','outline');
@@ -261,7 +321,7 @@ try{
   await a.locator('#questionnaire-view-map').click();
   await a.locator('#editor-main [data-outline-node]:focus').filter({hasText:PILOT_ITEMS[0].statement}).waitFor();
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[]);
-  console.log('Questionnaire browser: progress, drafts, private results, mobile Outline, Philosophy, score edits, published notes, List and Compass returns, coincident points, retraction and partial coverage passed.');
+  console.log('Questionnaire browser: drafts, returning to skipped questions, mobile Outline, Philosophy, score edits, published notes, List and Compass returns, coincident points, retraction and partial coverage passed.');
 }catch(error){
   const states=await Promise.all(pages.map(async page=>({url:page.url(),dialog:(await page.locator('dialog[open]').allTextContents()).map(s=>s.slice(-500)),status:await page.locator('#storage-status').allTextContents(),library:(await page.locator('#library-results').allTextContents()).map(s=>s.slice(0,500)),points:await page.locator('.compass-point').evaluateAll(marks=>marks.map(mark=>mark.title))})));
   console.error(JSON.stringify({states,errors,failures},null,2));throw error;

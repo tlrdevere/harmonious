@@ -26,11 +26,14 @@ export class AccountWorkspace{
     topbar.after(panel);
     const controls=document.createElement('details');controls.className='account-controls account-menu';controls.innerHTML='<summary><span id="account-display">Account</span></summary><div class="account-menu-content"><button id="account-signout" type="button">Sign out</button></div>';document.querySelector('.topbar').append(controls);controls.querySelector('.account-menu-content').prepend(document.querySelector('.workspace-files'));controls.querySelector('.account-menu-content').addEventListener('click',event=>{if(event.target.closest('button'))controls.open=false;});
     accountUI('reset').hidden=true;accountUI('open-workspace').textContent='Import maps';accountUI('reload-workspace').hidden=false;accountUI('reload-workspace').textContent='Refresh maps';
+    const backup=accountUI('download-workspace');
+    backup.title='Keep the file private. Anyone with it can read the maps and conversations it contains.';
+    backup.setAttribute('aria-description',backup.title);
     document.querySelector('#editor-main .workspace-header').append(document.querySelector('.map-switcher'));
     document.querySelector('.prototype').textContent='Beta';document.querySelector('.participant-control').hidden=true;
     document.querySelector('.participation-subnav > span').textContent='Your co-signs are recorded under your account';
     accountUI('map-settings').textContent='Map settings';accountUI('map-settings').setAttribute('aria-label','Map name and sharing');
-    const sharing=document.createElement('div');sharing.id='account-sharing';sharing.innerHTML='<label for="map-visibility">Who can see this map?</label><select id="map-visibility"><option value="private">Only me</option><option value="shared">All beta participants</option></select><p class="field-help">Sharing lets other beta participants read, copy and co-sign its nodes. They can keep copies and earlier comparison records after you make it private again.</p>';
+    const sharing=document.createElement('div');sharing.id='account-sharing';sharing.innerHTML='<label for="map-visibility">Who can see this map?</label><select id="map-visibility" aria-describedby="map-audience"><option value="private">Only me</option><option value="shared">All beta participants</option></select><p id="map-audience" class="field-help" role="status"></p>';
     accountUI('map-start-group').after(sharing);
     accountUI('account-code-form').before(accountUI('account-challenge'));
     this.challenge=new AccountChallenge(accountUI('account-challenge'),message=>{this.renderAuth();if(message)accountUI('account-feedback').textContent=message;});
@@ -58,16 +61,48 @@ export class AccountWorkspace{
     const mark=c.markDirty.bind(c);c.markDirty=()=>{mark();if(c.ready){for(const e of c.workspace.endorsements)if(e.participantId===this.actor?.id&&!this.baseline.has(accountKey('endorsement',e.id)))e.method='authenticated';for(const m of c.workspace.maps)if(m.ownerId===this.actor?.id&&!m.visibility)m.visibility='private';this.schedule();}};
     const load=c.loadMap.bind(c);c.loadMap=id=>{if(this.facilitator?.context&&c.workspaceDirty&&id!==c.activeMapId){c.message('Review this facilitator contribution before opening another map.');return;}const map=c.workspace.maps.find(m=>m.id===id);if(!map||map.unavailable||this.actor&&map.ownerId!==this.actor.id)return;load(id);this.renderAccountName();};
     const populate=c.populateMaps.bind(c);c.populateMaps=()=>{populate();const picker=accountUI('map-select');picker.replaceChildren(accountOption('','Choose a map…'),...c.workspace.maps.filter(m=>m.ownerId===this.actor?.id&&!m.unavailable).map(m=>accountOption(m.id,m.name)));picker.value=c.activeMapId||'';};
-    const sharing=accountUI('map-visibility'),sharingHelp=accountUI('account-sharing').querySelector('.field-help'),ordinaryHelp=sharingHelp.textContent;
+    const sharing=accountUI('map-visibility'),sharingHelp=accountUI('map-audience'),confirmMap=accountUI('confirm-map');
     const setSharingOptions=()=>{
-      const status=c.renameMap?c.activeMap()?.questionnaire?.status:accountUI('map-start-input').value==='questionnaire'?'draft':null;
+      const existing=c.renameMap?c.activeMap():null;
+      const status=existing?existing.questionnaire?.status:accountUI('map-start-input').value==='questionnaire'?'draft':null;
       sharing.disabled=status==='draft'||Boolean(status&&this.facilitator?.context);
       if(status==='draft')sharing.value='private';
-      sharingHelp.textContent=status==='draft'?'Only you can see your draft. After submission, you can choose to share your completed map.':status==='submitted'?'Sharing shows all answers and notes to signed-in beta participants and places this map on the compass when it has enough ratings. Making it private removes its public answers and compass dot. Participants may keep copies they already made.':ordinaryHelp;
+      const shared=sharing.value==='shared',wasShared=existing?.visibility==='shared';
+      // A soft keyboard can submit the form without sending a keydown.
+      confirmMap.type=shared&&!wasShared?'button':'submit';
+      if(existing){
+        accountUI('map-dialog-title').textContent='Map name and sharing';
+        confirmMap.textContent=shared===wasShared?'Save changes':shared?'Share map':'Make map private';
+      }else if(status!=='draft')confirmMap.textContent=shared?'Create shared map':'Create map';
+      if(status==='draft'){
+        sharingHelp.textContent='Your draft is private. If you share the finished map, everyone in the beta can read its nodes, answers and notes. Conversations stay between map owners.';
+      }else if(shared){
+        const answers=status==='submitted'?' Your answers, notes and any Compass position are shared too.':'';
+        const prior=existing&&!wasShared?' A comparison partner may now see earlier messages.':'';
+        sharingHelp.textContent='Current and future beta members can read, copy and co-sign your nodes, including those you add in replies. They can keep copies.'+answers+prior+' Only the two map owners can read their conversation.';
+      }else if(wasShared){
+        sharingHelp.textContent='Other participants will lose access to this map and its conversations. They may keep copies and earlier comparison records they already have.';
+      }else{
+        sharingHelp.textContent='Only you can see this map. If you share it, everyone in the beta can read its nodes, including nodes you create in replies. Conversations stay between map owners.';
+      }
     };
-    accountUI('map-start-input').addEventListener('change',setSharingOptions);
+    for(const field of [sharing,accountUI('map-start-input'),accountUI('map-type-input')])field.addEventListener('change',setSharingOptions);
+    // Naming a map must not implicitly confirm a new audience.
+    accountUI('map-name-input').addEventListener('keydown',event=>{
+      if(event.key==='Enter'&&!event.isComposing&&sharing.value==='shared'&&(!c.renameMap||c.activeMap()?.visibility!=='shared')){
+        event.preventDefault();sharing.focus();
+      }
+    });
     const show=c.showMapDialog.bind(c);c.showMapDialog=(rename=false,options={})=>{if(this.facilitator?.context&&this.facilitator.pending()){c.message('Review this facilitator contribution before changing maps.');return;}show(rename,options);accountUI('map-owner-input').replaceChildren(accountOption(this.actor.id,this.actor.name));accountUI('map-owner-input').disabled=true;accountUI('map-person-input').value=this.actor.name;accountUI('map-person-input').required=false;accountUI('map-person-group').hidden=true;accountUI('map-owner-input').hidden=true;document.querySelector('label[for="map-owner-input"]').hidden=true;sharing.value=rename?(c.activeMap().visibility||'private'):'private';setSharingOptions();};
-    const submit=accountUI('map-dialog-form').onsubmit;accountUI('map-dialog-form').onsubmit=e=>{
+    const mapForm=accountUI('map-dialog-form'),submit=mapForm.onsubmit;
+    mapForm.onsubmit=e=>{
+      if(confirmMap.type==='button'){e.preventDefault();sharing.focus();return;}
+      saveMap(e);
+    };
+    confirmMap.onclick=e=>{
+      if(confirmMap.type==='button'&&mapForm.reportValidity())saveMap(e);
+    };
+    const saveMap=e=>{
       const questionnaireStart=!c.renameMap&&accountUI('map-start-input').value==='questionnaire';
       const visibility=questionnaireStart||c.renameMap&&c.activeMap()?.questionnaire?.status==='draft'?'private':sharing.value;
       const previousRevision=c.renameMap?c.activeMap()?.revision:null;
@@ -242,6 +277,7 @@ export class AccountWorkspace{
     if(actorChanged&&(this.controller.workspaceDirty||this.controller.comparisonDirty||this.controller.discussion?.dirty||this.controller.argument?.dirty||this.controller.editor.hasDraft())){this.blocked=true;this.controller.message('Another account is signed in. Download your unsaved work before reopening Harmonious. The current account and drafts have been kept on this page.');this.status('Account changed · Download your unsaved work');return false;}
     reset=reset||actorChanged;
     const c=this.controller,workspace=validateWorkspace(data.workspace),oldMap=c.activeMap(),oldContent=oldMap?stableJSON(oldMap):'';
+    const resumeLibrary=!reset&&c.mode==='library'?c.library?.preserveReadingPosition():null;
     const d=c.discussion,visibleEntries=new Set(workspace.discussions.map(r=>r.id)),available=target=>!target||(['entry','inference'].includes(target.type)?visibleEntries.has(target.entryId):!!discussionSource(workspace,target));
     const lostConversation=(c.workspace.discussions||[]).some(r=>!visibleEntries.has(r.id));
     if(reset){c.argument?.reset();c.library.resetVisit();}
@@ -256,7 +292,9 @@ export class AccountWorkspace{
     if(c.activeMapId&&(reset||oldContent!==stableJSON(c.activeMap())))c.loadMap(c.activeMapId);
     const selected=workspace.comparisons.find(record=>record.id===c.editingRecord);
     if(selected&&!c.comparisonDirty){c.sides={a:{mapId:selected.aMapId,nodeId:selected.aNodeId},b:{mapId:selected.bMapId,nodeId:selected.bNodeId}};c.loadComparisonForm(selected);}
-    c.populateMaps();if(c.mode==='compare')c.renderComparison();c.participation.actorId=this.actor.id;c.participation.peopleSelection=null;c.participation.refresh();if(c.mode==='argument')c.argument.render();d?.interactions?.refreshArgumentLog();d?.overview?.render();if(reset)c.openComparisonRoute();return true;
+    c.populateMaps();if(c.mode==='compare')c.renderComparison();c.participation.actorId=this.actor.id;c.participation.peopleSelection=null;c.participation.refresh();if(c.mode==='argument')c.argument.render();
+    d?.interactions?.refreshArgumentLog();d?.interactions?.refreshAudience?.();d?.overview?.render();
+    resumeLibrary?.();if(reset)c.openComparisonRoute();return true;
   }
   status(message=null){
     const c=this.controller;accountUI('save-workspace').textContent=this.blocked?'Retry save':'Save now';accountUI('storage-status').dataset.state=c.workspaceDirty?'dirty':'saved';
@@ -343,7 +381,7 @@ export class AccountWorkspace{
       if(file.size>2_000_000)throw Error('This file exceeds the 2 MB import limit.');const source=validateWorkspace(JSON.parse(await file.text()));
       if(!confirm(`Import ${source.maps.length} maps as private copies owned by you? The original file keeps its participant identities and co-signs; those will not be recorded as authenticated choices.`))return;
       if(!c.editor.beforeLeave())return;c.captureActive();const candidate=accountClone(c.workspace),mapping=new Map();
-      for(const original of source.maps){const map=detachQuestionnaire(accountClone(original));map.id=newId('map');mapping.set(original.id,map.id);map.name=map.name.slice(0,88)+' (imported)';map.ownerId=this.actor.id;map.person=this.actor.name;map.visibility='private';delete map.unavailable;map.revision=1;map.updatedAt=new Date().toISOString();for(const n of map.nodes){delete n.ideaId;delete n.ideaVersion;delete n.copiedFrom;delete n.reuseMode;if(original.ownerId!==this.actor.id)n.confidence=null;}candidate.maps.push(map);synchronizeIdeas(candidate,map);}
+      for(const original of source.maps){const map=detachQuestionnaire(accountClone(original));map.id=newId('map');mapping.set(original.id,map.id);map.name=map.name.slice(0,88)+' (imported)';map.ownerId=this.actor.id;map.person=this.actor.name;map.visibility='private';delete map.unavailable;delete map.interactionApplications;map.revision=1;map.updatedAt=new Date().toISOString();for(const n of map.nodes){delete n.ideaId;delete n.ideaVersion;delete n.copiedFrom;delete n.reuseMode;if(original.ownerId!==this.actor.id)n.confidence=null;}candidate.maps.push(map);synchronizeIdeas(candidate,map);}
       // Historical judgments remain in the original backup. Importing a map
       // does not assert a fresh comparison against possibly changed sources.
       validateWorkspace(candidate);c.workspace=candidate;c.loadMap(mapping.values().next().value);c.populateMaps();c.markDirty();c.message('Private map copies imported. Your original file retains the earlier comparisons, arguments, participant identities, and co-signs.');

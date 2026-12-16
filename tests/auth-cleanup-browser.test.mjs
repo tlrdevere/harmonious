@@ -139,6 +139,8 @@ try{
  const guide=await chooser.innerText();
  assert.match(guide,/U\.S\. pilot/i);assert.match(guide,/12 core/i);assert.match(guide,/18 additional/i);
  assert.match(guide,/editable idea on your private map/i);assert.match(guide,/save draft/i);
+ assert.match(guide,/answer skipped questions even after you submit/i);
+ assert.match(guide,/everyone in the beta.*notes.*Conversations stay between map owners/i);
  const preview=chooser.locator('details#chooser-preview');
  await preview.locator('summary').press('Enter');
  const example=await preview.innerText();

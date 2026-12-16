@@ -1,7 +1,7 @@
 import {stableJSON} from './account-model.mjs';
 import {synchronizeIdeas} from './adoption.mjs';
 import {validateWorkspace} from './workspace.mjs';
-import {PILOT_ITEMS,RATING_LABELS,questionnaireNodeSummary,questionnaireRatingLabel,canStartQuestionnaire,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,questionnaireAnswers,scoreQuestionnaire,changeQuestionnaireAnswer} from './questionnaire-model.mjs';
+import {PILOT_ITEMS,RATING_LABELS,questionnaireNodeSummary,questionnaireRatingLabel,canStartQuestionnaire,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,addQuestionnaireAnswers,questionnaireAnswers,scoreQuestionnaire,changeQuestionnaireAnswer} from './questionnaire-model.mjs';
 import {compassPlot} from './compass-ui.mjs';
 
 const qFrames={status:'Status Quo',action:'Transformative Action',goal:'Goal State',philosophy:'Philosophy'};
@@ -103,7 +103,7 @@ export class QuestionnaireUI{
     if(!this.readable(map)||!readOnly&&!this.editable(map))return;
     const dest=page||(map.questionnaire?.status==='submitted'?'results':'intake');
     if(dest==='intake'&&(readOnly||!canStartQuestionnaire(map)&&map.questionnaire?.status!=='draft'))return;
-    if(dest==='philosophy'&&!map.philosophyNodes||['results','answer'].includes(dest)&&map.questionnaire?.status!=='submitted')return;
+    if(dest==='philosophy'&&!map.philosophyNodes||['results','answer','skipped'].includes(dest)&&map.questionnaire?.status!=='submitted')return;
     this.session={mapId,actor:c.account?.actor?.id||null,readOnly,page:dest,itemId,baseline:stableJSON(map),dirty:false};
     this.render();if(!this.dialog.open)this.dialog.showModal();
     this.heading.focus();
@@ -132,6 +132,7 @@ export class QuestionnaireUI{
     this.dialog.append(head,this.content,this.alert,this.actions);
     if(s.page==='intake')this.intake(map);
     if(s.page==='results')this.results(map);
+    if(s.page==='skipped')this.skipped(map);
     if(s.page==='answer')this.answerEditor(map);
     if(s.page==='philosophy')this.philosophySection(map);
     if(s.page==='wording')this.philosophyEditor(map);
@@ -144,32 +145,42 @@ export class QuestionnaireUI{
     const notes=qEl('details');notes.open=!!answer?.note;notes.append(qEl('summary','Add a note'),qNote(item,answer));
     row.append(notes);return row;
   }
-  intake(map){
-    this.heading.textContent='Worldview questionnaire';
+  questions(items,answers,missing){
+    const coreCount=items.filter(item=>item.core).length,optionalCount=items.length-coreCount;
     const progress=qEl('p','','questionnaire-progress');
     progress.id='questionnaire-progress';progress.setAttribute('role','status');progress.setAttribute('aria-atomic','true');
     this.dialog.querySelector('.questionnaire-header').append(progress);
-    const saveHelp=this.c.fileMode
-      ?'Save draft or submit to download your workspace. Keep the file private.'
-      :'Choose Save draft to return later. Submit one or more answers to build your private map.';
-    this.content.append(qEl('p','Rate 1–5, write a note or skip. '+saveHelp,'questionnaire-intro'));
-    const answers=questionnaireAnswers(map),core=qEl('section'),extra=qEl('details','','questionnaire-extra');
-    core.append(qEl('h3','Core questions'));extra.append(qEl('summary','Additional questions ('+qOptionalCount+')'));
-    for(const item of PILOT_ITEMS)(item.core?core:extra).append(this.row(item,answers[item.id]));
-    this.content.append(core,extra,qEl('p','Each statement you rate or write a note about becomes an editable node. Six statements contribute to the U.S. pilot compass. You can revise submitted answers, but you can’t return to skipped questions on this map.','field-help'));
-    const missing='Enter at least one rating or note before submitting, or save a draft.';
+    const core=qEl('section'),extra=qEl('details','','questionnaire-extra');
+    core.append(qEl('h3','Core questions'));extra.append(qEl('summary','Additional questions ('+optionalCount+')'));
+    extra.open=!coreCount;
+    for(const item of items)(item.core?core:extra).append(this.row(item,answers[item.id]));
+    if(coreCount)this.content.append(core);
+    if(optionalCount)this.content.append(extra);
     const updateProgress=()=>{
       let coreDone=0,optionalDone=0;
-      for(const item of PILOT_ITEMS){
+      for(const item of items){
         if(!qAnswered(qReadAnswer(item.id)))continue;
         if(item.core)coreDone++;else optionalDone++;
       }
-      const count=`Answered ${coreDone}/${qCoreCount} core · ${optionalDone}/${qOptionalCount} optional`;
+      const counts=[];
+      if(coreCount)counts.push(`${coreDone}/${coreCount} core`);
+      if(optionalCount)counts.push(`${optionalDone}/${optionalCount} optional`);
+      const count=(this.session.page==='skipped'?'New answers ':'Answered ')+counts.join(' · ');
       if(progress.textContent!==count)progress.textContent=count;
       if((coreDone||optionalDone)&&this.alert.textContent===missing)this.alert.textContent='';
     };
     this.content.addEventListener('input',updateProgress);
     updateProgress();
+  }
+  intake(map){
+    this.heading.textContent='Worldview questionnaire';
+    const saveHelp=this.c.fileMode
+      ?'Save draft or submit to download your workspace. Keep the file private.'
+      :'Save a draft or submit to build your private map. You can answer skipped questions later.';
+    this.content.append(qEl('p','Rate 1–5, write a note or skip. '+saveHelp,'questionnaire-intro'));
+    const missing='Enter at least one rating or note before submitting, or save a draft.';
+    this.questions(PILOT_ITEMS,questionnaireAnswers(map),missing);
+    this.content.append(qEl('p','Each answer creates one editable node. Six statements contribute to the U.S. pilot compass. Open Questionnaire results to revise answers or return to skipped questions.','field-help'));
     const save=submit=>{
       const entries=Object.fromEntries(PILOT_ITEMS.map(({id})=>[id,qReadAnswer(id)]));
       if(submit&&!Object.values(entries).some(qAnswered)){this.alert.textContent=missing;return;}
@@ -180,6 +191,39 @@ export class QuestionnaireUI{
     };
     const primary=qButton('Submit questionnaire',()=>save(true),'questionnaire-submit');primary.className='primary';
     this.actions.append(qButton('Save draft',()=>save(false),'questionnaire-save-draft'),primary);
+  }
+  audience(map){
+    const text=this.c.fileMode?'Anyone with the downloaded file can read your answers and notes.':
+      map.visibility==='shared'?'Shared with beta participants. They can read your ratings and notes as soon as you save.':'Your map stays private.';
+    this.content.append(qEl('p',text,'questionnaire-audience'));
+  }
+  skipped(map){
+    const answers=questionnaireAnswers(map),items=PILOT_ITEMS.filter(item=>!answers[item.id]);
+    if(this.session.readOnly||!items.length){this.navigate('results');return;}
+    this.heading.textContent='Skipped questions';
+    this.content.append(qEl('p','Give a rating or write a note. Each answer adds a node. Leave the rest for later.','questionnaire-intro'));
+    this.audience(map);
+    const missing='Enter at least one rating or note to add an answer.';
+    this.questions(items,answers,missing);
+    const cancel=qButton('Cancel',()=>{
+      if(this.session.dirty&&!confirm('Discard your new answers?'))return;
+      this.navigate('results');qById('questionnaire-skipped')?.focus();
+    },'questionnaire-skipped-cancel');
+    const save=qButton(this.c.fileMode?'Add and download':map.visibility==='shared'?'Add shared answers':'Add answers',()=>{
+      const entries={};
+      for(const item of items){
+        const answer=qReadAnswer(item.id);
+        if(qAnswered(answer))entries[item.id]=answer;
+      }
+      const total=Object.keys(entries).length;
+      if(!total){this.alert.textContent=missing;return;}
+      this.write(['add',entries],candidate=>addQuestionnaireAnswers(candidate,entries),()=>{
+        this.navigate('results');
+        const saved=qEl('p',total===1?'Added one answer to your map.':`Added ${total} answers to your map.`,'questionnaire-added');
+        saved.setAttribute('role','status');this.content.prepend(saved);
+      });
+    },'questionnaire-add-answers');
+    save.className='primary';this.actions.append(cancel,save);
   }
   nextSteps(map){
     const first=map.nodes.find(node=>node.questionnaireItem);
@@ -205,6 +249,8 @@ export class QuestionnaireUI{
     this.heading.textContent='Questionnaire results';
     const answers=questionnaireAnswers(map),score=scoreQuestionnaire(answers),shared=map.visibility==='shared';
     if(!this.session.readOnly&&this.session.revealOnClose&&this.c.activeMapId===map.id&&this.c.mode==='individual')this.nextSteps(map);
+    const remaining=PILOT_ITEMS.length-Object.keys(answers).length;
+    if(!this.session.readOnly&&remaining)this.content.append(qButton(`Answer skipped questions (${remaining})`,()=>this.navigate('skipped'),'questionnaire-skipped'));
     this.content.append(qEl('h3','Political compass'));
     if(score.plottable)this.content.append(compassPlot([{mapId:map.id,label:map.name,x:score.x,y:score.y}],null));
     const value=n=>n===null?'Insufficient answers':Number(n.toFixed(1)).toString();
@@ -214,7 +260,7 @@ export class QuestionnaireUI{
     if(!this.session.readOnly){
       const privacy=qEl('section','','questionnaire-privacy');
       const local=this.c.fileMode;
-      const explanation=local?'Sharing lists this map on the compass inside this file when it has both scores. Anyone with the workspace file can read its contents.':shared?'Participants can read the map, all ratings and notes, and see its point when both axes have scores. Making it private removes this shared view. Readers keep any copies they made.':'Sharing gives signed-in beta participants access to your map, all ratings and notes, and any eligible compass point. Readers can copy shared wording.';
+      const explanation=local?'Sharing lists this map on the compass inside this file when it has both scores. Anyone with the workspace file can read its contents.':shared?'Participants can read the map, all ratings and notes, and see its point when both axes have scores. Making it private removes this shared view. Readers keep any copies they made.':'Sharing gives signed-in beta participants access to your map, all ratings and notes, and any eligible compass point. Readers can copy shared wording. A comparison partner who can now see both maps may also see earlier messages. The conversation stays between its participants.';
       privacy.append(qEl('h3',local?(shared?'Shared in this file':'Private in this file'):(shared?'Shared with beta participants':'Private')),qEl('p',explanation));
       const shareLabel=local?(shared?'Make private in this file':'Share map and answers in this file'):(shared?'Make map and answers private':'Share map and questionnaire answers');
       privacy.append(qButton(shareLabel,()=>this.write(['visibility',!shared],candidate=>{candidate.visibility=shared?'private':'shared';},()=>this.navigate('results')),'questionnaire-share'));
@@ -234,9 +280,10 @@ export class QuestionnaireUI{
     const item=PILOT_ITEMS.find(i=>i.id===this.session.itemId),answer=item&&questionnaireAnswers(map)[item.id];
     if(!answer||this.session.readOnly){this.navigate('results');return;}
     this.heading.textContent='Change my answer';
+    this.audience(map);
     this.content.append(this.row(item,answer));
 
-    const button=qButton('Save answer',()=>{
+    const button=qButton(!this.c.fileMode&&map.visibility==='shared'?'Save shared answer':'Save answer',()=>{
       const {rating,note}=qReadAnswer(item.id);
       this.write(['answer',item.id,rating,note],candidate=>changeQuestionnaireAnswer(candidate,item.id,rating,note),()=>{
         const page=this.session.returnPage;if(page)this.navigate(page);else this.close();
@@ -263,6 +310,7 @@ export class QuestionnaireUI{
     const node=map.philosophyNodes.find(n=>n.id===this.session.itemId);
     if(!node||this.session.readOnly){this.navigate('philosophy');return;}
     this.heading.textContent=node.parent===null?'Edit Philosophy frame':'Edit Philosophy node';
+    if(node.questionnaireItem)this.audience(map);
     const title=qEl('input'),summary=qEl('textarea'),details=qEl('textarea');
     title.value=node.title;title.maxLength=500;summary.value=node.summary;details.value=node.details;
     summary.rows=3;details.rows=5;summary.maxLength=10000;details.maxLength=10000;

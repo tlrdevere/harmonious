@@ -87,7 +87,12 @@ export function projectAccountWorkspace(snapshot,actorId,{facilitated=false}={})
   // exact stored values remain available for change detection and replay.
   if(maps.some(m=>m.ownerId!==actorId)){
     const names=new Map(full.participants.map(p=>[p.id,p.name]));
-    for(const map of maps)if(map.ownerId!==actorId)map.person=names.get(map.ownerId);
+    for(const map of maps)if(map.ownerId!==actorId){
+      map.person=names.get(map.ownerId);
+      // These receipts link published edits to private conversation entries.
+      // Only the owner needs them to prevent applying the same edit twice.
+      delete map.interactionApplications;
+    }
   }
   const comparisonRecords=snapshot.records.filter(r=>r.kind==='comparison'&&canReadPair(r.value)),comparisons=comparisonRecords.map(r=>accountComparisonValue(full,r.value,r.ownerId)).filter(c=>ownKeys.has(accountKey('comparison',c.id))||(comparisonParticipants(full,c).includes(actorId)&&visibleIds.has(c.aMapId)&&visibleIds.has(c.bMapId)));
   const healthIndexes=new Map();
@@ -197,19 +202,28 @@ function validateQuestionnaireChange(previous,map){
     return;
   }
   if(!previous?.questionnaire&&previous)check(canStartQuestionnaire(previous),'Start the questionnaire on a new, empty private map.',409);
-  if(previous?.questionnaire?.status==='submitted'){
+  const submitted=previous?.questionnaire?.status==='submitted';
+  if(submitted){
     check(map.questionnaire.status==='submitted','A submitted questionnaire cannot return to draft.',409);
-    return;
-  }
-  check(map.visibility==='private','Save the completed questionnaire privately before sharing it.');
-  check(map.nodes.filter(n=>n.parent===null).every(n=>!n.summary&&!n.details),'Leave the frame descriptions blank when starting a questionnaire.');
-  if(map.questionnaire.status==='submitted'){
-    const items=new Map(PILOT_ITEMS.map(item=>[item.id,item]));
-    for(const n of [...map.nodes,...map.philosophyNodes].filter(n=>n.parent!==null)){
-      const item=items.get(n.questionnaireItem);
-      check(item&&n.parent===item.frame&&n.title===item.statement&&n.summary===questionnaireRatingLabel(n.questionnaireRating),'Each submitted answer must be a child of its questionnaire frame.');
-    }
+  }else{
+    check(map.visibility==='private','Save the completed questionnaire privately before sharing it.');
+    check(map.nodes.filter(n=>n.parent===null).every(n=>!n.summary&&!n.details),'Leave the frame descriptions blank when starting a questionnaire.');
+    if(map.questionnaire.status!=='submitted')return;
     check(!map.relations.length&&map.philosophyNodes.filter(n=>n.parent===null).every(n=>!n.summary&&!n.details),'Leave the questionnaire frame descriptions and connections empty at submission.');
+  }
+  // New answers start under their assigned frame even on an established map.
+  // Existing nodes can have custom wording and placement after submission.
+  const prior=submitted?new Map([...previous.nodes,...previous.philosophyNodes].map(n=>[n.id,n.questionnaireItem])):null;
+  const items=new Map(PILOT_ITEMS.map(item=>[item.id,item]));
+  for(const n of [...map.nodes,...map.philosophyNodes]){
+    if(n.parent===null)continue;
+    if(prior){
+      if(n.questionnaireItem===undefined||prior.get(n.id)===n.questionnaireItem)continue;
+      check(!prior.has(n.id),'A new questionnaire answer needs its own node.');
+    }
+    const item=items.get(n.questionnaireItem);
+    check(item&&n.parent===item.frame&&n.title===item.statement&&n.summary===questionnaireRatingLabel(n.questionnaireRating),'Each submitted answer must be a child of its questionnaire frame.');
+    check(n.questionnaireRating!==null||typeof n.details==='string'&&n.details.trim(),'Enter a rating or note for each new answer.');
   }
 }
 export function validateAccountChanges(snapshot,actorId,input,{allowMapDeletion=false,facilitated=false,largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true}={}){

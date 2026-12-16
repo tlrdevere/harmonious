@@ -501,6 +501,9 @@ body.comparison-full-canvas #comparison-commandbar .comparison-full-status{order
   .comparison-identity>strong{font-size:11px}
   .comparison-identity>small{font-size:10px}
   .comparison-context .context-heading>#comparison-context-state{display:none}
+  .comparison-context .context-heading:has(.conversation-visibility){flex-wrap:wrap}
+  .comparison-context .context-heading>#comparison-context-state.conversation-visibility{display:block;flex:0 0 auto;margin:0;padding:4px 7px}
+  .comparison-context .context-heading:has(.conversation-visibility) .comparison-context-copy{flex:1 1 calc(100% - 56px);min-width:0}
   .comparison-context>.discussion-layers{overflow:visible;flex-wrap:wrap;padding-bottom:1px}
   .comparison-context>.discussion-layers [data-layer="arguments"]+.discussion-secondary{margin-left:0}
   .comparison-context>.discussion-layers button,.comparison-context .comparison-view-options>summary{font-size:11px;min-height:32px;white-space:nowrap}

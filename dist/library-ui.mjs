@@ -7,7 +7,12 @@ import {DefinitionsUI} from './definitions-ui.mjs';
 import {libraryMapOrder,libraryComparisonOrder} from './library-summary.mjs';
 const libUI=id=>document.getElementById(id);
 const libEl=(tag,text='',className='')=>{const el=document.createElement(tag);el.textContent=text;el.className=className;return el;};
-const libButton=(text,action,className='')=>{const button=libEl('button',text,className);button.type='button';button.onclick=action;return button;};
+const libButton=(text,action,className='',key=null)=>{
+  const button=libEl('button',text,className);button.type='button';button.onclick=action;
+  if(key)button.dataset.returnKey=key;
+  return button;
+};
+const libByKey=(host,key)=>key&&host.querySelector('[data-return-key="'+CSS.escape(key)+'"]');
 
 // The Library lists saved objects. Opening a canvas is always a deliberate action.
 export class LibraryUI{
@@ -112,10 +117,49 @@ export class LibraryUI{
     if(kind==='compare'||kind==='argument')return {...place,route:location.hash,pair:c.activeComparisonPair};
     return place;
   }
+  // A background refresh rebuilds results from the new access-filtered data.
+  // Restore the same control or visible answer, never the old content or row index.
+  preserveReadingPosition(){
+    const host=libUI('library-workspace'),place=this.captureLocation();
+    const active=host.contains(document.activeElement)?document.activeElement:null;
+    const listTop=host.querySelector('.compass-map-list')?.scrollTop;
+    const bounds=host.getBoundingClientRect();
+    const visible=el=>{
+      const rect=el.getBoundingClientRect();
+      // Ignore subpixel overlap from scrolling to the next answer.
+      return rect.bottom>=Math.max(0,bounds.top)+1&&rect.top<=Math.min(innerHeight,bounds.bottom)-1;
+    };
+    const anchor=active&&visible(active)?active:host.querySelector('.compass-answers[open]')&&
+      [...host.querySelectorAll('.compass-answer')].find(visible);
+    const top=anchor?.getBoundingClientRect().top;
+    return ()=>{
+      if(this.c.mode!=='library'||host.hidden)return;
+      const answers=host.querySelector('.compass-answers'),list=host.querySelector('.compass-map-list');
+      if(answers&&place.answers&&place.selected===this.compassSelected)answers.open=true;
+      if(list&&listTop)list.scrollTop=listTop;
+      host.scrollTop=place.offset;window.scrollTo(0,place.scroll);
+      const target=host.contains(active)?active:libByKey(host,place.focus)||(place.elementId&&libUI(place.elementId));
+      if(active&&document.activeElement!==target){
+        const focus=target||host.querySelector('.compass-detail h3')||host.querySelector('.library-heading h1');
+        if(!target)focus.tabIndex=-1;
+        focus.focus({preventScroll:true});
+        if(!target){focus.scrollIntoView({block:'nearest'});return;}
+      }
+      // Readers can scroll past the focused summary. Keep that answer in place
+      // even if another participant lengthened a note higher up.
+      const current=anchor===active?target:libByKey(host,anchor?.dataset.returnKey);
+      if(current&&top!=null){
+        const delta=current.getBoundingClientRect().top-top;
+        if(list?.contains(current))list.scrollTop+=delta;
+        else if(host.scrollHeight>host.clientHeight)host.scrollTop+=delta;
+        else window.scrollBy(0,delta);
+      }
+    };
+  }
   restorePosition(place,container){
     const host=libUI(container),answer=host.querySelector('.compass-answers');
     if(answer&&place.answers)answer.open=true;
-    const byKey=place.focus&&[...host.querySelectorAll('[data-return-key]')].find(el=>el.dataset.returnKey===place.focus);
+    const byKey=libByKey(host,place.focus);
     const target=byKey||(place.elementId&&libUI(place.elementId))||host.querySelector('input[type=search], button:not([hidden])');
     host.scrollTop=place.offset||0;window.scrollTo(0,place.scroll||0);
     target?.focus({preventScroll:true});
@@ -266,8 +310,8 @@ export class LibraryUI{
   ownedMaps(){return this.c.workspace.maps.filter(map=>!map.unavailable&&this.c.canEditMap(map));}
   name(map){return this.c.workspace.participants.find(p=>p.id===map.ownerId)?.name||map.person||'Participant';}
   matches(text){return !this.query||text.toLowerCase().includes(this.query);}
-  card(title,description,action,label='Open'){
-    const card=libEl('article','','library-card');card.append(libEl('h2',title),libEl('p',description),libButton(label,action));return card;
+  card(title,description,action,label='Open',key=null){
+    const card=libEl('article','','library-card');card.append(libEl('h2',title),libEl('p',description),libButton(label,action,'',key));return card;
   }
   mapCard(map,{compact=false}={}){
     const c=this.c,draft=map.questionnaire?.status==='draft',resume=draft&&c.questionnaire?.editable(map);
@@ -275,16 +319,16 @@ export class LibraryUI{
     const updated=map.updatedAt?' · Updated '+new Date(map.updatedAt).toLocaleDateString():'';
     const visibility=map.visibility==='shared'?(c.fileMode?'Shared in this file':'Shared with beta participants'):'Private';
     const last=map.id===c.activeMapId?' · Last opened':'';
-    const card=this.card(map.name,`${this.name(map)} · ${kind}${updated}${last}`,()=>this.openMap(map.id),'Open map');
+    const card=this.card(map.name,`${this.name(map)} · ${kind}${updated}${last}`,()=>this.openMap(map.id),'Open map','map:'+map.id);
     card.dataset.map=map.id;
     const actions=libEl('div','','library-actions'),badge=libEl('span',visibility,'library-visibility');
     badge.dataset.shared=String(map.visibility==='shared');
     actions.append(card.querySelector('button'));
-    if(resume)actions.prepend(libButton('Resume questionnaire',()=>{if(this.openMap(map.id)!==false)c.questionnaire.open(map.id);}));
+    if(resume)actions.prepend(libButton('Resume questionnaire',()=>{if(this.openMap(map.id)!==false)c.questionnaire.open(map.id);},'','resume:'+map.id));
     if(!compact){
-      if(!draft)actions.append(libButton('Copy map',()=>c.showMapDialog(false,{fromMapId:map.id}),'text-button'));
+      if(!draft)actions.append(libButton('Copy map',()=>c.showMapDialog(false,{fromMapId:map.id}),'text-button','copy:'+map.id));
       if(c.account&&!c.account.facilitator?.context&&map.ownerId===c.account.actor?.id)
-        actions.append(libButton('Delete map',()=>c.account.confirmMapDeletion(map.id),'text-button danger'));
+        actions.append(libButton('Delete map',()=>c.account.confirmMapDeletion(map.id),'text-button danger','delete:'+map.id));
     }
     card.append(badge,actions);
     return card;
@@ -295,12 +339,12 @@ export class LibraryUI{
       const map=ws.maps.find(m=>m.id===id&&!m.unavailable&&!m.deletedAt);
       return map?this.name(map):null;
     });
-    const card=this.card(title,description,()=>this.c.discussion.openLibraryPair(thread.id),'Open comparison');
+    const card=this.card(title,description,()=>this.c.discussion.openLibraryPair(thread.id),'Open comparison','comparison:'+thread.id);
     card.dataset.comparison=thread.id;
     const actions=libEl('div','','library-actions');
     if(owners.every(Boolean)){
       card.querySelector('h2').after(libEl('p',owners.join(' · '),'library-owners'));
-      actions.append(libButton('Conversations',()=>this.c.discussion.openLibraryPair(thread.id,{conversations:true}),'library-conversations'));
+      actions.append(libButton('Conversations',()=>this.c.discussion.openLibraryPair(thread.id,{conversations:true}),'library-conversations','conversations:'+thread.id));
     }
     actions.append(card.querySelector('button'));card.append(actions);
     return card;
@@ -309,7 +353,7 @@ export class LibraryUI{
     const summary=libEl('div','','library-home-summary');
     const mine=libEl('section','','library-recent-maps');
     const row=libEl('div','','library-row');
-    row.append(libEl('h2','My maps'),libButton('View all maps →',()=>this.open('maps'),'library-section-maps text-button'));
+    row.append(libEl('h2','My maps'),libButton('View all maps →',()=>this.open('maps'),'library-section-maps text-button','all-maps'));
     mine.append(row);
     const recent=maps.slice(0,2);
     const last=maps.find(map=>map.id===this.c.activeMapId);
@@ -326,11 +370,11 @@ export class LibraryUI{
     const pairs=libraryComparisonOrder(this.c.workspace);
     if(pairs.length){
       const heading=libEl('div','','library-row');
-      heading.append(libEl('h2','Recent comparison'),libButton('View all comparisons →',()=>this.open('comparisons'),'text-button'));
+      heading.append(libEl('h2','Recent comparison'),libButton('View all comparisons →',()=>this.open('comparisons'),'text-button','all-comparisons'));
       host.append(heading,this.pairCard(pairs[0]));
     }
     const links=libEl('div','','library-actions library-home-links');
-    links.append(libButton('Philosophy bank',()=>this.open('definitions'),'library-section-definitions text-button'),this.createComparisonButton);
+    links.append(libButton('Philosophy bank',()=>this.open('definitions'),'library-section-definitions text-button','philosophy'),this.createComparisonButton);
     host.append(links);
   }
   render(){
@@ -359,7 +403,7 @@ export class LibraryUI{
       (owned.length===0||owned.length===1&&canStartQuestionnaire(owned[0]));
     const intro=section.querySelector('.library-heading p');
     intro.hidden=!suggest;
-    intro.textContent=suggest?'The U.S. questionnaire has 12 core statements and 18 optional ones. Save a private draft, review your answers and turn them into a map you can edit. Sharing is a separate choice.':'';
+    intro.textContent=suggest?'The U.S. questionnaire has 12 core statements and 18 optional ones. Save a private draft or turn your answers into an editable map. If you share your map, everyone in the beta can read its nodes, including ones you add in replies. Conversations stay between map owners.':'';
     this.createMapButton.classList.toggle('primary',!suggest);
     // The signed-out homepage has no Explore control. Keep navigation and
     // these entry points independent from questionnaire eligibility.
@@ -378,7 +422,7 @@ export class LibraryUI{
       if(this.matches(`${map.name} ${this.name(map)}`))host.append(this.mapCard(map));
     }
     if(this.section==='comparisons'){
-      if(!this.query)host.append(this.card('Start a comparison','Choose two maps or find a shared map to compare with yours.',()=>this.createComparison(),'Choose maps'));
+      if(!this.query)host.append(this.card('Start a comparison','Choose two maps or find a shared map to compare with yours.',()=>this.createComparison(),'Choose maps','choose-maps'));
       this.exploreButton.className='library-browse';host.append(this.exploreButton);
       for(const summary of libraryComparisonOrder(ws)){
         const {thread,title}=summary;
@@ -388,9 +432,9 @@ export class LibraryUI{
     }
     if(this.section==='pods')for(const map of ws.maps.filter(m=>!m.unavailable)){
       if(!this.matches(map.name+' '+this.name(map)))continue;
-      host.append(this.card(`Shared nodes in ${map.name}`,`Derived from co-signs on ${this.name(map)}’s map. Choose people and a threshold to inspect their shared wording.`,()=>{this.c.participation.podMapId=map.id;this.c.participation.peopleSelection=null;if(this.c.showMode('pods'))this.route({pod:map.id});},'Inspect derived pod'));
+      host.append(this.card(`Shared nodes in ${map.name}`,`Derived from co-signs on ${this.name(map)}’s map. Choose people and a threshold to inspect their shared wording.`,()=>{this.c.participation.podMapId=map.id;this.c.participation.peopleSelection=null;if(this.c.showMode('pods'))this.route({pod:map.id});},'Inspect derived pod','pod:'+map.id));
     }
-    if(!host.children.length||[...host.children].every(child=>child.classList.contains('library-browse'))){const empty=libEl('div','','library-empty');empty.append(libEl('h2',this.query?'No matching work':'Choose your starting point'),libEl('p',this.query?'Try another name or clear the search.':'Create your first map. It starts private; you can share it when ready.'));if(!this.query)empty.append(libButton('Create your first map',()=>this.c.showMapDialog()));host.append(empty);}
+    if(!host.children.length||[...host.children].every(child=>child.classList.contains('library-browse'))){const empty=libEl('div','','library-empty');empty.append(libEl('h2',this.query?'No matching work':'Choose your starting point'),libEl('p',this.query?'Try another name or clear the search.':'Create your first map. It starts private; you can share it when ready.'));if(!this.query)empty.append(libButton('Create your first map',()=>this.c.showMapDialog(),'','create-first'));host.append(empty);}
   }
   openDiscovery(view='list',{from=this.captureLocation()}={}){
     if(!this.c.showMode('library'))return false;
@@ -412,7 +456,7 @@ export class LibraryUI{
     }
     const origin=this.discoveryOrigin;
     const back=origin?.home||!origin?'Map Library':origin.section==='maps'?'My maps':'Comparisons';
-    heading.append(libButton('← '+back,()=>this.restoreLibrary(origin)),controls);
+    heading.append(libButton('← '+back,()=>this.restoreLibrary(origin),'','discovery-back'),controls);
     heading.append(libEl('p',this.discoveryView==='compass'?'U.S. pilot · Select a point to explore a map and its shared answers.':'Shared maps, ordered by name. Choose a map to read it or compare it with one of your own.'));
     host.append(heading);
     const actor=this.c.account?.actor?.id||this.c.participation.actorId;
@@ -540,6 +584,14 @@ export class LibraryUI{
     return true;
   }
   changeComparisonMaps(){const {a,b}=this.c.sides;this.createComparison(a.mapId,a.nodeId,b.mapId);}
+  comparisonAudience({a,b}){
+    if(this.c.fileMode)return 'Workspace file';
+    if(!this.c.accountMode)return 'Workspace conversation';
+    if([a,b].some(m=>!m||m.unavailable||m.deletedAt))return 'Source unavailable';
+    if(a.ownerId===b.ownerId||a.visibility!=='shared'||b.visibility!=='shared')
+      return this.c.account?.facilitator?.context?'Private comparison':'Only you';
+    return 'Both map owners only';
+  }
   context(){
     const c=this.c,proposal=c.mode==='argument'?c.argument.proposal():c.workspace.comparisons.find(p=>p.id===c.editingRecord),version=proposal&&comparisonProposalVersions(proposal).find(v=>v.revision===(c.mode==='argument'?c.argument.revision:comparisonProposalVersions(proposal).at(-1).revision));
     const maps=Object.fromEntries(['a','b'].map(side=>[side,c.workspace.maps.find(m=>m.id===(proposal?.[`${side}MapId`]||c.sides[side].mapId))]));
@@ -559,7 +611,10 @@ export class LibraryUI{
     c.discussion.conversationsButton.disabled=c.discussion.search.button.disabled=c.discussion.recordsToggle.disabled=choosing;
     if(choosing)this.setupContext(maps);
     libUI('comparison-context-question').textContent=version?`Proposal ${version.revision} · ${version.question}`:choosing?'Choose both source maps below.':'Select nodes or connections to relate, inquire, or argue.';
-    const status=proposal?comparisonConsensus(c.workspace,proposal):null;libUI('comparison-context-state').textContent=status?.label||(choosing?'Choose source maps':'Shared conversation');libUI('comparison-context-state').dataset.state=status?.state||'pending';
+    const status=proposal?comparisonConsensus(c.workspace,proposal):null,badge=libUI('comparison-context-state');
+    badge.textContent=status?.label||(choosing?'Choose source maps':this.comparisonAudience(maps));
+    badge.dataset.state=status?.state||'pending';
+    badge.classList.toggle('conversation-visibility',!choosing&&!status&&c.accountMode);
     for(const [id,mode]of [['compare-view-mode','compare'],['argument-mode','argument']])libUI(id).setAttribute('aria-pressed',String(c.mode===mode));
   }
   setupContext(maps){
@@ -584,6 +639,13 @@ export class LibraryUI{
       !fixed&&available.length<2?'A comparison needs two different maps. Return to the Library to create another map or explore shared maps.':
       fixed&&this.mapFilter.value&&libUI('compare-map-a').options.length===1?'No maps match your search. Try a different name.':
       error||(saved?'This comparison is already saved. Open it to continue.':'Creating this comparison keeps each map’s current visibility.');
+    if(!error&&c.accountMode){
+      const owners=maps.a.ownerId===maps.b.ownerId;
+      const privateMap=maps.a.visibility!=='shared'||maps.b.visibility!=='shared';
+      libUI('comparison-map-help').textContent+=owners?' Both maps are yours. Only you can read this comparison.':
+        privateMap?' Only you can read this comparison now. Sharing your map later may let the other owner read earlier messages.':
+        ' Only the two map owners can read this conversation.';
+    }
   }
   openRoute(){
     const route=new URLSearchParams(location.hash.slice(1));

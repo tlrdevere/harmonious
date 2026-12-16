@@ -51,7 +51,7 @@
   color: var(--accent);
 }
 .questionnaire-content {
-  min-height: min(8rem, 35dvh);
+  min-height: min(8rem, 24dvh);
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding: 1rem;
@@ -116,6 +116,17 @@
 .questionnaire-next p { margin: .5rem 0 .9rem; }
 .questionnaire-next-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .questionnaire-next-actions .primary { margin: 0; width: auto; }
+#questionnaire-skipped { margin-top: .85rem; }
+#questionnaire-skipped-cancel { flex-shrink: 0; }
+.questionnaire-audience, .questionnaire-added {
+  margin: .65rem 0;
+  padding: .55rem .75rem;
+  border-radius: var(--radius);
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-size: .925rem;
+  line-height: 1.45;
+}
 .questionnaire-privacy { background: var(--accent-soft); }
 .questionnaire-privacy h3, .questionnaire-answer h3 { margin-top: 0; }
 .questionnaire-answer p { margin: .5rem 0; }
@@ -142,6 +153,13 @@
   .questionnaire-actions button { padding-inline: .5rem; }
   .accounts #editor-main .map-switcher:has(#map-questionnaire:not([hidden]), #map-philosophy:not([hidden])) { flex-wrap: wrap; }
   .reference-heading:has(#source-questionnaire:not([hidden]), #source-philosophy:not([hidden])) { flex-wrap: wrap; }
+}
+/* Give enlarged headings the full width on narrow phones. */
+@media (max-width: 23rem) {
+  .questionnaire-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: .2rem; padding-block: .5rem; }
+  .questionnaire-header > div { display: contents; }
+  .questionnaire-header button { grid-area: 1 / 2; }
+  .questionnaire-header h2, .questionnaire-progress { grid-column: 1 / -1; margin: 0; }
 }
 /* In landscape, keep the questions reachable even when a title or alert wraps. */
 @media (max-height: 30rem) {

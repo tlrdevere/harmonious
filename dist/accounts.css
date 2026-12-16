@@ -43,6 +43,16 @@
 .accounts .workspace-files{flex-wrap:wrap}
 #account-sharing{margin-block:18px}
 #account-sharing select{width:100%}
+#account-sharing #map-audience{font-size:.91rem;line-height:1.45;color:#405864;margin-top:.5rem}
+.accounts #map-dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto}
+.accounts #map-dialog :is(input,select,button){max-width:100%}
+@media(max-width:480px){
+  .accounts #map-dialog{width:calc(100vw - 24px);padding:16px}
+  .accounts #map-dialog label{margin:12px 0 6px}
+  .accounts #account-sharing{margin:12px 0}
+  .accounts #map-dialog :is(.field-help,#map-audience){margin-bottom:0}
+  .accounts #map-dialog-error:empty{display:none}
+}
 #account-gate [hidden]{display:none}
 .account-settings-dialog{width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;padding:26px;border:1px solid #ccd9e4;border-radius:16px;color:#193046;background:#fff}.account-settings-dialog::backdrop{background:#14284077}.account-settings-dialog form{display:grid;gap:12px}.account-settings-dialog h2,.account-settings-dialog p{margin:0}.account-settings-dialog input{width:100%;font-size:16px;min-height:44px}.account-settings-dialog button{min-height:40px}.account-settings-dialog .dialog-actions{display:flex;justify-content:flex-end;gap:10px}#display-name-error{min-height:24px}
 .account-menu-content [hidden]{display:none!important}

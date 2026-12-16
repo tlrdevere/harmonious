@@ -8,7 +8,7 @@ import {interactionApplicationPreview,applyInteractionToMap} from '../dist/inter
 const store=memoryStore(),refs={};for(const actor of [alice,bob]){await seedActor(store,actor);await edit(store,actor,ws=>{const m=ws.maps.find(m=>m.ownerId===actor.id);m.visibility='shared';const n=addNode(ws,actor,actor.name+' statement');n.kind='position';n.parent='status';synchronizeIdeas(ws,m);refs[actor.name]={type:'node',mapId:m.id,nodeId:n.id};});}
 const {comparisonThread:thread}=await startAccountComparison(store,alice.id,{aMapId:refs.Alice.mapId,bMapId:refs.Bob.mapId});
 let ws=(await view(store,alice)).workspace;
-const add=(actor,action,mode,target,options=[],body='',reference=null)=>{const r=makeDiscussion(ws,{kind:'interaction',action,comparisonId:thread.id,target,body,interaction:{mode,options,reference}},actor.id);ws.discussions.push(r);return r;};
+const add=(actor,action,mode,target,options=[],body='',reference=null,otherText='')=>{const r=makeDiscussion(ws,{kind:'interaction',action,comparisonId:thread.id,target,body,interaction:{mode,options,reference,otherText}},actor.id);ws.discussions.push(r);return r;};
 const endorsement=add(alice,'endorse','compare',refs.Bob,['own_reason'],'',refs.Alice),preview=interactionApplicationPreview(ws,endorsement.id,alice.id),original=structuredClone(ws);
 const input={recordId:endorsement.id,operationId:'application-unit-copy',reviewed:preview.reviewed,parentId:'status',title:'Independent statement',summary:'',details:'',linkCounterpart:true};
 const applied=applyInteractionToMap(ws,input,alice.id),own=applied.workspace.maps.find(m=>m.ownerId===alice.id),copy=own.nodes.find(n=>n.title==='Independent statement');
@@ -17,6 +17,9 @@ assert.deepEqual(applyInteractionToMap(applied.workspace,input,alice.id).workspa
 const changed=structuredClone(ws);changed.maps.find(m=>m.id===refs.Bob.mapId).nodes.find(n=>n.id===refs.Bob.nodeId).title='Changed after preview';assert.throws(()=>applyInteractionToMap(changed,input,alice.id),/source changed/);
 const proposal=add(alice,'propose_alternative','inquiry',refs.Bob,[],'A revised statement'),response=add(bob,'respond','inquiry',{type:'entry',entryId:proposal.id},['accept']);
 const before=structuredClone(ws.maps),revision=interactionApplicationPreview(ws,response.id,bob.id);assert.deepEqual(ws.maps,before,'Accept does not edit maps');
+assert.equal(revision.fields.title,'Bob statement','Review starts with the map owner’s wording.');
+assert(!JSON.stringify(revision.fields).includes(proposal.body));
+assert.throws(()=>applyInteractionToMap(ws,{recordId:response.id,reviewed:revision.reviewed,...revision.fields},bob.id),/Edit the wording/);
 const revised=applyInteractionToMap(ws,{recordId:response.id,operationId:'application-unit-revise',reviewed:revision.reviewed,title:'Bob reviewed wording',summary:'Bob’s explanation',details:''},bob.id);
 assert.equal(revised.workspace.maps.find(m=>m.ownerId===bob.id).nodes.find(n=>n.id===refs.Bob.nodeId).title,'Bob reviewed wording');assert.deepEqual(revised.workspace.maps.find(m=>m.ownerId===alice.id),ws.maps.find(m=>m.ownerId===alice.id));
 const unknown=add(bob,'respond','inquiry',{type:'entry',entryId:proposal.id},['reject']);assert.throws(()=>interactionApplicationPreview(ws,unknown.id,bob.id),/no map change/);
@@ -25,6 +28,7 @@ const nestingProposal=add(alice,'propose_alternative','inquiry',nesting.target,[
 const request=add(alice,'request_reason','inquiry',refs.Bob),answer=add(bob,'respond','inquiry',{type:'entry',entryId:request.id},['answer'],'My reason');
 const answerPreview=interactionApplicationPreview(ws,answer.id,bob.id),answered=applyInteractionToMap(ws,{recordId:answer.id,operationId:'application-unit-answer',reviewed:answerPreview.reviewed,parentId:'status',title:'My reason',summary:'',details:''},bob.id),bm=answered.workspace.maps.find(m=>m.ownerId===bob.id);
 assert(bm.relations.some(e=>e.type==='reason'&&e.to===refs.Bob.nodeId&&e.from==='application-unit-answer-reason'));
+assert.equal(answerPreview.fields.title,answer.body);
 
 // An answer can cite one of several identically worded nodes. Linking it
 // must be a separate decision and must never resolve by title or list order.
@@ -79,5 +83,48 @@ assert.deepEqual(appliedOffer.workspace.maps.find(m=>m.id===refs.Alice.mapId),ws
 const staleDestination=structuredClone(ws);staleDestination.maps.find(m=>m.id===ownerMap.id).revision++;
 assert.throws(()=>applyInteractionToMap(staleDestination,acceptInput,bob.id),/source changed/);
 const unreferenced=add(bob,'respond','inquiry',{type:'entry',entryId:offer.id},['accept']);
-assert.equal(interactionApplicationPreview(ws,unreferenced.id,bob.id).reference.item.id,refs.Alice.nodeId,'Acceptance without a local citation keeps the original offer.');
-console.log('Reviewed map application: independent copies, exact cited reason reuse, explicit copy, duplicate and self-link guards, connection targets, ownership, stale-source rejection and retry identity passed.');
+const sharedCitation=interactionApplicationPreview(ws,unreferenced.id,bob.id);
+assert.equal(sharedCitation.reference.item.id,refs.Alice.nodeId,'Acceptance without a local citation keeps the original offer.');
+assert.equal(sharedCitation.fields.title,'Alice statement');
+
+// A map can become shared after the review. Neither private message field
+// belongs in its wording, even when the owner accepts the suggestion.
+const reviewResponse=(message,option='accept',body='')=>{
+  const reply=add(bob,'respond',message.interaction.mode,{type:'entry',entryId:message.id},[option],body);
+  return interactionApplicationPreview(ws,reply.id,bob.id);
+};
+const freeForm=add(alice,'propose_alternative','inquiry',refs.Bob,['other'],'',null,'Private alternative');
+assert.equal(freeForm.interaction.otherText,'Private alternative');
+assert.deepEqual(reviewResponse(freeForm).fields,revision.fields);
+const privateOffer=add(alice,'offer_reason','inquiry',refs.Bob,[],'Private reason');
+const reasonReview=reviewResponse(privateOffer);
+assert.deepEqual(reasonReview.fields,{title:'',summary:'',details:'',reasonTitle:''});
+const addReason={recordId:reasonReview.record.id,operationId:'review-own-words',reviewed:reasonReview.reviewed,parentId:'status',...reasonReview.fields};
+assert.throws(()=>applyInteractionToMap(ws,addReason,bob.id),/Enter a title/);
+const inOwnWords=applyInteractionToMap(ws,{...addReason,title:'Bob’s own reason'},bob.id);
+assert(!JSON.stringify(inOwnWords.workspace.maps).includes(privateOffer.body));
+assert.deepEqual(inOwnWords.workspace.discussions,ws.discussions);
+const privateMap=structuredClone(ws);privateMap.maps.find(m=>m.id===ownerMap.id).visibility='private';
+assert.deepEqual(interactionApplicationPreview(privateMap,reasonReview.record.id,bob.id).fields,reasonReview.fields);
+const privateReview=interactionApplicationPreview(privateMap,response.id,bob.id);
+assert.throws(()=>applyInteractionToMap(ws,{recordId:response.id,reviewed:privateReview.reviewed,title:'New wording'},bob.id),/source changed/);
+const ownReason=add(alice,'endorse','compare',refs.Bob,['own_reason'],'My supporting reason');
+assert.equal(interactionApplicationPreview(ws,ownReason.id,alice.id).fields.reasonTitle,ownReason.body);
+const annotated=add(alice,'endorse','compare',refs.Bob,['own_reason','other'],'',null,'Unrelated note');
+assert.equal(interactionApplicationPreview(ws,annotated.id,alice.id).fields.reasonTitle,'');
+const nodeExplanation=reviewResponse(add(alice,'request_explanation','inquiry',refs.Bob,[],'Private question'),'answer','Bob’s clarification');
+assert.deepEqual(nodeExplanation.fields,{...revision.fields,summary:'Bob’s clarification'});
+
+const edge={type:'edge',mapId:ownerMap.id,edgeId:'review-connection'};
+ownerMap.relations.push({id:edge.edgeId,type:'reason',from:first.id,to:refs.Bob.nodeId,note:'Bob’s original connection'});
+const disputed=reviewResponse(add(alice,'dispute','argument',edge,['reasoning'],'Private challenge'),'partly_accept');
+assert.deepEqual(disputed.fields,{title:'',summary:'',details:'Bob’s original connection',reasonTitle:''});
+assert.throws(()=>applyInteractionToMap(ws,{recordId:disputed.record.id,reviewed:disputed.reviewed,...disputed.fields},bob.id),/Edit the wording/);
+const edgeProposal=add(alice,'propose_alternative','inquiry',edge,['other'],'',null,'Private connection suggestion');
+assert.deepEqual(reviewResponse(edgeProposal).fields,disputed.fields);
+const explanation=reviewResponse(add(alice,'request_explanation','inquiry',edge,[],'Private question'),'answer','Bob’s explanation');
+assert.equal(explanation.fields.details,'Bob’s explanation');
+const edgeChange=applyInteractionToMap(ws,{recordId:explanation.record.id,operationId:'review-edge',reviewed:explanation.reviewed,...explanation.fields},bob.id);
+assert.equal(edgeChange.workspace.maps.find(m=>m.id===ownerMap.id).relations.find(e=>e.id===edge.edgeId).note,'Bob’s explanation');
+assert(!JSON.stringify(edgeChange.workspace.maps).includes('Private question'));
+console.log('Reviewed map application: independent copies, private wording, exact cited reason reuse, explicit copy, duplicate and self-link guards, connection targets, ownership, stale-source rejection and retry identity passed.');

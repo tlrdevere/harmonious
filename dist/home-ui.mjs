@@ -87,7 +87,7 @@ export class HomeUI{
         <h3 id="chooser-name">Worldview questionnaire <span>U.S. pilot</span></h3>
         <p class="chooser-counts">${pilotCore} core statements · ${PILOT_ITEMS.length-pilotCore} additional</p>
         <h4>As you go</h4>
-        <p>Rate statements from 1 to 5 or add notes in your own words. Skip any question. Choose <strong>Save draft</strong> to finish later.</p>
+        <p>Rate statements from 1 to 5 or add notes in your own words. Choose <strong>Save draft</strong> to pause. You can answer skipped questions even after you submit.</p>
         <details id="chooser-preview">
           <summary>Preview a statement</summary>
           <blockquote></blockquote>
@@ -95,7 +95,7 @@ export class HomeUI{
           <div class="chooser-scale"><span>1 · ${RATING_LABELS[1]}</span><span>5 · ${RATING_LABELS[5]}</span></div>
         </details>
         <h4>When you submit</h4>
-        <p>Each response becomes an editable idea on your private map. With enough ratings, you’ll see a political compass estimate. Sharing is up to you.</p>
+        <p>Each response becomes an editable idea on your private map. With enough ratings, you’ll see a political compass estimate. If you share the map, everyone in the beta can read its nodes, answers and notes. Conversations stay between map owners.</p>
         <button type="button" class="primary" id="chooser-continue">${member?'Start questionnaire':'Continue with U.S. pilot'}</button>
         ${member?'':'<p class="chooser-signin">Next, sign in or create an account.</p>'}
       </article>
@@ -149,7 +149,7 @@ export class HomeUI{
     account.setAuthIntent(start?'signup':'signin');
     const feedback=homeElement('account-feedback');
     if(start===PILOT_VERSION)feedback.textContent='Sign in to resume a U.S. pilot draft or start on a private map.';
-    else if(start)feedback.textContent='Start with a private map and add ideas in your own words.';
+    else if(start)feedback.textContent='Start with a private map. If you share it, everyone in the beta can read its nodes, including ones you add in replies. Conversations stay between map owners.';
     else feedback.textContent=account.signup?.mode==='public'?'Enter your email to sign in, or choose Create account.':'Enter your invited email to sign in, or choose Create account.';
     const config=account.signup?.turnstile;
     if(config&&!this.mounting){

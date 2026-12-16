@@ -20,6 +20,8 @@ export class InteractionApplicationUI{
     form.append(applicationEl('p',`Your map · ${map.name}`,'discussion-byline'));
     const source=preview.source.item,edge=preview.origin.target.type==='edge',reason=preview.operation==='reason';
     const cited=reason&&preview.reference?.map.id===map.id?preview.reference.item:null;
+    if(['propose_alternative','dispute','offer_reason'].includes(preview.origin.action)&&!(reason&&preview.reference))form.append(applicationEl('p','Use your own words. The other person’s message stays in the conversation.','field-help'));
+    if(this.c.accountMode&&map.visibility==='shared')form.append(applicationEl('p','All signed-in beta participants can see changes to this shared map, including people who join later.','field-help'));
     const effect=applicationEl('p','','field-help');effect.id='application-preview';effect.setAttribute('role','status');form.append(effect);
     const field=(text,input,name)=>{input.id='application-'+name;const l=applicationEl('label',text);l.htmlFor=input.id;form.append(l,input);return input;};
     const mode=applicationEl('select');mode.append(new Option(reason&&preview.reference?'Create an independent copy':'Create a node','copy'),new Option('Use an existing node','existing'));
@@ -38,24 +40,20 @@ export class InteractionApplicationUI{
     const placementSource=preview.operation==='reason'?preview.reference:!edge?preview.source:null;if(placementSource)parent.value=frameOf(placementSource.map.nodes,placementSource.item.id);
     field('Place under',parent,'parent');field('Existing node',existing,'existing');
     const context=applicationEl('div');context.id='application-existing-context';form.append(context);
-    const seed=preview.operation==='reason'?preview.reference?.item:source;
     const title=applicationEl('input'),summary=applicationEl('textarea'),details=applicationEl('textarea');title.maxLength=200;summary.maxLength=10000;details.maxLength=10000;summary.rows=3;details.rows=3;
-    title.value=preview.operation==='revise'&&preview.origin.action==='propose_alternative'?(preview.origin.body||preview.origin.interaction.otherText||source.title):seed?.title||preview.origin.body||preview.origin.interaction.otherText||'';
-    summary.value=preview.origin.action==='request_explanation'?(preview.record.body||seed?.summary||''):seed?.summary||'';details.value=edge&&preview.operation==='revise'?(preview.origin.action==='request_explanation'?preview.record.body:preview.origin.body||preview.origin.interaction.otherText||source.note||''):seed?.details||'';
-    if(preview.operation==='reason'&&preview.origin.action==='request_reason')title.value=seed?.title||preview.record.body||preview.record.interaction.otherText||'';
+    title.value=preview.fields.title;summary.value=preview.fields.summary;details.value=preview.fields.details;
     if(title.value.length>200){summary.value=[title.value,summary.value].filter(Boolean).join('\n\n');title.value=title.value.slice(0,200).trimEnd();}
     field('Node title',title,'title');field('Explanation (optional)',summary,'summary');field(edge&&preview.operation==='revise'?'Connection wording':'More detail (optional)',details,'details');
     const link=applicationEl('input');link.type='checkbox';link.id='application-counterpart';const linkLabel=applicationEl('label','','interaction-choice');linkLabel.append(link,applicationEl('span','Link as counterparts'));if(preview.operation==='copy'&&!edge)form.append(linkLabel);
     const reasonTitle=applicationEl('textarea');reasonTitle.maxLength=200;reasonTitle.rows=2;
     if(preview.operation==='copy'&&!edge&&preview.origin.interaction.options.includes('own_reason')){
       if(preview.reference)form.append(applicationEl('p',`Supporting reason: ${preview.reference.item.title}${preview.reference.map.id===map.id?' (use your existing node)':' (add an independent copy)'}`,'field-help'));
-      else{reasonTitle.value=preview.origin.body;field('Your reason node (optional)',reasonTitle,'own-reason');}
+      else{reasonTitle.value=preview.fields.reasonTitle;field('Your reason node (optional)',reasonTitle,'own-reason');}
     }
     const show=(input,visible)=>{input.hidden=!visible;form.querySelector(`label[for="${input.id}"]`)?.toggleAttribute('hidden',!visible);};
     if(edge&&preview.operation==='copy')for(const nodeId of [source.from,source.to]){const n=preview.source.map.nodes.find(n=>n.id===nodeId);form.append(applicationEl('strong',n.title),applicationEl('p',[n.summary,n.details].filter(Boolean).join('\n'),'discussion-body'));}
-    if(reason&&this.c.accountMode&&map.visibility==='shared')form.append(applicationEl('p','All signed-in beta participants can see changes to this shared map, including people who join later.','field-help'));
     const initialFields=[title,summary,details,reasonTitle].map(control=>[control,control.value]);
-    const save=applicationEl('button','Apply to my map','primary');save.type='submit';form.append(save);d.host.append(form);
+    const save=applicationEl('button','Apply to my map','primary');save.type='button';form.append(save);d.host.append(form);
     const sync=()=>{
       const simple=!(edge&&preview.operation==='copy'),copy=mode.value==='copy',revise=preview.operation==='revise';
       show(parent,!revise&&simple&&copy);show(existing,!revise&&simple&&!copy);
@@ -80,7 +78,10 @@ export class InteractionApplicationUI{
     };
     mode.onchange=existing.onchange=()=>{d.dirty=true;sync();};sync();
     let attemptedChange=null;
-    form.onsubmit=async e=>{e.preventDefault();if(d.saving)return;d.saving=true;d.dirty=true;d.host.inert=true;
+    form.onsubmit=e=>e.preventDefault();
+    save.onclick=async()=>{
+      if(d.saving||!form.reportValidity())return;
+      d.saving=true;d.dirty=true;d.host.inert=true;
       try{const input={recordId:id,operationId,reviewed:preview.reviewed,mode:mode.value,parentId:parent.value,nodeId:existing.value,title:title.value,summary:summary.value,details:details.value,reasonTitle:reasonTitle.value,linkCounterpart:link.checked};
         const prepare=workspace=>{
           const change=applyInteractionToMap(workspace,input,d.actor());
@@ -99,7 +100,7 @@ export class InteractionApplicationUI{
           // Do not leave withdrawn source material in the preview or the
           // default copy fields. User edits remain available for copying.
           const edits=initialFields.filter(([control,initial])=>control.value&&control.value!==initial);
-          form.onsubmit=event=>event.preventDefault();form.replaceChildren();
+          form.replaceChildren();
           this.ui.error(form,'This interaction is unavailable. Reopen your map to review its saved state.');
           d.dirty=!!edits.length;
           if(edits.length)form.append(applicationEl('p','Copy your edits before closing.','field-help'));

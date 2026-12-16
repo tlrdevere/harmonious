@@ -6,8 +6,8 @@ function element(tag,text='',className=''){
   if(className)el.className=className;
   return el;
 }
-function button(text,run){
-  const el=element('button',text);el.type='button';el.onclick=run;return el;
+function button(text,run,key){
+  const el=element('button',text);el.type='button';el.onclick=run;el.dataset.returnKey=key;return el;
 }
 function coordinate(value){return value.toFixed(1);}
 function pointKey({x,y}){return [x,y].join(',');}
@@ -41,6 +41,7 @@ function plotGroups(groups,onSelect,selectedKey,selectedPoint=null){
     mark.title=label;mark.setAttribute('aria-label',label);
     mark.style.left=(x+10)*5+'%';mark.style.top=(10-y)*5+'%';
     if(onSelect){
+      mark.dataset.returnKey='compass-point:'+key;
       mark.type='button';mark.setAttribute('aria-pressed',String(key===selectedPoint||group.some(p=>p.mapId===selectedKey)));
       mark.onclick=()=>onSelect(group);
     }else mark.setAttribute('role','img');
@@ -63,10 +64,12 @@ export function renderCompassDiscovery(host,library,maps){
   const plotHost=element('div'),detail=element('section','','compass-detail');
   detail.setAttribute('aria-label','Maps on the compass');
   function mapButton(point){
-    const b=button(point.label,()=>showMap(point.mapId,true));b.className='compass-map-choice';return b;
+    const b=button(point.label,()=>showMap(point.mapId,true),'compass-choice:'+point.mapId);b.className='compass-map-choice';return b;
   }
   function focusHeading(move){
-    if(move){const h=detail.querySelector('h3');h.tabIndex=-1;h.focus({preventScroll:true});h.scrollIntoView({block:'nearest'});}
+    const h=detail.querySelector('h3');h.tabIndex=-1;
+    h.dataset.returnKey=library.compassSelected?'compass-title:'+library.compassSelected:'compass-list:'+(library.compassPoint||'all');
+    if(move){h.focus({preventScroll:true});h.scrollIntoView({block:'nearest'});}
   }
   function draw(){
     plotHost.replaceChildren(plotGroups(groups,group=>{
@@ -80,7 +83,7 @@ export function renderCompassDiscovery(host,library,maps){
     const list=element('div','','compass-map-list');for(const point of group)list.append(mapButton(point));
     if(group.length)detail.append(list);
     else detail.append(element('p',library.query?'No plotted maps match your search.':'Shared maps appear here once their questionnaire has at least two scored answers on each axis.'));
-    if(coincident)detail.append(button('All plotted maps',()=>showChoices(points,false,true)));
+    if(coincident)detail.append(button('All plotted maps',()=>showChoices(points,false,true),'compass-all'));
     draw();focusHeading(move);
   }
   function showMap(id,move=false){
@@ -91,26 +94,28 @@ export function renderCompassDiscovery(host,library,maps){
     const title=element('h3',map.name);detail.replaceChildren(title,element('p','By '+library.name(map)));
     detail.append(element('p','Economic '+coordinate(score.x)+' · Social '+coordinate(score.y),'compass-coordinates'),
       element('p','Coverage: economic '+score.xCount+'/3 · social '+score.yCount+'/3','field-help'));
-    const open=button('Open worldview map',()=>library.readSharedMap(id));
-    open.className='primary';open.dataset.returnKey='compass-view:'+id;
+    const open=button('Open worldview map',()=>library.readSharedMap(id),'compass-view:'+id);
+    open.className='primary';
     const actions=element('div','','library-actions');actions.append(open);
     if(map.ownerId!==library.comparisonActor()){
-      const compare=button('Compare with my map',()=>library.compareWithMine(id));
-      compare.dataset.returnKey='compass-compare:'+id;actions.append(compare);
+      const compare=button('Compare with my map',()=>library.compareWithMine(id),'compass-compare:'+id);
+      actions.append(compare);
     }
     detail.append(actions);
     const responseList=element('details','','compass-answers');
     const answered=PILOT_ITEMS.filter(item=>answers[item.id]);
-    responseList.append(element('summary','Shared answers ('+answered.length+')'));
+    const summary=element('summary','Shared answers ('+answered.length+')');
+    summary.dataset.returnKey='compass-answers:'+id;responseList.append(summary);
     for(const item of answered){
       const answer=answers[item.id],row=element('div','','compass-answer');
+      row.dataset.returnKey='compass-answer:'+id+':'+item.id;
       row.append(element('p',item.id+'. '+item.statement),element('strong',questionnaireRatingLabel(answer.rating)));
       if(answer.note)row.append(element('p',answer.note,'compass-note'));
       responseList.append(row);
     }
     const back=element('div','','library-actions');
-    if(group.length>1)back.append(button('Maps at this point',()=>showChoices(group,true,true)));
-    back.append(button('All plotted maps',()=>showChoices(points,false,true)));
+    if(group.length>1)back.append(button('Maps at this point',()=>showChoices(group,true,true),'compass-group:'+id));
+    back.append(button('All plotted maps',()=>showChoices(points,false,true),'compass-all'));
     detail.append(responseList,back);
     draw();focusHeading(move);
   }

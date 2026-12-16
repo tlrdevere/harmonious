@@ -7,7 +7,7 @@ import {recordComparison} from '../dist/workspace.mjs';
 import {makeDiscussion} from '../dist/discussion.mjs';
 import {endorseNodes} from '../dist/adoption.mjs';
 import {handleActivity} from '../worker/activity-api.mjs';
-import {startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,questionnaireAnswers,scoreQuestionnaire} from '../dist/questionnaire-model.mjs';
+import {startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,addQuestionnaireAnswers,questionnaireAnswers,scoreQuestionnaire} from '../dist/questionnaire-model.mjs';
 
 const f=await fixture(),{store}=f;
 const read=actor=>accountWorkspace(store,actor);
@@ -40,6 +40,43 @@ try{
   await saveAccountChanges(store,alice.id,submit);
   assert((await saveAccountChanges(store,alice.id,submit)).replayed);
   assert(!JSON.stringify(await read(bob)).includes(secret));
+  // Later answers use the existing submitted map, even after normal editing.
+  await mutate(alice,ws=>{
+    const map=own(ws,alice);
+    map.nodes.find(n=>n.id==='goal').title='My goal';
+    map.philosophyNodes[0].details='My frame description';
+    map.nodes.find(n=>n.questionnaireItem===4).title='My edited wording';
+    addNode(ws,alice,'A separate idea');
+  });
+  const prior=own((await read(alice)).workspace,alice);
+  const complete=values=>f.changes(alice,ws=>addQuestionnaireAnswers(own(ws,alice),values));
+  const note='My later note';
+  const additions=await complete({2:{rating:3},14:{note}});
+  const concurrent=await complete({2:{rating:4}});
+  const wrongFrame=structuredClone(additions);
+  wrongFrame.find(c=>c.kind==='map').value.nodes.find(n=>n.questionnaireItem===2).parent='action';
+  await assert.rejects(()=>saveAccountChanges(store,alice.id,wrongFrame),/child/);
+  const blank=structuredClone(additions);
+  blank.find(c=>c.kind==='map').value.philosophyNodes.find(n=>n.questionnaireItem===14).details='   ';
+  await assert.rejects(()=>saveAccountChanges(store,alice.id,blank),/rating or note/);
+  const reassigned=structuredClone(additions);
+  const reassignedMap=reassigned.find(c=>c.kind==='map').value;
+  const existing=reassignedMap.nodes.find(n=>n.title==='A separate idea');
+  existing.questionnaireItem=1;existing.questionnaireRating=3;
+  await assert.rejects(()=>saveAccountChanges(store,alice.id,reassigned),/its own node/);
+  await assert.rejects(()=>saveAccountChanges(store,bob.id,additions),e=>e.status===403);
+  await assert.rejects(()=>f.command(organizer,'record',{participantId:alice.id,grantVersion:1,changes:additions,attested:true}),/owner/);
+  await saveAccountChanges(store,alice.id,additions);
+  assert((await saveAccountChanges(store,alice.id,additions)).replayed);
+  await assert.rejects(()=>saveAccountChanges(store,alice.id,concurrent),e=>e.status===409);
+  const completed=own((await read(alice)).workspace,alice);
+  assert.equal(completed.id,id);assert.equal(completed.visibility,'private');
+  assert.deepEqual(completed.nodes.slice(0,prior.nodes.length),prior.nodes);
+  assert.deepEqual(completed.philosophyNodes.slice(0,prior.philosophyNodes.length),prior.philosophyNodes);
+  assert.equal(completed.nodes.filter(n=>n.questionnaireItem===2).length,1);
+  assert.equal(questionnaireAnswers(completed)[2].rating,3);
+  assert.equal(questionnaireAnswers(completed)[14].note,note);
+  assert(!JSON.stringify(await read(bob)).includes(note));
   const share=await f.changes(alice,ws=>{own(ws,alice).visibility='shared';});
   await assert.rejects(()=>f.command(organizer,'record',{participantId:alice.id,grantVersion:1,changes:share,attested:true}),/owner/);
   await assert.rejects(async()=>store.facilitate(organizer.id,organizer.id,(await store.snapshot()).revision,'record',{participantId:alice.id,grantVersion:1,operationId:crypto.randomUUID(),changes:share,attested:true,method:'directed'}),/map owner/);
@@ -51,6 +88,13 @@ try{
   assert(score.plottable);
   assert.equal(score.xCount,2);
   assert(!Object.hasOwn(shared.questionnaire,'answers'));
+  const later=await complete({10:{rating:4,note:'Added after sharing'}});
+  await assert.rejects(()=>saveAccountChanges(store,bob.id,later),e=>e.status===403);
+  await saveAccountChanges(store,alice.id,later);
+  shared=(await read(bob)).workspace.maps.find(m=>m.id===id);
+  assert.equal(shared.visibility,'shared');
+  assert.equal(questionnaireAnswers(shared)[10].note,'Added after sharing');
+  assert.equal(scoreQuestionnaire(questionnaireAnswers(shared)).yCount,3);
 
   await mutate(bob,ws=>{own(ws,bob).visibility='shared';addNode(ws,bob,'A claim about the status quo');});
   const bobMap=own((await read(bob)).workspace,bob);
@@ -81,6 +125,7 @@ try{
   assert.equal(withdrawn.workspace.endorsements.length,0);
   assert(!JSON.stringify(withdrawn).includes(secret));
   assert(!JSON.stringify(withdrawn).includes(belief));
+  assert(!JSON.stringify(withdrawn).includes('Added after sharing'));
   assert(!(await handleActivity(store,bob,'list')).items.some(item=>item.id===inboxItem.id));
   await assert.rejects(()=>handleActivity(store,bob,'open',{id:inboxItem.id}),e=>e.status===404);
   await assert.rejects(()=>handleActivity(store,bob,'read',{ids:[inboxItem.id],read:true}),e=>e.status===404);
@@ -99,4 +144,4 @@ try{
   await deleteAccountMap(store,alice,{id,expectedRevision:change.expectedRevision});
   assert(!JSON.stringify(await read(bob)).includes(secret));
 }finally{await f.db.close();}
-console.log('Questionnaire privacy, authenticated sharing, atomic submission, conflicts, retraction, facilitation and database consent passed.');
+console.log('Questionnaire privacy, owner-only completion after submission, sharing, retries, conflicts, retraction, facilitation and database consent passed.');

@@ -48,12 +48,14 @@ assert.equal(startState.baseline.get(accountKey('comparison_thread',started.id))
 const backup=initialWorkspace(),[ownBackup,foreignBackup]=backup.maps;
 const ownNodes=ownBackup.nodes.filter(n=>n.kind==='position'),foreignNodes=foreignBackup.nodes.filter(n=>n.kind==='position');
 ownNodes[0].confidence=73;ownNodes[1].confidence=0;foreignNodes[0].confidence=83;foreignNodes[1].confidence=0;
+ownBackup.interactionApplications=[{interactionId:'private-reference',operation:'revise',nodeIds:[ownNodes[0].id],edgeIds:[],createdAt:new Date().toISOString()}];
 const originalBackup=JSON.stringify(backup),importActor={id:ownBackup.ownerId,name:ownBackup.person};
 const importedController={workspace:accountClone(backup),editor:{beforeLeave:()=>true},captureActive(){},loadMap(id){this.activeMapId=id;},populateMaps(){},markDirty(){this.workspaceDirty=true;},message(text){this.lastMessage=text;}};
 const originalConfirm=globalThis.confirm;globalThis.confirm=()=>true;
 try{await AccountWorkspace.prototype.importFile.call({controller:importedController,actor:importActor},{size:originalBackup.length,text:async()=>originalBackup});}finally{globalThis.confirm=originalConfirm;}
 const ownImport=importedController.workspace.maps.find(m=>m.name===ownBackup.name+' (imported)'),foreignImport=importedController.workspace.maps.find(m=>m.name===foreignBackup.name+' (imported)');
 assert(ownImport&&foreignImport,'Both backup maps are imported');
+assert.equal(ownImport.interactionApplications,undefined,'An imported copy does not carry private comparison references.');
 assert.equal(ownImport.nodes.find(n=>n.id===ownNodes[0].id).confidence,73,'Restoring your own map preserves your confidence');
 assert.equal(ownImport.nodes.find(n=>n.id===ownNodes[1].id).confidence,0,'A saved zero confidence belongs to its original author too');
 assert.equal(foreignImport.nodes.find(n=>n.id===foreignNodes[0].id).confidence,null,'Importing another author’s map must not attribute their confidence to you');

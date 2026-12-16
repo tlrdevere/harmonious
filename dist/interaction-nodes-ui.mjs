@@ -11,7 +11,7 @@ const frames={status:'Status Quo',action:'Transformative Action',goal:'Goal Stat
 const el=(tag,text='',cls='')=>{const node=document.createElement(tag);node.className=cls;node.textContent=text;return node;};
 const button=(text,click)=>{const node=el('button',text);node.type='button';node.onclick=click;return node;};
 const field=(host,text,control,id)=>{
-  control.id=id;const label=el('label',text);label.htmlFor=id;host.append(label,control);
+  control.id=id;const label=el('label',text);label.htmlFor=id;host.append(label,control);return label;
 };
 const sameNode=(a,b)=>a.mapId===b.mapId&&a.nodeId===b.nodeId;
 
@@ -106,21 +106,23 @@ function pickerChoices(d){
   return interactionReferenceChoices(preview,pair.id);
 }
 
-function messageAudience(d){
+export function messageAudience(d){
   if(d.c.fileMode)return 'This comparison and its messages stay in the workspace file. Anyone with the file can read them.';
   if(!d.c.accountMode)return 'The message stays in this workspace with the comparison.';
   const maps=comparisonMaps(d,d.c.workspace),other=maps.find(m=>m&&m.ownerId!==d.actor());
-  if(!other)return 'The message belongs to this comparison. Access depends on both maps.';
+  if(!maps.every(Boolean)||other&&other.visibility!=='shared')return 'Access to this comparison depends on both maps.';
+  if(!other)return 'Only you can read this comparison.';
   const name=d.name(other.ownerId);
-  if(maps.some(m=>!m||m.visibility!=='shared'))return name+' cannot see this comparison while a map is private. Sharing it later can reveal these messages.';
-  return 'Only participants in this comparison can read the message. You and '+name+' each need access to both maps.';
+  if(maps.some(m=>m.visibility!=='shared'))return 'Only you can read this comparison while your map is private. If you share it later, '+name+' can read earlier messages too.';
+  return 'Only you and '+name+' can read messages in this comparison.';
 }
 
 // A reference is optional and is never the interaction target. No map is
 // changed until the enclosing form commits the message and any new node.
 export class InteractionNodesUI{
-  constructor(d,form,oldReference){
-    this.d=d;this.host=el('section','','interaction-reference');this.host.setAttribute('aria-label','Node reference');
+  constructor(d,form,oldReference,onCreationChange){
+    this.d=d;this.onCreationChange=onCreationChange;
+    this.host=el('section','','interaction-reference');this.host.setAttribute('aria-label','Node reference');
     this.visibility=stableJSON(comparisonVisibility(d,d.c.workspace));
     const actions=el('div','','interaction-node-actions');
     this.use=button('Use an existing node',()=>this.find());
@@ -130,8 +132,9 @@ export class InteractionNodesUI{
     this.remove.className='discussion-text-action';
     this.buildSearch();this.buildCreation();
     this.host.append(el('strong','Node reference (optional)'),actions,this.searchPanel,this.preview,this.creation,this.remove);
-    this.audience=el('div','','interaction-audience');this.audience.setAttribute('aria-live','polite');
-    form.append(this.host,this.audience);
+    this.audience=el('div','','interaction-audience');this.audience.id='interaction-audience';this.audience.setAttribute('aria-live','polite');
+    this.title.setAttribute('aria-describedby',this.audience.id);
+    form.append(this.host);
     this.choose(oldReference||null,false);
   }
   buildSearch(){
@@ -187,7 +190,9 @@ export class InteractionNodesUI{
     if(preferred)map.value=preferred.id;
     else if(available.length){map.prepend(new Option('Choose a shared map',''));map.value='';}
     for(const [id,label]of Object.entries(frames))frame.append(new Option(label,id));
-    field(fields,'Your shared map',map,'interaction-new-map');field(fields,'Frame',frame,'interaction-new-frame');field(fields,'New node title',title,'interaction-new-title');
+    field(fields,'Your shared map',map,'interaction-new-map');field(fields,'Frame',frame,'interaction-new-frame');
+    this.titleLabel=field(fields,'New node title',title,'interaction-new-title');
+    title.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)e.preventDefault();};
     map.onchange=frame.onchange=()=>this.updateAudience();
     if(!available.length){
       this.create.disabled=true;
@@ -198,6 +203,8 @@ export class InteractionNodesUI{
     this.value=value;this.closeSearch();
     if(!value&&changed)this.title.value='';
     const creating=value==='new';
+    this.onCreationChange(creating);
+    if(creating)this.titleLabel.before(this.audience);else this.host.after(this.audience);
     this.create.setAttribute('aria-pressed',String(creating));this.creation.hidden=!creating;
     this.title.required=this.map.required=creating;this.remove.hidden=!value;
     this.preview.replaceChildren();this.reviewed=null;
@@ -214,15 +221,15 @@ export class InteractionNodesUI{
       this.d.dirty=true;this.d.c.status();this.d.positionPopover();
       const control=creating?this.title:value?this.preview:this.use;
       if(value&&!creating)this.preview.tabIndex=-1;
-      control.focus({preventScroll:true});control.scrollIntoView({block:'nearest'});
+      control.focus({preventScroll:true});control.scrollIntoView({block:creating?'center':'nearest'});
     }
   }
   updateAudience(){
     const d=this.d,local=!d.c.accountMode;
     this.audience.replaceChildren(el('p',messageAudience(d)));
     if(this.value==='new'){
-      const where=this.map.value?'Your new node will appear directly under '+frames[this.frame.value]+' on '+this.map.selectedOptions[0].text+'.':'Choose a shared map for your new node.';
-      this.audience.append(el('p',where+(local?' The shared node stays in this workspace.':' Everyone in the beta, including people who join later, can see the node on this shared map.')));
+      const where=this.map.value?' under '+frames[this.frame.value]+' on '+this.map.selectedOptions[0].text:'';
+      this.audience.append(el('p',local?'The new node'+where+' stays in this workspace.':'Everyone in the beta can see the new shared node'+where+'.'));
     }else if(this.reviewed)this.audience.append(el('p','This links the existing node. Neither map changes.'));
     if(d.c.account?.facilitator?.context)this.audience.append(el('p','Facilitator contributions go through review before publication.'));
   }

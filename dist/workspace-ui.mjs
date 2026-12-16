@@ -348,7 +348,7 @@ export class WorkspaceController{
     this.captureActive();if(this.comparisonDirty){this.message('Record the comparison before saving the workspace, or start a new comparison to discard that draft.');return false;}return true;
   }
   download(){
-    if(!this.collectWork())return;validateWorkspace(this.workspace);const blob=new Blob([JSON.stringify(this.workspace,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Harmonious-workspace.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);if(this.fileMode){this.workspaceDirty=false;this.status('Workspace file downloaded');}this.message('Keep the downloaded JSON file. Use Open file to resume these maps and comparisons.');
+    if(!this.collectWork())return;validateWorkspace(this.workspace);const blob=new Blob([JSON.stringify(this.workspace,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Harmonious-workspace.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);if(this.fileMode){this.workspaceDirty=false;this.status('Workspace file downloaded');}this.message('Keep this backup private. Anyone with the file can read the maps and conversations it contains.');
   }
   async save(){
     if(this.fileMode){this.download();return;}if(!this.collectWork())return;if(!this.cloudLoaded){this.message('Reopen saved must succeed before this page can update the saved workspace. You can download your work now.');return;}

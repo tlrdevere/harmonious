@@ -19,10 +19,10 @@ export class DefinitionsUI{
   error(e){let p=this.dialog.querySelector('[role=alert]');if(!p){p=defEl('p');p.setAttribute('role','alert');this.dialog.append(p);}p.textContent=e.message;}
   changed(){this.dirty=false;this.c.markDirty();this.c.library.render();if(this.c.mode==='compare')this.c.renderComparison();}
   render(host,query=''){
-    const lead=defEl('article','','library-card');lead.append(defEl('h2','Philosophy bank'),defEl('p','Your definitions, standards, principles, beliefs and other foundations. Create an idea here or from a node’s Philosophy menu, then reuse it wherever needed. Unused ideas stay private.'),defButton('Create idea',()=>this.edit()));if(this.c.account?.facilitator?.context){const b=lead.querySelector('button');b.disabled=true;b.title='Philosophy authoring is unavailable during facilitation.';}host.append(lead);
+    const lead=defEl('article','','library-card');lead.append(defEl('h2','Philosophy bank'),defEl('p','Your definitions, standards, principles, beliefs and other foundations. Create an idea here or from a node’s Philosophy menu, then reuse it wherever needed. Unused ideas stay private.'),defButton('Create idea',()=>this.edit()));lead.querySelector('button').dataset.returnKey='create-idea';if(this.c.account?.facilitator?.context){const b=lead.querySelector('button');b.disabled=true;b.title='Philosophy authoring is unavailable during facilitation.';}host.append(lead);
     for(const d of this.own()){
       const v=d.versions.at(-1);if(query&&!`${v.title} ${v.body}`.toLowerCase().includes(query))continue;
-      const card=defEl('article','','library-card');card.append(defEl('h2',v.title),defEl('p',`${philosophyTypeLabel(d.type)} · Version ${v.version}${d.status==='archived'?' · Archived':''}`),defEl('p',v.body),defButton('View entry',()=>this.view(d.id)));host.append(card);
+      const card=defEl('article','','library-card');card.append(defEl('h2',v.title),defEl('p',`${philosophyTypeLabel(d.type)} · Version ${v.version}${d.status==='archived'?' · Archived':''}`),defEl('p',v.body),defButton('View entry',()=>this.view(d.id)));card.querySelector('button').dataset.returnKey='definition:'+d.id;host.append(card);
     }
   }
   view(id){

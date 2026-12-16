@@ -5,7 +5,7 @@ import {validateWorkspace} from './workspace.mjs';
 import {synchronizeIdeas} from './adoption.mjs';
 import {questionnaireNodeSummary} from './questionnaire-model.mjs';
 import {stableJSON} from './account-model.mjs';
-import {interactionContext,InteractionNodesUI,referencePreview} from './interaction-nodes-ui.mjs';
+import {interactionContext,InteractionNodesUI,referencePreview,messageAudience} from './interaction-nodes-ui.mjs';
 import {InteractionApplicationUI} from './interaction-application-ui.mjs';
 import {interactionPresentation,conversationThreads} from './interaction-presentation.mjs';
 
@@ -152,9 +152,18 @@ export class InteractionUI{
     comment.value=converting?[old.body,old.interaction.otherText].filter(Boolean).join('\n\n'):old?.body||'';
     const prompt=continuation?'Reply':action.startsWith('request_')?'Your question (optional)':action==='propose_alternative'?'Proposed wording or comment (optional)':'Comment (optional)';
     interactionField(form,prompt,comment,'interaction-comment');
-    const nodes=new InteractionNodesUI(d,form,old?.interaction.reference?.target);
-    const submit=interactionEl('button',old?'Save changes':continuation?'Send reply':action==='respond'?'Send response':mode==='compare'?'Record position':'Send '+(action==='dispute'?'dispute':action==='offer_reason'?'offer':action==='propose_alternative'?'proposal':'request'),'primary');submit.type='submit';form.append(submit);d.host.append(form);
-    form.onsubmit=async e=>{e.preventDefault();if(d.saving)return;if(earlierChoices.some(option=>selected.has(option.id))){this.error(form,'Clear the earlier choices that are no longer offered for this source before saving.');d.positionPopover();return;}d.saving=true;d.dirty=true;d.host.inert=true;
+    const label=old?'Save changes':continuation?'Send reply':action==='respond'?'Send response':mode==='compare'?'Record position':'Send '+(action==='dispute'?'dispute':action==='offer_reason'?'offer':action==='propose_alternative'?'proposal':'request');
+    const submit=interactionButton(label,null,'primary');
+    const nodes=new InteractionNodesUI(d,form,old?.interaction.reference?.target,creating=>{
+      submit.textContent=creating?label+(this.c.accountMode?' and add shared node':' and add node'):label;
+    });
+    form.append(submit);d.host.append(form);
+    // Only activating the button can write. A soft keyboard can submit a
+    // form without dispatching an Enter key event on the title field.
+    form.onsubmit=e=>e.preventDefault();
+    submit.onclick=async()=>{
+      if(d.saving||!form.reportValidity())return;
+      if(earlierChoices.some(option=>selected.has(option.id))){this.error(form,'Clear the earlier choices that are no longer offered for this source before saving.');d.positionPopover();return;}d.saving=true;d.dirty=true;d.host.inert=true;
       try{
         if(!this.c.editor.flushDraft())throw Error('Finish your map edit first.');this.c.captureActive();
         const {reference,newNode}=nodes.read();
@@ -215,13 +224,21 @@ export class InteractionUI{
     });
   }
   error(host,message){let alert=host.querySelector('[role=alert]');if(!alert){alert=interactionEl('p');alert.setAttribute('role','alert');host.append(alert);}alert.textContent=message;alert.scrollIntoView({block:'nearest'});}
+  refreshAudience(){
+    const d=this.d,label=d.host.querySelector('.interaction-saved-audience');
+    if(!label||!d.viewId)return;
+    const text=messageAudience(d);
+    if(label.textContent!==text)label.textContent=text;
+  }
   open(id,{selectedResponse=null}={}){
     const d=this.d;if(!d.canLeave())return;const r=this.c.workspace.discussions.find(r=>r.id===id);if(!r)return;
     d.activateMode(interactionMode(r));d.target={type:'entry',entryId:id};d.shell(interactionPresentation(this.c.workspace,r).label);d.viewId=id;if(d.dialogue?.active){d.dialogue.selected=id;d.dialogue.refresh();}
-    if(r.action==='respond'){
+    const question=r.action.startsWith('request_');
+    if(r.action==='respond'||question){
       d.host.append(interactionContext(d,r.target,{record:r,replyTo:r.interaction.replyTo}).box);
-      d.host.append(interactionEl('p',d.name(r.authorId),'discussion-byline'));
+      d.host.append(interactionEl('p',(question?'Asked by ':'')+d.name(r.authorId),'discussion-byline'));
     }else d.host.append(interactionEl('p',d.name(r.authorId)+' · '+r.targetLabel,'discussion-byline'));
+    d.host.append(interactionEl('p',messageAudience(d),'interaction-audience interaction-saved-audience'));
     const parent=r.target.type==='entry'?this.c.workspace.discussions.find(p=>p.id===r.target.entryId):null;
     this.content(r,d.host);
     const argumentReply=this.replyControl(r,d.host);

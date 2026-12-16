@@ -4,6 +4,21 @@ import {synchronizeIdeas} from './adoption.mjs';
 import {stableJSON} from './account-model.mjs';
 import {validateWorkspace} from './workspace.mjs';
 
+// Maps can be shared later. Only seed edits from map items and the map
+// owner's own contribution. The other person's message stays in the thread.
+function applicationFields(operation,{action,target},source,reference,record){
+  const seed=operation==='reason'?reference?.item:source.item;
+  const ownText=record.body||'';
+  const explanation=action==='request_explanation'?ownText:'';
+  const connection=operation==='revise'&&target.type==='edge';
+  return {
+    title:seed?.title||(action==='request_reason'?ownText:''),
+    summary:connection?'':explanation||seed?.summary||'',
+    details:connection?explanation||source.item.note||'':seed?.details||'',
+    reasonTitle:operation==='copy'&&record.interaction.options.includes('own_reason')&&!reference?ownText:''
+  };
+}
+
 // Applying a recorded interaction is a separate, reviewed edit to one's own map.
 export function interactionApplicationPreview(ws,id,actor){
   const record=ws.discussions.find(r=>r.id===id&&r.kind==='interaction'&&r.status==='active');if(!record)throw Error('This interaction is unavailable.');
@@ -13,14 +28,15 @@ export function interactionApplicationPreview(ws,id,actor){
   if(!source||![thread?.aMapId,thread?.bMapId].every(mapId=>ws.maps.some(m=>m.id===mapId&&!m.unavailable&&(m.ownerId===actor||m.visibility==='shared'))))throw Error('Both comparison maps must be available.');
   const destination=ws.maps.find(m=>[thread.aMapId,thread.bMapId].includes(m.id)&&m.ownerId===actor&&!m.unavailable);
   if(!destination)throw Error('Choose your own comparison map.');
+  if(record.authorId!==actor)throw Error('This interaction has no map change for you to apply.');
   let operation=null;
-  if(record.action==='endorse'&&record.authorId===actor)operation='copy';
+  if(record.action==='endorse')operation='copy';
   if(operation==='copy'&&origin.target.type==='edge'&&!['reason','cause','addresses','enables'].includes(canonicalRelationType(source.item.type)))operation=null;
-  if(record.action==='respond'&&record.authorId===actor&&record.interaction.options.some(o=>['accept','partly_accept'].includes(o))&&source.map.ownerId===actor){
+  if(record.action==='respond'&&record.interaction.options.some(o=>['accept','partly_accept'].includes(o))&&source.map.ownerId===actor){
     if(['propose_alternative','dispute'].includes(origin.action))operation='revise';
     if(origin.action==='offer_reason')operation='reason';
   }
-  if(record.action==='respond'&&record.authorId===actor&&record.interaction.options.includes('answer')&&source.map.ownerId===actor){
+  if(record.action==='respond'&&record.interaction.options.includes('answer')&&source.map.ownerId===actor){
     if(origin.action==='request_reason')operation='reason';
     if(origin.action==='request_explanation')operation='revise';
   }
@@ -34,6 +50,7 @@ export function interactionApplicationPreview(ws,id,actor){
   const reference=referenceRecord.interaction.reference?discussionSource(ws,referenceRecord.interaction.reference.target):null;
   if(referenceRecord.interaction.reference&&(!reference||reference.map.deletedAt||reference.item.parent===null||!thread.participants.every(id=>reference.map.ownerId===id||reference.map.visibility==='shared')))throw Error('The offered reference is no longer available.');
   const reviewed={recordVersion:record.version,originVersion:origin.version,source:discussionSourceSnapshot(ws,origin.target),reference:referenceRecord.interaction.reference?discussionSourceSnapshot(ws,referenceRecord.interaction.reference.target):null};
+  reviewed.destination={id:destination.id,revision:destination.revision,visibility:destination.visibility};
   let reasonCandidates=null;
   if(operation==='reason'){
     if(source.map.id!==destination.id)throw Error('Review the reason on the map containing the original claim.');
@@ -45,9 +62,9 @@ export function interactionApplicationPreview(ws,id,actor){
       for(const edge of destination.relations)if(edge.type==='reason'&&edge.to===source.item.id)excluded.add(edge.from);
     }
     reasonCandidates=new Set(destination.nodes.filter(n=>n.parent!==null&&!excluded.has(n.id)).map(n=>n.id));
-    reviewed.destination={id:destination.id,revision:destination.revision,visibility:destination.visibility};
   }
-  return {record,origin,source,destination,operation,receipt,reference,reviewed,reasonCandidates};
+  const fields=applicationFields(operation,origin,source,reference,record);
+  return {record,origin,source,destination,operation,receipt,reference,reviewed,reasonCandidates,fields};
 }
 
 export function applyInteractionToMap(ws,input,actor){
@@ -66,9 +83,13 @@ export function applyInteractionToMap(ws,input,actor){
   if(preview.operation==='revise'){
     if(preview.source.map.id!==map.id)throw Error('Only the source owner can revise it.');
     if(preview.origin.target.type==='node'){
-      const node=map.nodes.find(n=>n.id===preview.source.item.id);if(!input.title?.trim())throw Error('Enter the revised node title.');node.title=input.title.trim();node.summary=input.summary||'';node.details=input.details||'';nodeIds.push(node.id);
+      const node=map.nodes.find(n=>n.id===preview.source.item.id);if(!input.title?.trim())throw Error('Enter the revised node title.');
+      if(node.title===input.title.trim()&&(node.summary||'')===(input.summary||'')&&(node.details||'')===(input.details||''))throw Error('Edit the wording before applying a revision.');
+      node.title=input.title.trim();node.summary=input.summary||'';node.details=input.details||'';nodeIds.push(node.id);
     }else{
-      const connection=map.relations.find(e=>e.id===preview.source.item.id);if(!connection)throw Error('Organizational connections cannot be revised here.');connection.note=input.details?.trim()||'';edgeIds.push(connection.id);
+      const connection=map.relations.find(e=>e.id===preview.source.item.id);if(!connection)throw Error('Organizational connections cannot be revised here.');
+      if((connection.note||'')===(input.details?.trim()||''))throw Error('Edit the wording before applying a revision.');
+      connection.note=input.details?.trim()||'';edgeIds.push(connection.id);
     }
   }else if(preview.operation==='copy'&&preview.origin.target.type==='node'){
     let node;

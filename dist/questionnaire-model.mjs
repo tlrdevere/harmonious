@@ -108,6 +108,21 @@ export function questionnaireAnswers(map){
   return entries;
 }
 
+function appendAnswerNodes(map,normalized,philosophyNodes){
+  const nodes=[...map.nodes];
+  for(const item of PILOT_ITEMS){
+    const answer=normalized[item.id];
+    if(!answer)continue;
+    const node={id:'node-'+crypto.randomUUID(),parent:item.frame,kind:'position',structuralType:'nesting',timeScope:'present',confidence:null,
+      title:item.statement,summary:questionnaireRatingLabel(answer.rating),details:answer.note,sourceTitle:'',sourceUrl:'',
+      questionnaireItem:item.id,questionnaireRating:answer.rating};
+    (item.frame==='philosophy'?philosophyNodes:nodes).push(node);
+  }
+  const updates={nodes,philosophyNodes,questionnaire:{version:PILOT_VERSION,status:'submitted'}};
+  validateQuestionnaireMap({...map,...updates});
+  return Object.assign(map,updates);
+}
+
 export function submitQuestionnaire(map,answers){
   const normalized=normalizeAnswers(answers);
   if(map.questionnaire?.version!==PILOT_VERSION)throw Error('Start the pilot questionnaire first.');
@@ -119,18 +134,24 @@ export function submitQuestionnaire(map,answers){
   if(map.questionnaire.status!=='draft'||map.visibility!=='private'||map.nodes.some(n=>n.parent!==null)||map.relations.length)
     throw Error('Submit the questionnaire from its empty private draft map.');
   const philosophyRoot={...frameDefaults[0],id:'philosophy',title:'Philosophy',summary:'',details:''};
-  const nodes=[...map.nodes],philosophyNodes=[philosophyRoot];
-  for(const item of PILOT_ITEMS){
-    const answer=normalized[item.id];
-    if(!answer)continue;
-    const node={id:'node-'+crypto.randomUUID(),parent:item.frame,kind:'position',structuralType:'nesting',timeScope:'present',confidence:null,
-      title:item.statement,summary:questionnaireRatingLabel(answer.rating),details:answer.note,sourceTitle:'',sourceUrl:'',
-      questionnaireItem:item.id,questionnaireRating:answer.rating};
-    (item.frame==='philosophy'?philosophyNodes:nodes).push(node);
+  return appendAnswerNodes(map,normalized,[philosophyRoot]);
+}
+
+// Completion is additive. Existing answers may already have custom wording,
+// references or connections. Never rebuild the map from questionnaire text.
+export function addQuestionnaireAnswers(map,answers){
+  if(map?.questionnaire?.version!==PILOT_VERSION||map.questionnaire.status!=='submitted'||map.unavailable||map.deletedAt)
+    throw Error('Open a submitted pilot questionnaire to answer skipped questions.');
+  const additions=normalizeAnswers(answers),current=questionnaireAnswers(map);
+  if(!Object.keys(additions).length)throw Error('Enter a rating or note for at least one skipped question.');
+  for(const [id,answer] of Object.entries(additions)){
+    if(!current[id])continue;
+    if(current[id].rating!==answer.rating||current[id].note!==answer.note)
+      throw Error('This question already has an answer. Open the latest results to change it.');
+    delete additions[id]; // An exact retry must keep the first node ID.
   }
-  map.nodes=nodes;map.philosophyNodes=philosophyNodes;
-  map.questionnaire={version:PILOT_VERSION,status:'submitted'};
-  return map;
+  if(!Object.keys(additions).length)return map;
+  return appendAnswerNodes(map,additions,[...map.philosophyNodes]);
 }
 
 export function changeQuestionnaireAnswer(map,itemId,rating,note){
