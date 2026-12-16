@@ -1,5 +1,17 @@
 # Harmonious: what to check on your next visit
 
+## Phase 3E · Returning to a map or conversation (development branch)
+
+Use two disposable accounts and a pair of shared maps with the same title. Try each route in Outline on iPhone Safari and Android, then on desktop in Outline and Canvas. Record the first place someone looks and any step where they need help.
+
+- [ ] Sign in with an empty private starter. Find the questionnaire, start from scratch and explore a map without answering anything. With a returning account, find the last map you opened. Can you tell who can see it?
+- [ ] Select **Maps**, search by title, open one map and select **Maps** again. Check that the chooser opens with **Last opened** on the right map. Resume a saved questionnaire draft from its own card. Repeat after cancelling an unfinished edit.
+- [ ] Search **Explore maps** by owner, open a result low on the page and go back. Check the search, scroll position and keyboard focus. Try **Compass** with two maps at one point. Expand an answer, view its map, return, then pick the other map. Check that a map with too few ratings is still in **List**.
+- [ ] Start **Compare with my map** from a result and from its reader. Pick a private map. Cancel once, then create the comparison. Reverse the pair in the general chooser. Expect one saved comparison and no change to either map’s visibility. Repeat with access withdrawn during selection.
+- [ ] Find **Conversations** on the most recent comparison and on an older one. Name the author and claim before replying. Open an answer, follow its referenced node, then return to the same answer and filtered list. Check a connection and an empty comparison too.
+- [ ] Open a co-sign in **Activity**, then return from the node to Activity. Visit a pod’s source and return to the same pod. Confirm that simply browsing the Library and conversations leaves other alerts unread.
+- [ ] Try larger text, a long map title and the keyboard on screen. Note if people miss Explore or expect a dedicated Conversations tab. Use these observations to revisit the navigation before moving Pods.
+
 ## Phase 3C · Questionnaire onboarding (development branch)
 
 - [ ] On a phone, open **Choose a questionnaire**. Read the example before signing in. Close it and check that **Start from scratch** remains available. On desktop, use Tab, Enter and Escape.

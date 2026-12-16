@@ -8,7 +8,7 @@
 2. Rate any of the 12 core statements. Expand **Additional questions** for the other 18. You can save your private draft and resume from the same map.
 3. Submit and inspect the map. A response goes directly under its assigned frame. Neutral ratings and explanations without a rating both produce nodes. A completely skipped question produces none. Status Quo, Transformative Action and Goal State appear on the usual canvas and outline. **Philosophy** opens that map's fourth frame. Frame headings are present and their descriptions start blank.
 4. Edit the wording of a node or choose **Change my answer** to revise its rating. The compass uses the current ratings. It does not infer a new position from prose.
-5. In **Questionnaire results**, share the map to make its answers, notes and eligible compass point visible to signed-in beta participants. The owner can make the whole map private again. In a second account open **Comparisons → Find a shared map → Compass**. Select a point to read the answers and open the source map. Shared maps with insufficient scores are available in **List**. A point shared by multiple maps lets the reader choose among them.
+5. In **Questionnaire results**, share the map to make its answers, notes and eligible compass point visible to signed-in beta participants. The owner can make the whole map private again. In a second account open **Map Library → Explore maps → Compass**. Select a point to read the answers and open the source map. Shared maps with insufficient scores are available in **List**. A point shared by multiple maps lets the reader choose among them.
 
 ## Scoring
 

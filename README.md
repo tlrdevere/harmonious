@@ -63,7 +63,7 @@ Pull requests run [release checks](docs/release-checks.md) without publishing. T
 
 ### Local preview
 
-Run `python3 scripts/export-standalone.py` (or `python scripts/export-standalone.py` on Windows) and open `review/Harmonious-questionnaire.html`. Select **Start questionnaire** or **Comparisons → Find a shared map → Compass**. The preview includes two fictional maps. **Save workspace file** downloads a copy for later use. Sharing in file mode only changes the local preview.
+Run `python3 scripts/export-standalone.py` (or `python scripts/export-standalone.py` on Windows) and open `review/Harmonious-questionnaire.html`. Select **Start questionnaire** or **Map Library → Explore maps → Compass**. The preview includes two fictional maps. **Save workspace file** downloads a copy for later use. Sharing in file mode only changes the local preview.
 
 For a browser inside a cloud workspace, serve the exported files on loopback with `python3 -m http.server 8000 --bind 127.0.0.1 --directory review` and open `http://127.0.0.1:8000/Harmonious-questionnaire.html` there.
 
