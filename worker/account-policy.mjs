@@ -1,3 +1,4 @@
+import {blockScope,allowsBlockChanges} from './block-policy.mjs';
 import {validateDefinitionEdit} from '../dist/definitions.mjs';
 import {validateDiscussionEdit} from '../dist/discussion.mjs';
 import {roots,exampleMap} from '../dist/data.mjs';
@@ -76,12 +77,16 @@ function accountComparisonValue(workspace,record,ownerId){
 // private map placements or unpublished wording history do. Comparison notes
 // are shared only while both sources remain visible to the other participant.
 export function projectAccountWorkspace(snapshot,actorId,{facilitated=false}={}){
-  const full=fullAccountWorkspace(snapshot);
+  const full=fullAccountWorkspace(snapshot),blocked=blockScope(snapshot);
+  if(blocked)full.participants=full.participants.filter(p=>!blocked.people.has(p.id));
   const hiddenQuestionnaires=new Set(full.maps.filter(m=>m.questionnaire&&(m.deletedAt||m.visibility!=='shared'||m.questionnaire.status==='draft')&&(facilitated||m.ownerId!==actorId)).map(m=>m.id));
   for(const id of snapshot.hiddenQuestionnaireIds||[])hiddenQuestionnaires.add(id);
-  const canReadPair=c=>!hiddenQuestionnaires.has(c.aMapId)&&!hiddenQuestionnaires.has(c.bMapId);
+  // A block also hides personal comparison history and every reference to
+  // these maps in other conversations, including earlier message versions.
+  const hiddenSources=new Set([...hiddenQuestionnaires,...(blocked?.maps||[])]);
+  const canReadPair=c=>!hiddenSources.has(c.aMapId)&&!hiddenSources.has(c.bMapId);
   const owned=snapshot.records.filter(r=>r.ownerId===actorId&&!hiddenQuestionnaires.has(r.id)&&!hiddenQuestionnaires.has(r.value.originMapId)),ownKeys=new Set(owned.map(r=>accountKey(r.kind,r.id)));
-  const maps=full.maps.filter(m=>!m.deletedAt&&!hiddenQuestionnaires.has(m.id)&&(m.ownerId===actorId||m.visibility==='shared')),visibleIds=new Set(maps.map(m=>m.id));
+  const maps=full.maps.filter(m=>!m.deletedAt&&!hiddenSources.has(m.id)&&(m.ownerId===actorId||m.visibility==='shared')),visibleIds=new Set(maps.map(m=>m.id));
   // A different tab can change a profile while this map is being saved.
   // Use the current display name in peers' views and downloads. The owner's
   // exact stored values remain available for change detection and replay.
@@ -97,7 +102,7 @@ export function projectAccountWorkspace(snapshot,actorId,{facilitated=false}={})
   const comparisonRecords=snapshot.records.filter(r=>r.kind==='comparison'&&canReadPair(r.value)),comparisons=comparisonRecords.map(r=>accountComparisonValue(full,r.value,r.ownerId)).filter(c=>ownKeys.has(accountKey('comparison',c.id))||(comparisonParticipants(full,c).includes(actorId)&&visibleIds.has(c.aMapId)&&visibleIds.has(c.bMapId)));
   const healthIndexes=new Map();
   const signerState=new Map((snapshot.signerState||[]).map(s=>[accountKey(s.id,s.sourceNodeId),s.state]));
-  const endorsements=full.endorsements.filter(e=>!hiddenQuestionnaires.has(e.sourceMapId)&&(e.participantId===actorId||visibleIds.has(e.sourceMapId)&&full.maps.find(m=>m.id===e.sourceMapId)?.visibility==='shared')).map(e=>{
+  const endorsements=full.endorsements.filter(e=>!blocked?.people.has(e.participantId)&&!hiddenSources.has(e.sourceMapId)&&(e.participantId===actorId||visibleIds.has(e.sourceMapId)&&full.maps.find(m=>m.id===e.sourceMapId)?.visibility==='shared')).map(e=>{
     const copy=accountClone(e);
     if(e.participantId!==actorId){
       // Scoped SQL supplies private version checks separately. Shared wording
@@ -118,21 +123,33 @@ export function projectAccountWorkspace(snapshot,actorId,{facilitated=false}={})
   for(const id of missing){const previous=full.maps.find(m=>m.id===id);if(previous)maps.push(unavailableMap(previous));}
   const allowed=new Map(),required=new Map();
   const include=(id,version,readable=true)=>{required.set(id,Math.max(required.get(id)||0,version));if(!allowed.has(id))allowed.set(id,new Set());if(readable)allowed.get(id).add(version);};
-  for(const m of maps)for(const n of m.nodes){if(n.ideaId)include(n.ideaId,n.ideaVersion);if(n.copiedFrom)include(n.copiedFrom.ideaId,n.copiedFrom.version,!hiddenQuestionnaires.has(n.copiedFrom.mapId));}
-  for(const e of endorsements)for(const entry of e.entries)include(entry.ideaId,entry.version);
+  for(const m of maps)for(const n of m.nodes){if(n.ideaId)include(n.ideaId,n.ideaVersion);if(n.copiedFrom)include(n.copiedFrom.ideaId,n.copiedFrom.version,!hiddenSources.has(n.copiedFrom.mapId)&&!blocked?.ideas.has(n.copiedFrom.ideaId));}
+  for(const e of endorsements)for(const entry of e.entries)include(entry.ideaId,entry.version,!blocked?.ideas.has(entry.ideaId));
   const ideas=full.ideas.filter(i=>allowed.has(i.id)||ownKeys.has(accountKey('idea',i.id))).map(i=>{
     if(ownKeys.has(accountKey('idea',i.id)))return i;
     const versions=allowed.get(i.id),maximum=required.get(i.id);
     return {...i,versions:i.versions.slice(0,maximum).map(v=>versions.has(v.version)?v:{version:v.version,redacted:true,content:{kind:'explainer',title:'Private wording version',summary:'',details:'',timeScope:'present',sourceTitle:'',sourceUrl:'',frame:roots[0]}})};
   });
   const visibleProposals=new Set(comparisons.map(p=>p.id)),argumentNodes=full.argumentNodes.filter(n=>visibleProposals.has(n.proposalId)),argumentEdges=full.argumentEdges.filter(e=>visibleProposals.has(e.proposalId));
-  const discussions=visibleDiscussions(full,actorId,comparisonThreads,visibleIds,hiddenQuestionnaires);
+  const discussions=visibleDiscussions(full,actorId,comparisonThreads,visibleIds,hiddenSources);
   const workspace={schemaVersion:6,participants:full.participants,maps,ideas,endorsements,comparisons,comparisonThreads,argumentNodes,argumentEdges,discussions,definitions:full.definitions.filter(d=>d.authorId===actorId)};
   if(maps.length)validateWorkspace(workspace);
   const accessibleRevisions=snapshot.records.filter(r=>r.kind==='comparison'&&comparisons.some(c=>c.id===r.id)||r.kind==='comparison_thread'&&comparisonThreads.some(c=>c.id===r.id));
-  const history=(snapshot.facilitationHistory||[]).filter(r=>r.kind==='map'?maps.some(m=>m.id===r.recordId&&!m.unavailable):discussions.some(d=>d.id===r.recordId));
+  const history=(snapshot.facilitationHistory||[]).filter(r=>
+    !blocked?.people.has(r.operatorId)&&!blocked?.people.has(r.enteredBy)&&!blocked?.people.has(r.participantId)&&
+    (r.kind==='map'?maps.some(m=>m.id===r.recordId&&!m.unavailable):discussions.some(d=>d.id===r.recordId)));
   if(history.length){workspace.facilitationHistory=history;workspace.schemaVersion=7;}
-  return {workspace,ownedKeys:[...ownKeys],revisions:Object.fromEntries([...owned,...accessibleRevisions].map(r=>[accountKey(r.kind,r.id),r.revision]))};
+  // Hidden records must not reappear as keys or revision counters, even
+  // when this actor created the thread, a reply or its co-sign.
+  let metadata=owned;
+  if(blocked){
+    const shown=new Set();
+    for(const [kind,values] of [['comparison',comparisons],['comparison_thread',comparisonThreads],['argument_node',argumentNodes],['argument_edge',argumentEdges],['discussion',discussions],['endorsement',endorsements]]){
+      for(const value of values)shown.add(accountKey(kind,value.id));
+    }
+    metadata=owned.filter(r=>['profile','map','idea','definition'].includes(r.kind)||shown.has(accountKey(r.kind,r.id)));
+  }
+  return {workspace,ownedKeys:metadata.map(r=>accountKey(r.kind,r.id)),revisions:Object.fromEntries([...metadata,...accessibleRevisions].map(r=>[accountKey(r.kind,r.id),r.revision]))};
 }
 export function visibleDiscussions(full,actorId,comparisonThreads,visibleIds,hiddenQuestionnaires){
   const sharedThreads=new Set(comparisonThreads.filter(t=>t.participants.includes(actorId)&&[t.aMapId,t.bMapId].every(id=>visibleIds.has(id))).map(t=>t.id));
@@ -226,8 +243,12 @@ function validateQuestionnaireChange(previous,map){
     check(n.questionnaireRating!==null||typeof n.details==='string'&&n.details.trim(),'Enter a rating or note for each new answer.');
   }
 }
+export function checkBlockChanges(snapshot,actorId,changes){
+  check(allowsBlockChanges(snapshot,actorId,changes),'This interaction is no longer available. Refresh your maps.',403);
+}
 export function validateAccountChanges(snapshot,actorId,input,{allowMapDeletion=false,facilitated=false,largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true}={}){
   check(Array.isArray(input)&&input.length>0&&input.length<=500,'Choose between 1 and 500 changes.');
+  checkBlockChanges(snapshot,actorId,input);
   const conflicts=new Set((snapshot.conflicts||[]).map(r=>accountKey(r.kind,r.id)));
   const records=new Map(snapshot.records.map(r=>[accountKey(r.kind,r.id),accountClone(r)])),seen=new Set(),fullBefore=fullAccountWorkspace(snapshot);
   const before=projectAccountWorkspace(snapshot,actorId,{facilitated}).workspace,visibleMaps=new Set(before.maps.filter(m=>!m.unavailable).map(m=>m.id));

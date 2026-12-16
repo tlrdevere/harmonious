@@ -1,4 +1,5 @@
 import {HomeUI,betaSignupNotice} from './home-ui.mjs';
+import {installMemberSafety} from './member-safety-ui.mjs';
 import {installAccountAccess} from './account-access-ui.mjs';
 import {installSharingReview} from './sharing-review-ui.mjs';
 import {FacilitatorUI} from './facilitator-ui.mjs';
@@ -95,6 +96,7 @@ export class AccountWorkspace{
     accountUI('account-email').addEventListener('input',()=>this.renderAuth());
     accountUI('account-signout').onclick=()=>this.signOut();
     this.testAccounts=new TestAccountsUI(this);
+    this.safety=installMemberSafety(this,menu);
     installAccountAccess(this,menu);
     installSharingReview(this,menu);
     this.home=new HomeUI(this,panel);
@@ -378,7 +380,7 @@ export class AccountWorkspace{
     const signingIn=this.verifying||this.testAccounts.signingIn;
     if(signingIn){this.home.show('loading');accountUI('home-status').textContent='Opening your account…';}
     try{
-      const session=await this.request('/api/session');this.signup=session.signup;this.testAccount=!!session.testAccount;this.testAccounts.session(session);this.facilitator?.session(session);
+      const session=await this.request('/api/session');this.signup=session.signup;this.testAccount=!!session.testAccount;this.safety.session(session);this.testAccounts.session(session);this.facilitator?.session(session);
       this.renderAuth();
       if(!session.actor){
         document.body.classList.add('account-locked');

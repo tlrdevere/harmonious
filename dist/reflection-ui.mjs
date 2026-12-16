@@ -66,6 +66,7 @@ export class ReflectionUI{
   open(record){
     if(!this.d.canLeave())return;record=this.c.workspace.discussions.find(r=>r.id===record.id)||record;this.d.activateMode('argument');this.d.target={type:'entry',entryId:record.id};this.d.shell(isDisagreementPoint(record)?'Point of disagreement':'Individual outcome');this.d.viewId=record.id;this.focus(record);
     const point=this.point(record),target=point?.target;this.d.host.append(reflectionEl('p',`Recorded by ${this.d.name(record.authorId)}${record.status==='withdrawn'?' · Withdrawn':''}`,'discussion-byline'),reflectionEl('p',record.body,'discussion-body'));this.metadata(record,this.d.host);
+    if(record.status==='active'&&record.authorId!==this.d.actor())this.c.account?.safety?.add(this.d.host,{kind:'discussion',id:record.id},record);
     if(target)this.d.host.append(reflectionButton(`Addresses: ${this.label(target)}`,()=>target.type==='entry'?this.d.open(target.entryId):this.d.selectTarget(target),'discussion-parent-link'));
     if(isReflectionOutcome(record)&&point)this.d.host.append(reflectionButton('Back to point of disagreement',()=>this.open(point)));
     const health=discussionHealth(this.c.workspace,record);if(['changed','unavailable'].includes(health.state))this.d.host.append(reflectionEl('p',health.label,'review-warning'));this.d.sourceHistory(record,health);

@@ -75,7 +75,11 @@ export class DefinitionsUI{
     const source=discussionSource(this.c.workspace,target);if(!source)return;
     this.shell(`Philosophy for ${source.label}`);
     const uses=(this.c.workspace.discussions||[]).filter(r=>r.kind==='context'&&r.status==='active'&&stableJSON(r.target)===stableJSON(target));
-    for(const use of uses){for(const ref of use.definitionRefs||[])this.dialog.append(defEl('h3',ref.title),defEl('p',`${philosophyTypeLabel(ref.type)} · ${this.c.workspace.participants.find(p=>p.id===ref.authorId)?.name||'Author'} · Version ${ref.version}`,'field-help'),defEl('p',ref.body,'definition-wording'));if(!use.definitionRefs?.length)this.dialog.append(defEl('p',use.body,'definition-wording'));}
+    for(const use of uses){
+      for(const ref of use.definitionRefs||[])this.dialog.append(defEl('h3',ref.title),defEl('p',`${philosophyTypeLabel(ref.type)} · ${this.c.workspace.participants.find(p=>p.id===ref.authorId)?.name||'Author'} · Version ${ref.version}`,'field-help'),defEl('p',ref.body,'definition-wording'));
+      if(!use.definitionRefs?.length)this.dialog.append(defEl('p',use.body,'definition-wording'));
+      if(use.authorId!==this.actor())this.c.account?.safety?.add(this.dialog,{kind:'discussion',id:use.id},use);
+    }
     if(!uses.length)this.dialog.append(defEl('p','No philosophical foundations have been attached to this node.'));
   }
 }

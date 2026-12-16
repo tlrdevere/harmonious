@@ -12,16 +12,29 @@ const schema=await migrations();
 const tables=['records','generation','activity_events','activity_recipients','activity_mutes','facilitation_audit',
   'facilitation_operations','facilitation_grants','facilitation_drafts'].map(t=>'public.harmonious_'+t);
 const counters=tables.filter(t=>t.endsWith('_events')||t.endsWith('_audit'));
-const all=[...tables,'auth.users','auth.identities'];
-const state={server:'170011',snapshot:'00000003-0000001B-1',authSupported:true,
-  objects:[...tables,...counters.map(t=>t+'_id_seq')],
-  migrationLog:schema.slice(0,22).map(({version,name})=>({version,name})),
-  stats:{generation:'91',columns:'1'.repeat(64),tables:Object.fromEntries(all.map(t=>[t,{rows:1,sha256:'0'.repeat(64)}])),
-    sequences:Object.fromEntries(counters.map(t=>[t,{valid:true,called:true,last:'89'}]))}};
+function model(applied){
+  const current=[...tables];
+  if(applied.some(m=>m.name==='member_blocks'))current.push('public.harmonious_blocks');
+  const all=[...current,'auth.users','auth.identities'];
+  if(applied.some(m=>m.name==='member_reports'))current.push('public.harmonious_reports');
+  return {server:'170011',snapshot:'00000003-0000001B-1',authSupported:true,
+    objects:[...current,...counters.map(t=>t+'_id_seq')],
+    migrationLog:applied.map(({version,name})=>({version,name})),
+    stats:{generation:'91',columns:'1'.repeat(64),tables:Object.fromEntries(all.map(t=>[t,{rows:1,sha256:'0'.repeat(64)}])),
+      sequences:Object.fromEntries(counters.map(t=>[t,{valid:true,called:true,last:'89'}]))}};
+}
+const state=model(schema.slice(0,22)),latest=model(schema);
 const source='operator',label='a'.repeat(20);
 const meta={format:'harmonious-postgres-v1',scope:'harmonious+auth-users-identities',source,label,
-  startedAt:new Date().toISOString(),server:state.server,schema,stats:state.stats};
-assert.deepEqual(await validateManifest(meta,{source,label}),schema);
+  startedAt:new Date().toISOString(),server:state.server,schema,stats:latest.stats};
+for(let end=22;end<=schema.length;end++){
+  const prefix=schema.slice(0,end),{stats}=model(prefix);
+  assert.deepEqual(await validateManifest({...meta,schema:prefix,stats},{source,label}),prefix);
+}
+// A snapshot from the current schema must cover safety records. Older
+// recovery points must never grow new tables when opened in this checkout.
+await assert.rejects(validateManifest({...meta,stats:state.stats},{source,label}),/inventory/);
+await assert.rejects(validateManifest({...meta,schema:schema.slice(0,22)},{source,label}),/inventory/);
 for(const changed of [{source:'drill'},{label:'other'},{schema:schema.slice(0,21)},{schema:schema.toReversed()},
   {schema:[{...schema[0],sql:'select 1;'},...schema.slice(1)]},{server:'160004'},{stats:{...state.stats,tables:{}}}]){
   await assert.rejects(validateManifest({...meta,...changed},{source,label}));
@@ -37,13 +50,20 @@ if(process.getuid){
       const database={spawn([bin,...args]){
         assert(args.includes('--no-password'));
         if(bin==='psql'){
-          const row=JSON.stringify({...state,...change});
+          const {stats,...row}={...state,...change};
           return spawn(process.execPath,['-e',`
             let sql='';
             process.stdin.on('data',chunk=>{
               sql+=chunk;
-              if(sql.trimEnd().endsWith(');')&&sql.includes('pg_export_snapshot()')&&sql.includes('read only'))
-                console.log(${JSON.stringify(row)});
+              if(!sql.trimEnd().endsWith(');'))return;
+              if(!sql.includes('pg_export_snapshot()')||!sql.includes('read only'))process.exit(1);
+              if(!sql.includes('rows_to_hash'))return console.log(JSON.stringify(${JSON.stringify(row)}));
+              const data=${JSON.stringify(stats)};
+              if(sql.includes('rollback;'))process.exit(1);
+              for(const table of ['public.harmonious_blocks','public.harmonious_reports']){
+                if(sql.includes('from '+table+' r)')!==Object.hasOwn(data.tables,table))process.exit(1);
+              }
+              console.log(JSON.stringify(data));
             }).on('end',()=>process.exitCode=sql.includes('rollback;')?0:1);
           `]);
         }
@@ -51,14 +71,16 @@ if(process.getuid){
         assert(args.includes('--snapshot='+state.snapshot));
         assert(args.includes('--data-only'));
         assert.deepEqual(args.filter(a=>a.startsWith('--table=')).map(a=>a.slice(8)).sort(),
-          [...state.objects,'auth.users','auth.identities'].sort());
+          [...(change.objects||state.objects),'auth.users','auth.identities'].filter(t=>t!=='public.harmonious_reports').sort());
         dumps++;
         return spawn(process.execPath,['-e',`console.error('private row');console.log('dummy data');process.exitCode=${exit}`]);
       }};
       return captureBackup({directory,keyFile,database,source,label});
     }
     for(const change of [{authSupported:false},{migrationLog:[...state.migrationLog,{name:'unknown'}]},
-      {objects:[...state.objects,'public.harmonious_attachments']},{snapshot:'bad argument'}]){
+      {objects:[...state.objects,'public.harmonious_attachments']},{snapshot:'bad argument'},
+      {objects:latest.objects},{migrationLog:latest.migrationLog},{...latest,stats:state.stats},
+      {...latest,objects:latest.objects.filter(t=>t!=='public.harmonious_reports')}]){
       await assert.rejects(capture(change));
     }
     assert.equal(dumps,0);
@@ -113,6 +135,11 @@ if(process.getuid){
     const renamed='harmonious-1999-01-01T00-00-00-000Z-0123abcd.hbk';
     await copyFile(backup.backupFile,join(directory,renamed));
     await assert.rejects(runBackup(['verify',renamed],operator),/Recovery point/);
+    const upgraded=await capture(latest);
+    const checked=await verifyBackup({backupFile:upgraded.backupFile,keyFile});
+    assert.deepEqual(checked.metadata.stats.tables,latest.stats.tables);
+    assert(checked.metadata.stats.tables['public.harmonious_blocks']);
+    assert(!checked.metadata.stats.tables['public.harmonious_reports']);
   }finally{await rm(root,{recursive:true,force:true});}
 }
 console.log('Backup scope, consistent snapshot, migration compatibility and failed dump handling passed.');

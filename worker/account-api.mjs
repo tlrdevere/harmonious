@@ -1,6 +1,7 @@
+import {handleSafety,safetySettings} from './member-safety.mjs';
 import {FacilitationAPI} from './facilitation-api.mjs';
 import {handleActivity} from './activity-api.mjs';
-import {AccountError,checkLegacyCapacity,initialAccountChanges,projectAccountWorkspace,validateAccountChanges} from './account-policy.mjs';
+import {AccountError,checkBlockChanges,checkLegacyCapacity,initialAccountChanges,projectAccountWorkspace,validateAccountChanges} from './account-policy.mjs';
 import {AccountAuth,accountConfiguration,accountSignupConfiguration,requireAccountOrigin,accountBody} from './account-auth.mjs';
 import {SupabaseStore} from './supabase-store.mjs';
 import {TestAccounts,canManageTestAccounts} from './test-accounts.mjs';
@@ -104,6 +105,7 @@ export async function saveAccountChanges(store,actorId,changes,capabilities={}){
   for(const change of changes)if(change?.kind==='discussion'&&isAdoptionReceipt(change.value)&&change.id!==await adoptionFulfillmentId(change.value.target?.entryId,actorId))throw new AccountError('Invalid adoption fulfillment identity.');
   for(let attempt=0;attempt<4;attempt++){
     const snapshot=await accountSnapshot(store,actorId,changes);requireCompatibleWorkspace(projectAccountWorkspace(snapshot,actorId).workspace,capabilities,changes);
+    checkBlockChanges(snapshot,actorId,changes);
     // A lost response may be retried with the exact staged batch. Acknowledging
     // it is safe only while every submitted value still equals its saved row.
     if(changes.length&&new Set(changes.map(c=>accountKey(c?.kind,c?.id))).size===changes.length&&changes.every(c=>Number.isSafeInteger(c?.expectedRevision)&&c.expectedRevision>=0&&snapshot.records.some(r=>r.kind===c.kind&&r.id===c.id&&r.ownerId===actorId&&stableJSON(r.value)===stableJSON(c.value))))return {revision:snapshot.revision,revisions:Object.fromEntries(changes.map(c=>[accountKey(c.kind,c.id),snapshot.records.find(r=>r.kind===c.kind&&r.id===c.id).revision])),replayed:true,...(snapshot.facilitationHistory?.length?{facilitationHistory:projectAccountWorkspace(snapshot,actorId).workspace.facilitationHistory||[]}: {})};
@@ -171,7 +173,14 @@ export async function handleAccountAPI(request,env,dependencies={}){
     if(path==='/api/auth/verify'&&request.method==='POST'){const session=await auth.verifyCode(await accountBody(request,4096));cookies=session.cookies;return accountResponse({signedIn:true},200,cookies);}
     if(path==='/api/auth/logout'&&request.method==='POST')return accountResponse({signedIn:false},200,await auth.logout(request));
     const session=await auth.identify(request);cookies=session.cookies;
-    if(path==='/api/session'&&request.method==='GET')return accountResponse({actor:session.actor?{id:session.actor.id,name:session.actor.name}:null,...(session.actor?.testAccount?{testAccount:true}:{}),canManageTestAccounts:canManageTestAccounts(env,session.actor),configured:true,signup:accountSignupConfiguration(env)},200,cookies);
+    if(path==='/api/session'&&request.method==='GET'){
+      const {actor}=session;
+      return accountResponse({
+        actor:actor?{id:actor.id,name:actor.name}:null,...(actor?.testAccount?{testAccount:true}:{}),
+        ...(actor&&store.block&&store.report?{safety:safetySettings(env,actor)}:{}),
+        canManageTestAccounts:canManageTestAccounts(env,actor),configured:true,signup:accountSignupConfiguration(env)
+      },200,cookies);
+    }
     if(!session.actor)throw new AccountError('Sign in to open your maps.',401);
     const participant=request.headers.get('X-Harmonious-Participant'),grantVersion=Number(request.headers.get('X-Harmonious-Grant-Version'));
     const facilitation=new FacilitationAPI(store,auth,env,session.actor,capabilities);
@@ -185,6 +194,10 @@ export async function handleAccountAPI(request,env,dependencies={}){
       if(path==='/api/facilitation'&&request.method==='GET')return accountResponse(await facilitation.list(),200,cookies);
       if(path.startsWith('/api/facilitation/')&&request.method==='POST')return accountResponse(await facilitation.command(path.slice('/api/facilitation/'.length),await accountBody(request)),200,cookies);
       throw new AccountError('Not found.',404);
+    }
+    if(path.startsWith('/api/safety/')&&request.method==='POST'){
+      const command=path.slice('/api/safety/'.length),input=await accountBody(request,8192);
+      return accountResponse(await handleSafety(store,env,session.actor,command,input),200,cookies);
     }
     if(path==='/api/auth/signout-others'&&request.method==='POST'){
       const input=await accountBody(request,4096);

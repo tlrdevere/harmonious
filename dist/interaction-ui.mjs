@@ -45,6 +45,7 @@ export class InteractionUI{
     const attached=conversationThreads(d.allEntries(),{mode:d.mode()}).filter(r=>stableJSON(conversationAnchor(ws.discussions,r))===stableJSON(target));
     const remaining=attached.filter(r=>!(d.mode()==='argument'&&target.type==='node'&&r.kind==='interaction'&&r.action==='dispute'));
     if(remaining.length)d.host.append(interactionButton(`View ${remaining.length} attached ${remaining.length===1?'interaction':'interactions'}`,()=>this.list(target),'discussion-text-action'));
+    if(!own&&target.type==='node')this.c.account?.safety?.add(d.host,{kind:'node',mapId:source.map.id,nodeId:source.item.id},source.map);
     d.positionPopover();
   }
   responses(id){return this.d.allEntries().filter(r=>r.kind==='interaction'&&r.action==='respond'&&r.target.entryId===id).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id));}
@@ -118,6 +119,9 @@ export class InteractionUI{
       }else host.append(interactionEl('p','Reference no longer available','field-help'));
     }
     const health=discussionHealth(ws,r);if(['changed','unavailable'].includes(health.state))host.append(interactionEl('p',health.label,'review-warning'));
+    // The opened contribution and each entry in the argument log use this
+    // same renderer. A reply must target its own author, never the root.
+    if(r.status==='active'&&r.authorId!==d.actor())this.c.account?.safety?.add(host,{kind:'discussion',id:r.id},r);
     if(r.history.length){const history=interactionEl('details','','interaction-history');history.append(interactionEl('summary','Earlier versions'));for(const revision of r.history){const section=interactionEl('section'),presentation=interactionPresentation(ws,revision);section.append(interactionEl('strong',`Version ${revision.version}`));for(const label of presentation.choices)section.append(interactionEl('p',label,'interaction-selected'));for(const text of [revision.interaction.otherText,revision.body].filter(Boolean))section.append(interactionEl('p',text,'discussion-body'));history.append(section);}host.append(history);}
   }
   compose(action,old=null,{replyTo=null,placement=undefined}={}){

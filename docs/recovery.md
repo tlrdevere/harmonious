@@ -56,8 +56,11 @@ Both recovered generation 16 with no missing or changed rows at that point. Rest
 | `harmonious_records`, `harmonious_generation` | All record types, profiles and owner IDs, history, visibility, revisions, deleted maps and current generation |
 | `harmonious_facilitation_{grants,operations,drafts,audit}` | Grants, operation receipts, private drafts, attribution and the audit sequence |
 | `harmonious_activity_{events,recipients,mutes}` | Event history, read and suppression state, mutes and the event sequence |
+| `harmonious_blocks` after the Phase 4C migration | Existing blocks at the recovery point. Reconcile newer blocks and account closures before restoring access. |
 | `auth.users`, `auth.identities` | Email identities, UUIDs, metadata and sensitive Auth fields including password hashes and transient verification state |
 | Encrypted manifest | Source reference, conservative UTC job start, PostgreSQL version, schema and data fingerprints, sequence positions, observed migration names and versions, matching local migration SQL |
+
+The Phase 4C report queue is excluded. The archive contains no `harmonious_reports` rows. Restoring recreates an empty queue, so pending reports are lost and resolved or expired evidence cannot reappear from this archive. The original map or message can still exist in the application records. Backup activation remains deferred.
 
 The database tools require PostgreSQL 17 and an ordered prefix of the reviewed migration names starting with the 22 Worker 73 migrations. Hosted version timestamps can differ from Git. The manifest retains those source versions. Migration text comes from Git. Matching names alone cannot certify live functions or grants. Check for manual DDL changes and retain the matching Git revision and locked dependencies separately. Restore runs only trusted, matching checkout migrations. Provider Auth migrations come from the pinned Auth image. A schema mismatch requires review and a compatible sandbox before relying on the copy.
 

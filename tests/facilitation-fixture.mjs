@@ -17,6 +17,8 @@ export async function fixture(){
  await db.exec('set role service_role');
  const call=async(sql,args=[])=>{try{return(await db.query(sql,args)).rows[0].data;}catch(e){const error=new AccountError(e.message,e.code==='PT403'?403:e.code==='PT409'?409:400);error.snapshotChanged=e.message==='snapshot_changed';throw error;}};
  const store={
+   block:(actor,target,blocked)=>call('select harmonious_block($1,$2,$3) data',[actor,target,blocked]),
+   report:(actor,command,input={})=>call('select harmonious_report($1,$2,$3) data',[actor,command,JSON.stringify(input)]),
    accountSnapshot:(actor,changes=[])=>readAccountSnapshot(
      ({p_actor,p_changes,p_after,p_limit})=>call('select harmonious_account_snapshot($1,$2,$3,$4) data',[p_actor,JSON.stringify(p_changes),p_after&&JSON.stringify(p_after),p_limit]),actor,changes),
    activitySnapshot:(actor,open=false)=>call('select harmonious_activity_snapshot($1,$2) data',[actor,open]),

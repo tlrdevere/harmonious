@@ -20,19 +20,24 @@ function sourceFor(workspace,record,byId){
 // Poll snapshots hold labels and thread dependencies only. They can never be
 // used as a client workspace. Reapply current visibility in the Worker before
 // computing unread counts, groups or page boundaries.
-function inboxView(full,actorId){
- const hidden=new Set(full.maps.filter(m=>m.questionnaireStatus&&m.ownerId!==actorId&&
-  (m.deletedAt||m.visibility!=='shared'||m.questionnaireStatus==='draft')).map(m=>m.id));
+function inboxView({inbox:full,blockedMapIds},actorId,blocked){
+ // Compact snapshots include cited map metadata, even outside the pair.
+ // Apply the same exclusions to citations, earlier versions and replies.
+ const hidden=new Set(blockedMapIds);
+ for(const m of full.maps)if(blocked.has(m.ownerId)||m.questionnaireStatus&&m.ownerId!==actorId&&
+  (m.deletedAt||m.visibility!=='shared'||m.questionnaireStatus==='draft'))hidden.add(m.id);
  const maps=full.maps.filter(m=>m.nodes&&!m.deletedAt&&!hidden.has(m.id)&&(m.ownerId===actorId||m.visibility==='shared'));
  const visible=new Set(maps.map(m=>m.id)),shared=new Set(maps.filter(m=>m.visibility==='shared').map(m=>m.id));
- const endorsements=full.endorsements.filter(e=>!hidden.has(e.sourceMapId)&&(e.participantId===actorId||shared.has(e.sourceMapId)));
- const discussions=visibleDiscussions(full,actorId,full.comparisonThreads,visible,hidden);
- return {maps,endorsements,discussions,participants:full.participants,comparisonThreads:full.comparisonThreads};
+ const endorsements=full.endorsements.filter(e=>!blocked.has(e.participantId)&&!hidden.has(e.sourceMapId)&&(e.participantId===actorId||shared.has(e.sourceMapId)));
+ const comparisonThreads=full.comparisonThreads.filter(t=>!t.participants.some(id=>blocked.has(id)));
+ const discussions=visibleDiscussions(full,actorId,comparisonThreads,visible,hidden);
+ return {maps,endorsements,discussions,participants:full.participants,comparisonThreads};
 }
 export function projectActivity(snapshot,actorId){
  if(snapshot.inbox||snapshot.actorId!==undefined)fail(snapshot.actorId===actorId);
  const envelope=snapshot.inbox?null:projectAccountWorkspace(snapshot,actorId);
- const ws=envelope?envelope.workspace:inboxView(snapshot.inbox,actorId);
+ const blocked=new Set(snapshot.blockedIds);
+ const ws=envelope?envelope.workspace:inboxView(snapshot,actorId,blocked);
  const index=values=>new Map(values.map(value=>[value.id,value]));
  const people=index(ws.participants),name=id=>people.get(id)?.name||'Participant';
  const discussions=index(ws.discussions),endorsements=index(ws.endorsements);
@@ -43,6 +48,7 @@ export function projectActivity(snapshot,actorId){
  };
  const items=[];
  for(const event of snapshot.events||[]){
+  if(blocked.has(event.authorId)||blocked.has(event.recorderId))continue;
   if(event.recipientId&&event.recipientId!==actorId||!validId(String(event.id))||!labels[event.eventType])continue;
   let record,source,route,target,groupKey,comparisonId=event.comparisonId||null,contextLabel;
   if(event.recordKind==='discussion'){

@@ -32,7 +32,8 @@ async function request(path,method='GET',{cookie='',config=env,headers={},provid
 
 // Every family of protected routes requires a current session. Same-origin
 // write checks run before either the Auth or storage client is consulted.
-const writes=['/api/auth/signout-others','/api/comparisons','/api/maps/delete','/api/admin/test-accounts','/api/admin/test-accounts/reset',
+const writes=[...['list','block','preview','report','queue','resolve','acknowledge','shared','inspect'].map(name=>'/api/safety/'+name),
+  '/api/auth/signout-others','/api/comparisons','/api/maps/delete','/api/admin/test-accounts','/api/admin/test-accounts/reset',
   ...['open','mute','read'].map(name=>'/api/activity/'+name),
   ...['grant','revoke','draft','record','approve','decline','withdraw','comparison'].map(name=>'/api/facilitation/'+name)];
 for(const path of ['/api/workspace','/api/facilitation','/api/admin/test-accounts','/api/activity']){

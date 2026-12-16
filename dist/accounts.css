@@ -112,3 +112,23 @@
 #account-access-dialog button {margin:0;width:auto;min-height:44px;white-space:normal}
 #account-access-dialog #signout-others {margin-top:.85rem}
 #account-access-dialog [role=status]:not(:empty) {margin-top:1rem;padding:.7rem;border-radius:.6rem;background:var(--accent-soft);color:inherit}
+
+.accounts button.member-safety-action {display:block;font-size:.84rem;min-height:40px;width:fit-content;max-width:100%;padding:.45rem .55rem;margin:.5rem 0 0;white-space:normal}
+#member-safety-dialog {width:min(32rem,calc(100vw - 24px));padding:0;line-height:1.5;overflow-wrap:anywhere;overscroll-behavior:contain}
+#member-safety-dialog header {position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:.8rem;padding:.9rem 1.1rem;border-bottom:1px solid var(--line);background:var(--paper,#fffefa)}
+#member-safety-dialog h2 {font:500 1.55rem/1.12 var(--serif);letter-spacing:-.02em}
+#member-safety-dialog h3 {font-size:1.05rem;margin:0}
+#member-safety-dialog p {color:var(--muted);font-size:.94rem}
+#safety-content {padding:1.1rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.85rem}
+#safety-status:not(:empty) {margin:1rem 1rem 0;background:var(--accent-soft);padding:.7rem;border-radius:10px;color:inherit}
+#member-safety-dialog .safety-actions {display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;justify-content:space-between}
+#member-safety-dialog button {margin:0;width:auto;min-height:44px;white-space:normal}
+#member-safety-dialog label {font-weight:600;font-size:.9rem;margin-bottom:-.55rem}
+#member-safety-dialog :is(input,textarea,select) {width:100%;max-width:100%;font:inherit;font-size:1rem;min-height:44px;padding:.5rem}
+#safety-search {margin:.5rem 0}
+#safety-matches .safety-actions {padding:.5rem 0;border-bottom:1px solid var(--line)}
+#member-safety-dialog .safety-evidence {display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;padding:1rem;border-radius:12px;border:1px solid var(--line)}
+#member-safety-dialog .safety-evidence :is(p,blockquote,h3) {white-space:pre-wrap}
+#member-safety-dialog blockquote {margin:0 0 .35rem;border-left:3px solid var(--accent);padding-left:.7rem}
+#member-safety-dialog summary {cursor:pointer;font-size:.88rem;color:var(--accent);padding:.4rem 0}
+#member-safety-dialog details p {font-size:.8rem}

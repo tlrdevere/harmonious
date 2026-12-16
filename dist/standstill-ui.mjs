@@ -85,8 +85,15 @@ export class StandstillUI{
   if(!this.prepareView(state.label,proposal.target,proposal.standstill.anchor.entryId))return false;this.d.viewId=proposal.id;this.d.host.dataset.standstillId=proposal.id;
   this.d.host.append(stEl('p',`Proposal version ${proposal.version} · ${this.byline(proposal)}`,'discussion-byline'),stEl('strong',state.label,'standstill-status'));this.contextView(this.d.host,state.context);
   if(state.state!=='unavailable')this.d.host.append(stEl('p',proposal.body,'discussion-body standstill-explanation'));else this.d.host.append(stEl('p','This point is no longer available. No current shared standstill is asserted.','review-warning'));
-  if(state.suggestion&&state.state!=='unavailable')this.d.host.append(stEl('h3','Suggested changes'),stEl('p',this.byline(state.suggestion),'discussion-byline'),stEl('p',state.suggestion.body,'discussion-body'));
   const member=state.context?.participants?.includes(this.d.actor()),own=proposal.authorId===this.d.actor();
+  if(state.state!=='unavailable'){
+   if(proposal.status==='active'&&!own)this.c.account?.safety?.add(this.d.host,{kind:'discussion',id:proposal.id},proposal);
+   const suggestion=state.suggestion;
+   if(suggestion){
+    this.d.host.append(stEl('h3','Suggested changes'),stEl('p',this.byline(suggestion),'discussion-byline'),stEl('p',suggestion.body,'discussion-body'));
+    if(suggestion.status==='active'&&suggestion.authorId!==this.d.actor())this.c.account?.safety?.add(this.d.host,{kind:'discussion',id:suggestion.id},suggestion);
+   }
+  }
   if(member&&stActive(state)){
    if(own)this.d.host.append(stButton(state.state==='needs_review'?'Review and renew proposal':'Revise explanation',()=>this.compose(proposal.standstill.anchor.entryId,proposal)));
    else if(state.state!=='needs_review'){this.d.host.append(stButton('Suggest changes',()=>this.action(proposal,'suggest_standstill')));if(state.state!=='confirmed')this.d.host.append(stButton('Confirm standstill',()=>this.action(proposal,'confirm_standstill'),'primary'));}

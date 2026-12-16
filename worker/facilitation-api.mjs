@@ -1,5 +1,6 @@
 import {stableJSON} from '../dist/account-model.mjs';
-import {AccountError,checkLegacyCapacity,projectAccountWorkspace,validateAccountChanges,initialAccountChanges,orderAccountChanges} from './account-policy.mjs';
+import {allowsBlockChanges} from './block-policy.mjs';
+import {AccountError,checkBlockChanges,checkLegacyCapacity,projectAccountWorkspace,validateAccountChanges,initialAccountChanges,orderAccountChanges} from './account-policy.mjs';
 import {TestAccounts,isTestUser,canManageTestAccounts} from './test-accounts.mjs';
 import {validateFacilitatedBatch,facilitationChanges} from '../dist/facilitation.mjs';
 import {comparisonPairKey,startComparisonThread} from '../dist/workspace.mjs';
@@ -19,6 +20,12 @@ function questionnaireAccess(snapshot,changes){
    return !referencesPrivate(previous?.value);
  });
 }
+// The scoped command snapshot covers both the operator and the represented
+// participant. An existing grant cannot override a block by either account.
+function requireAvailablePair(snapshot,participantId,operatorId){
+ if(snapshot.blockedIds?.includes(participantId)||snapshot.blockedIds?.includes(operatorId))
+  throw new AccountError('Facilitation is unavailable for this account.',403);
+}
 export class FacilitationAPI{
  constructor(store,auth,env,actor,{largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true}={}){Object.assign(this,{store,auth,env,actor});this.capacity={largeLibraryCapable,largeRosterCapable,scopedRecordsCapable};}
  snapshot(command,input={}){
@@ -31,10 +38,27 @@ export class FacilitationAPI{
     {participantId,grantVersion,operationId,draftId,changes,checkCapacity});
  }
  async checkTarget(id){if(!UUID.test(id||''))throw new AccountError('Choose a test participant.');const user=await new TestAccounts(this.auth).call(`users/${id}`);if(!isTestUser(user))throw new AccountError('Facilitation is available only for test accounts.',403);return user;}
- grant(snapshot,id,version){const g=(snapshot.facilitationGrants||[]).find(g=>g.participantId===id);if(!canManageTestAccounts(this.env,this.actor)||!g?.active||g.operatorId!==this.actor.id||g.version!==version)throw new AccountError('Facilitation permission ended or changed. Return to your own account.',403);return g;}
+ grant(snapshot,id,version){requireAvailablePair(snapshot,id,this.actor.id);const g=(snapshot.facilitationGrants||[]).find(g=>g.participantId===id);if(!canManageTestAccounts(this.env,this.actor)||!g?.active||g.operatorId!==this.actor.id||g.version!==version)throw new AccountError('Facilitation permission ended or changed. Return to your own account.',403);return g;}
  async workspace(id,version){await this.checkTarget(id);const snapshot=await this.snapshot('workspace',{participantId:id,grantVersion:version});this.grant(snapshot,id,version);return this.view(snapshot,id);}
  view(snapshot,id){const result=projectAccountWorkspace(snapshot,id,{facilitated:true}),person=result.workspace.participants.find(p=>p.id===id);if(!person)throw new AccountError('The participant needs an initialized workspace.',409);return {...result,actor:person,operator:{id:this.actor.id,name:this.actor.name}};}
- async list(){const s=await this.snapshot('list'),manager=canManageTestAccounts(this.env,this.actor),grants=(s.facilitationGrants||[]).filter(g=>g.participantId===this.actor.id||manager&&g.operatorId===this.actor.id),allowed=new Set();if(manager)for(const g of grants.filter(g=>g.active)){try{await this.checkTarget(g.participantId);allowed.add(g.participantId);}catch(e){if(e.status!==403)throw e;}}return {grants,participants:s.records.filter(r=>r.kind==='profile').map(r=>({id:r.id,name:r.value.name})).filter(p=>p.id===this.actor.id||grants.some(g=>[g.operatorId,g.participantId].includes(p.id))),drafts:(s.facilitationDrafts||[]).filter(d=>(d.participantId===this.actor.id||manager&&allowed.has(d.participantId)&&d.operatorId===this.actor.id)&&questionnaireAccess(s,d.changes)).map(d=>({...d,review:facilitationChanges(s,d.changes)}))};}
+ async list(){
+  const s=await this.snapshot('list'),manager=canManageTestAccounts(this.env,this.actor),blocked=new Set(s.blockedIds);
+  const ownOrManaged=g=>g.participantId===this.actor.id||manager&&g.operatorId===this.actor.id;
+  const available=g=>!blocked.has(g.participantId)&&!blocked.has(g.operatorId);
+  const grants=(s.facilitationGrants||[]).filter(g=>ownOrManaged(g)&&available(g)),allowed=new Set();
+  if(manager)for(const g of grants.filter(g=>g.active)){
+   try{await this.checkTarget(g.participantId);allowed.add(g.participantId);}catch(e){if(e.status!==403)throw e;}
+  }
+  const participants=s.records.filter(r=>r.kind==='profile').map(r=>({id:r.id,name:r.value.name}))
+   .filter(p=>p.id===this.actor.id||grants.some(g=>[g.operatorId,g.participantId].includes(p.id)));
+  // The list RPC already excludes drafts that involve third parties blocked
+  // by either person. Recheck available dependencies before rendering diffs.
+  const drafts=(s.facilitationDrafts||[]).filter(d=>ownOrManaged(d)&&available(d)&&
+   (d.participantId===this.actor.id||allowed.has(d.participantId))&&
+   questionnaireAccess(s,d.changes)&&allowsBlockChanges(s,d.participantId,d.changes))
+   .map(d=>({...d,review:facilitationChanges(s,d.changes)}));
+  return {grants,participants,drafts};
+ }
  async command(command,input){
   if(!['grant','revoke','draft','record','approve','decline','withdraw','comparison'].includes(command))throw new AccountError('Unknown facilitator action.');
   const id=input?.participantId;if(!UUID.test(id||'')||typeof input.operationId!=='string'||input.operationId.length<10||input.operationId.length>100)throw new AccountError('Invalid facilitation request.');
@@ -44,6 +68,7 @@ export class FacilitationAPI{
   if(!manager&&command!=='revoke')await this.checkTarget(id);
   for(let attempt=0;attempt<4;attempt++){
    const snapshot=await this.snapshot(command,input),g=(snapshot.facilitationGrants||[]).find(g=>g.participantId===id);
+   if(command!=='revoke')requireAvailablePair(snapshot,id,manager?this.actor.id:g?.operatorId);
    if(!['grant','revoke'].includes(command)){if(manager)this.grant(snapshot,id,input.grantVersion);else if(!g?.active||g.version!==input.grantVersion)throw new AccountError('Facilitation permission ended or changed.',403);}
    let clean={participantId:id,operationId:input.operationId,grantVersion:input.grantVersion,expectedVersion:input.expectedVersion,attested:input.attested===true,method:input.method};
    let starter;
@@ -68,6 +93,9 @@ export class FacilitationAPI{
     const thread=startComparisonThread(view.workspace,input.aMapId,input.bMapId,id);clean.changes=[{kind:'comparison_thread',id:thread.id,expectedRevision:0,value:thread}];
    }
    if(clean.changes){if(!Array.isArray(clean.changes)||!questionnaireAccess(snapshot,clean.changes))throw new AccountError('Questionnaire answers and sharing are managed by the map owner.',403);clean.changes=orderAccountChanges(clean.changes);}
+   // A retry can bypass ordinary edit validation. A saved operation ID
+   // must not reveal an otherwise inaccessible contribution.
+   if(clean.changes)checkBlockChanges(snapshot,id,clean.changes);
    const prior=(snapshot.facilitationOperations||[]).find(p=>p.id===input.operationId);
    if(prior){if(prior.operatorId!==this.actor.id||stableJSON(prior.request)!==stableJSON(JSON.parse(JSON.stringify({command,input:clean}))))throw new AccountError('This operation already contains different content.',409);return this.store.facilitate(this.actor.id,this.env.TEST_ACCOUNT_ADMIN_ID||null,snapshot.revision,command,clean);}
    if(clean.changes){try{validateFacilitatedBatch(snapshot,id,clean.changes,{draft:command==='draft'});}catch(e){throw new AccountError(e.message);}clean.changes=validateAccountChanges(snapshot,id,clean.changes,{facilitated:true,...this.capacity});}

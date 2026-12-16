@@ -73,8 +73,13 @@ export class ParticipationUI{
     if(!this.controller.library.backToConversation.hidden){
       host.querySelector('h2').after(adEl('p',referenceLocation(this.controller.discussion,map,node),'citation-location'));
     }
+    // Outline and Canvas share this inspector. Keep one action on the
+    // selected node, even when the map has thousands of visible rows.
+    if(!root){
+      const philosophy=adEl('button','Philosophy');philosophy.type='button';philosophy.onclick=()=>this.controller.library.definitions.read({type:'node',mapId:map.id,nodeId:node.id});host.append(philosophy);
+    }
+    if(map.ownerId!==this.actorId)this.controller.account?.safety?.add(host,{kind:'node',mapId:map.id,nodeId:node.id},map);
     if(root){supporters.textContent='A frame organizes the map. Select content nodes to record a co-sign.';return;}
-    const philosophy=adEl('button','Philosophy');philosophy.type='button';philosophy.onclick=()=>this.controller.library.definitions.read({type:'node',mapId:map.id,nodeId:node.id});host.append(philosophy);
     const idea=this.workspace.ideas.find(i=>i.id===node.ideaId),latest=idea.versions.at(-1),counts=nodeEndorsements(this.index,node);host.append(adEl('p',`Wording version ${node.ideaVersion}`,'wording-version'));
     if(latest.version!==node.ideaVersion){host.append(adEl('p',`A newer version (${latest.version}) is available. Existing co-signs stay with their recorded wording.`,'review-warning'));}
     if(idea.originMapId!==map.id||idea.originNodeId!==node.id||latest.version!==node.ideaVersion){const original=this.workspace.maps.find(m=>m.id===idea.originMapId);if(original?.nodes.some(n=>n.id===idea.originNodeId)){const button=adEl('button',`Open original in ${original.name}`,'text-button');button.onclick=()=>this.openMap(original.id,idea.originNodeId);host.append(button);}}
@@ -169,6 +174,7 @@ export class ParticipationUI{
     if(node){this.wording(host,node);if(node.parent!==null){const counts=nodeEndorsements(this.pod.index,node);host.append(adEl('h3',`${counts.current.size} people in this node’s pod`),adEl('p',this.names(counts.current)||'No current co-signs among the selected people.'));if(node.podContext)host.append(adEl('p','This node is shown to preserve the branch’s context. It does not meet the chosen threshold.','field-help'));if(counts.review.size)host.append(adEl('p',`Needs review: ${this.names(counts.review)}`,'review-warning'));}}
     else host.append(adEl('h2','Select a node'),adEl('p','Its pod consists of the selected people who currently co-sign that exact wording.'));
     const source=this.workspace.maps.find(m=>m.id===this.podMapId),setHost=adUI('pod-set-nodes');setHost.replaceChildren();
+    if(node&&source&&source.ownerId!==this.actorId)this.controller.account?.safety?.add(host,{kind:'node',mapId:source.id,nodeId:node.id},source);
     const nodes=[...this.nodeSet].map(id=>source.nodes.find(n=>n.id===id)).filter(Boolean);for(const n of nodes){const row=adEl('div','', 'pod-set-node'),button=adEl('button','×');button.setAttribute('aria-label',`Remove ${n.title} from this set`);button.onclick=()=>{this.nodeSet.delete(n.id);this.renderPodDetail();};row.append(adEl('span',n.title),button);setHost.append(row);}
     const common=commonEndorsers(this.pod?.index||new Map(),nodes);adUI('pod-set-people').textContent=nodes.length?`${common.size} people co-sign every selected node${common.size?': '+this.names(common):'.'}`:'No nodes in the set yet.';
   }

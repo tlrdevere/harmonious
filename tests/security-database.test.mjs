@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
-import {migrations} from '../scripts/backup-database.mjs';
+import {checkedSnapshotStats,migrations} from '../scripts/backup-database.mjs';
 
 // Model repository grants and, before the corrective migration, simulate
 // broader sequence grants from a hosted installation.
@@ -69,23 +69,54 @@ async function checkPermissions(stage){
 
 try{
   await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
-    create schema auth; create table auth.users(id uuid primary key,email text,raw_app_meta_data jsonb);`);
+    create schema auth; create table auth.users(id uuid primary key,email text,raw_app_meta_data jsonb);
+    create table auth.identities(id uuid primary key,user_id uuid references auth.users);`);
   const schema=await migrations();
   const start=schema.findIndex(m=>m.name==='questionnaire_consent');
   assert.equal(start,21);
   let functions;
   assert(schema.some(m=>m.name==='sequence_permissions'));
   for(const [index,m] of schema.entries()){
+    if(m.name==='member_blocks'){
+      // New safety tables should also be private when a host grants wide
+      // default privileges to API roles before a migration runs.
+      await db.exec('alter default privileges in schema public grant all on tables to anon,authenticated,service_role');
+    }
     if(m.name==='sequence_permissions'){
       await db.exec(`grant all on sequence public.harmonious_facilitation_audit_id_seq to public,anon,authenticated;
         grant update on sequence public.harmonious_facilitation_audit_id_seq,
           public.harmonious_activity_events_id_seq to service_role;`);
     }
     await db.exec(m.sql);
+    if(m.name==='member_blocks')tableRights.blocks='DELETE INSERT SELECT';
+    if(m.name==='member_reports')tableRights.reports='DELETE INSERT SELECT';
     if(index>=start)functions=await checkPermissions(m.name);
+    if(index===start||m.name==='member_blocks'||m.name==='member_reports'){
+      // Exercise the restore checker on each supported table layout without
+      // opening a database connection or creating an actual backup.
+      const sandbox={async sql(sql){
+        try{
+          const results=await db.exec('begin;'+sql);
+          return JSON.stringify(results.at(-1).rows[0].jsonb_build_object);
+        }finally{await db.exec('rollback;');}
+      }};
+      const applied=schema.slice(0,index+1);
+      const snapshot=await checkedSnapshotStats(sandbox,applied);
+      const archived=Object.keys(tableRights).filter(table=>table!=='reports');
+      assert.equal(Object.keys(snapshot.tables).length,archived.length+2);
+      if(m.name==='member_reports'){
+        const people=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
+        await db.query('insert into auth.users(id) values($1),($2),($3)',people);
+        await db.query(`insert into public.harmonious_reports(reporter_id,author_id,admin_id,fingerprint,evidence)
+          values($1,$2,$3,repeat('0',64),'{}')`,people);
+        await assert.rejects(checkedSnapshotStats(sandbox,applied),/report queue is not empty/);
+        await db.query('delete from auth.users where id in ($1,$2,$3)',people);
+        await checkedSnapshotStats(sandbox,applied); // Auth FK removed the evidence.
+      }
+    }
   }
   for(const name of ['snapshot','commit','activity','facilitate','account_snapshot','activity_snapshot',
-    'facilitation_snapshot','profile_names','commit_independent']){
+    'facilitation_snapshot','profile_names','commit_independent','block','block_state','report','can_review','purge_reports']){
     assert(functions.has('harmonious_'+name),name);
   }
 }finally{await db.close();}

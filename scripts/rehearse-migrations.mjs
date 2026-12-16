@@ -33,9 +33,9 @@ async function seedPrivateLibrary(store,actor){
   await saveAccountChanges(store,actor.id,changes);
 }
 
-async function upgrade(db,changes,original){
-  const results=[];
-  assert.deepEqual(await checkedSnapshotStats(db),original);
+async function upgrade(db,changes,{schema,stats:original}){
+  const results=[],applied=[...schema];
+  assert.deepEqual(await checkedSnapshotStats(db,schema),original);
   for(const migration of changes){
     // The server clock includes BEGIN, DDL, index builds, the simulated
     // migration ledger and COMMIT. Exclude Docker and verification overhead.
@@ -50,7 +50,14 @@ async function upgrade(db,changes,original){
       select round(1000*(extract(epoch from clock_timestamp())-:t0),3);
     `));
     assert(Number.isFinite(ms)&&ms>0);
-    assert.deepEqual(await checkedSnapshotStats(db),original,migration.name);
+    // Compare the original tables and column signature separately from
+    // newly introduced tables, whose protection and emptiness also matter.
+    assert.deepEqual(await checkedSnapshotStats(db,schema),original,migration.name);
+    applied.push(migration);
+    const current=await checkedSnapshotStats(db,applied);
+    for(const [name,table] of Object.entries(current.tables)){
+      if(!Object.hasOwn(original.tables,name))assert.equal(table.rows,0,name);
+    }
     results.push({name:migration.name,ms});
   }
   assert.equal(await db.sql(`select count(*) from supabase_migrations.schema_migrations;`),
@@ -119,7 +126,7 @@ async function rehearse(){
       assert.equal(metadata.schema.length,baseline);
       assert.equal(metadata.stats.generation,String(expected.revision));
       assert.equal(metadata.stats.tables['public.harmonious_records'].rows,226);
-      const timings=await upgrade(source,pending,metadata.stats);
+      const timings=await upgrade(source,pending,metadata);
       const scoped=recoveryStore(source);
       await verifyRecovery(scoped,actors,expected);
       const fallback=await testFallback(scoped,actors);
