@@ -6,6 +6,9 @@ import {compassPlot} from './compass-ui.mjs';
 
 const qFrames={status:'Status Quo',action:'Transformative Action',goal:'Goal State',philosophy:'Philosophy'};
 const qPrompts={status:'How accurately does this describe the present?',action:'How much do you agree with this action or its expected effect?',goal:'Would this describe a future you want?',philosophy:'How much do you agree with this underlying belief or principle?'};
+const qCoreCount=PILOT_ITEMS.filter(item=>item.core).length;
+const qOptionalCount=PILOT_ITEMS.length-qCoreCount;
+const qAnswered=answer=>answer.rating!==null||!!answer.note.trim();
 const qById=id=>document.getElementById(id);
 function qEl(tag,text='',cls=''){
   const element=document.createElement(tag);
@@ -88,7 +91,10 @@ export class QuestionnaireUI{
     pilot.disabled=!enabled;pilot.hidden=!enabled;
     const chosen=select.value==='questionnaire';
     qById('confirm-map').textContent=chosen?'Continue to questionnaire':'Create map';
-    qById('map-start-group').querySelector('.field-help').textContent=chosen?'Rate statements to create your first map nodes. Your answers start private.':select.value?'Copying retains the source attribution and records no co-signs.':'Start with the three main frames. You can add your own nodes.';
+    const guide=`${qCoreCount} core statements and ${qOptionalCount} optional ones. Skip any or save a draft. `+(this.c.fileMode
+      ?'Submitting downloads your workspace. Your map starts private in the file. You can share it there later.'
+      :'Submitting creates a private map. You choose whether to share it later.');
+    qById('map-start-group').querySelector('.field-help').textContent=chosen?guide:select.value?'Copying retains the source attribution and records no co-signs.':'Start with the three main frames. You can add your own nodes.';
   }
   open(mapId,page=null,readOnly=false,itemId=null){
     const c=this.c;
@@ -140,16 +146,33 @@ export class QuestionnaireUI{
   }
   intake(map){
     this.heading.textContent='Worldview questionnaire';
-    this.content.append(qEl('p','Rate the statements in the U.S. pilot from strongly disagree to strongly agree. You can skip any question and save a private draft to finish later.'),qEl('p','Each rating or written note creates an editable node under its frame. The frame descriptions are yours to write. Six questions contribute to the political compass.','field-help'));
+    const progress=qEl('p','','questionnaire-progress');
+    progress.id='questionnaire-progress';progress.setAttribute('role','status');progress.setAttribute('aria-atomic','true');
+    this.dialog.querySelector('.questionnaire-header').append(progress);
+    const saveHelp=this.c.fileMode
+      ?'Save draft or submit to download your workspace. Keep the file private.'
+      :'Choose Save draft to return later. Submit one or more answers to build your private map.';
+    this.content.append(qEl('p','Rate 1–5, write a note or skip. '+saveHelp,'questionnaire-intro'));
     const answers=questionnaireAnswers(map),core=qEl('section'),extra=qEl('details','','questionnaire-extra');
-    core.append(qEl('h3','Core questions'));extra.append(qEl('summary','Additional questions (18)'));
+    core.append(qEl('h3','Core questions'));extra.append(qEl('summary','Additional questions ('+qOptionalCount+')'));
     for(const item of PILOT_ITEMS)(item.core?core:extra).append(this.row(item,answers[item.id]));
-    this.content.append(core,extra);
+    this.content.append(core,extra,qEl('p','Each statement you rate or write a note about becomes an editable node. Six statements contribute to the U.S. pilot compass. You can revise submitted answers, but you can’t return to skipped questions on this map.','field-help'));
+    const missing='Enter at least one rating or note before submitting, or save a draft.';
+    const updateProgress=()=>{
+      let coreDone=0,optionalDone=0;
+      for(const item of PILOT_ITEMS){
+        if(!qAnswered(qReadAnswer(item.id)))continue;
+        if(item.core)coreDone++;else optionalDone++;
+      }
+      const count=`Answered ${coreDone}/${qCoreCount} core · ${optionalDone}/${qOptionalCount} optional`;
+      if(progress.textContent!==count)progress.textContent=count;
+      if((coreDone||optionalDone)&&this.alert.textContent===missing)this.alert.textContent='';
+    };
+    this.content.addEventListener('input',updateProgress);
+    updateProgress();
     const save=submit=>{
       const entries=Object.fromEntries(PILOT_ITEMS.map(({id})=>[id,qReadAnswer(id)]));
-      if(submit){
-        if(!Object.values(entries).some(answer=>answer.rating||answer.note.trim())){this.alert.textContent='Enter at least one rating or note before submitting, or save a draft.';return;}
-      }
+      if(submit&&!Object.values(entries).some(qAnswered)){this.alert.textContent=missing;return;}
       this.write([submit?'submit':'draft',entries],candidate=>{
         if(!candidate.questionnaire)startQuestionnaire(candidate);
         (submit?submitQuestionnaire:saveQuestionnaireDraft)(candidate,entries);
@@ -158,9 +181,30 @@ export class QuestionnaireUI{
     const primary=qButton('Submit questionnaire',()=>save(true),'questionnaire-submit');primary.className='primary';
     this.actions.append(qButton('Save draft',()=>save(false),'questionnaire-save-draft'),primary);
   }
+  nextSteps(map){
+    const first=map.nodes.find(node=>node.questionnaireItem);
+    const philosophy=map.philosophyNodes.some(node=>node.questionnaireItem);
+    const next=qEl('section','','questionnaire-next');
+    const state=this.c.fileMode?'Keep the downloaded workspace file safe. Anyone with it can read your answers.':map.visibility==='shared'?'Your map is shared with beta participants.':'Your map is private. You can share it later.';
+    const edit=first?'Open a node to edit it.'+(philosophy?' Your Philosophy answers are in a separate section.':''):'Your answers are in Philosophy. Edit them there or add ideas to your map.';
+    next.append(qEl('h3','Your map is ready'),qEl('p',state+' '+edit));
+    const view=qButton('View my map',()=>{
+      this.close();
+      this.c.presentation?.revealMapNode(first?.id||map.nodes[0].id);
+    },'questionnaire-view-map');
+    const actions=qEl('div','','questionnaire-next-actions');
+    actions.append(view);
+    if(philosophy){
+      const beliefs=qButton('Open Philosophy',()=>this.navigate('philosophy'),'questionnaire-view-philosophy');
+      if(first)actions.append(beliefs);else actions.prepend(beliefs);
+    }
+    actions.firstElementChild.className='primary';
+    next.append(actions);this.content.append(next);
+  }
   results(map){
     this.heading.textContent='Questionnaire results';
     const answers=questionnaireAnswers(map),score=scoreQuestionnaire(answers),shared=map.visibility==='shared';
+    if(!this.session.readOnly&&this.session.revealOnClose&&this.c.activeMapId===map.id&&this.c.mode==='individual')this.nextSteps(map);
     this.content.append(qEl('h3','Political compass'));
     if(score.plottable)this.content.append(compassPlot([{mapId:map.id,label:map.name,x:score.x,y:score.y}],null));
     const value=n=>n===null?'Insufficient answers':Number(n.toFixed(1)).toString();

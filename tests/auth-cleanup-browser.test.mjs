@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {mkdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
+import {PILOT_ITEMS,startQuestionnaire,saveQuestionnaireDraft} from '../dist/questionnaire-model.mjs';
 import {clientAssets} from '../scripts/client-assets.mjs';
 import {AccountAuth} from '../worker/account-auth.mjs';
-import {handleAccountAPI,accountWorkspace} from '../worker/account-api.mjs';
+import {handleAccountAPI,accountWorkspace,saveAccountChanges} from '../worker/account-api.mjs';
+import {initialAccountChanges} from '../worker/account-policy.mjs';
 import {memoryStore,edit,addNode} from './accounts.test.mjs';
 
 // A local Auth double exercises the real Worker and account projection. It
@@ -50,6 +52,17 @@ try{
  const verify=async(page,code='123456')=>{await page.locator('#account-code').fill(code);await page.locator('#account-verify').click();};
  const signout=async page=>{await page.locator('.account-menu > summary').click();await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.locator('#home-signin').click();await ready(page);};
  const noOverflow=async page=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'The authentication gate must fit the viewport.');
+ const chooseFromHome=async(page,choice)=>{
+  await page.locator('#home-'+choice).click();
+  if(choice==='questionnaire')await page.locator('#chooser-continue').click();
+ };
+ const pilotDialog=page=>page.locator('#questionnaire-dialog[open]').getByRole('heading',{name:'Worldview questionnaire',exact:true});
+ const signInForPilot=async email=>{
+  const page=await makePage(390);
+  await page.goto(origin);await chooseFromHome(page,'questionnaire');
+  await page.locator('#account-intent-signin').click();await send(page,email);await verify(page);
+  return page;
+ };
 
  // No challenge or account data on the homepage. A transient outage must
  // still expose an actionable error before the account form is available.
@@ -73,7 +86,7 @@ try{
  await entry.locator('#home-signin').click();
  await entry.getByText('Enter your invited email to sign in, or choose Create account.',{exact:true}).waitFor();
  assert(await entry.locator('#account-send').isDisabled());
- await entry.locator('#home-back').click();await entry.locator('#home-questionnaire').click();
+ await entry.locator('#home-back').click();await chooseFromHome(entry,'questionnaire');
  await entry.getByRole('button',{name:'Complete test challenge'}).click();
  assert(await entry.locator('#account-send').isEnabled());await entry.close();
 
@@ -97,7 +110,12 @@ try{
  await verify(unknown);await unknown.getByText('This code is invalid or expired. Request another code.',{exact:true}).waitFor();await unknown.locator('#account-change-email').click();assert.equal(await unknown.locator('#account-code').inputValue(),'');
  await send(unknown,existing.email);await verify(unknown);await unknown.getByText('This comparison is unavailable to this account. Its source maps may no longer be shared.',{exact:true}).waitFor();
 
- const signup=await makePage(320);await signup.goto(origin);
+ const signup=await makePage(320),guestRequests=[];
+ signup.on('request',request=>{
+  const path=new URL(request.url()).pathname;
+  if(path.startsWith('/api/'))guestRequests.push(path);
+ });
+ await signup.goto(origin);
  await signup.locator('#home-signin').waitFor();
  assert.equal((await signup.locator('#home-title').innerText()).split(/\s+/).join(' '),'Think together. Act together.');
  const lines=await signup.locator('.home-step:visible').evaluateAll(steps=>steps.map(step=>{
@@ -113,7 +131,29 @@ try{
  await signup.locator('#home-back').click();
  assert.equal(await signup.evaluate(()=>document.activeElement.id),'home-how');
  await signup.locator('#home-questionnaire').click();
+ const chooser=signup.locator('dialog#questionnaire-chooser[open]');
+ await chooser.getByRole('heading',{name:'Choose a questionnaire',exact:true}).waitFor();
+ assert(await chooser.evaluate(dialog=>dialog.matches(':modal')));
+ assert.equal(await signup.locator('.account-card').isVisible(),false);
+ assert.equal(await signup.locator('#home-explore').count(),0);
+ const guide=await chooser.innerText();
+ assert.match(guide,/U\.S\. pilot/i);assert.match(guide,/12 core/i);assert.match(guide,/18 additional/i);
+ assert.match(guide,/editable idea on your private map/i);assert.match(guide,/save draft/i);
+ const preview=chooser.locator('details#chooser-preview');
+ await preview.locator('summary').press('Enter');
+ const example=await preview.innerText();
+ assert(PILOT_ITEMS.some(item=>example.includes(item.statement)),'The preview shows an actual pilot question');
+ assert.equal(await preview.locator('input,select,textarea,[contenteditable=true]').count(),0,'The example accepts no answers');
+ await noOverflow(signup);
+ assert(await chooser.evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth),'The expanded preview fits the 320px dialog');
+ await signup.keyboard.press('Escape');await chooser.waitFor({state:'hidden'});
+ assert.equal(await signup.evaluate(()=>document.activeElement.id),'home-questionnaire');
+ await signup.locator('#home-questionnaire').click();await chooser.locator('#chooser-blank').click();
+ assert.equal(await signup.locator('#account-title').innerText(),'Start from scratch');
+ assert.equal(await signup.locator('#account-intent-signup').getAttribute('aria-pressed'),'true');
+ await signup.locator('#home-back').click();await chooseFromHome(signup,'questionnaire');
  assert.equal(await signup.locator('#account-intent-signup').getAttribute('aria-pressed'),'true');await noOverflow(signup);
+ assert.deepEqual(guestRequests,['/api/session'],'Choosing or previewing a questionnaire must not load account data');
  await signup.locator('#account-name').fill('Abandoned name');await signup.locator('#account-email').fill('abandoned@example.test');
  await signup.getByRole('button',{name:'Use a test account',exact:true}).click();
  await signup.locator('#test-username').fill('discarded');await signup.locator('#test-password').fill('discarded');
@@ -154,12 +194,12 @@ try{
  const originalMaps=await ownedMaps(existing);
  for(const choice of ['questionnaire','blank']){
   const starter=await makePage(390),email=choice+'@example.test';
-  await starter.goto(origin);await starter.locator('#home-'+choice).click();
+  await starter.goto(origin);await chooseFromHome(starter,choice);
   assert.equal(await starter.locator('#account-intent-signup').getAttribute('aria-pressed'),'true');
   await starter.locator('#account-name').fill('Starter');await send(starter,email);await verify(starter);
   await starter.locator('#editor-main').waitFor();
   if(choice==='questionnaire'){
-   await starter.locator('#questionnaire-dialog[open]').getByRole('heading',{name:'Worldview questionnaire',exact:true}).waitFor();
+   await pilotDialog(starter).waitFor();
    await starter.locator('#questionnaire-dialog').getByRole('button',{name:'Close',exact:true}).click();
   }
   assert.equal(await starter.locator('#questionnaire-dialog').isVisible(),false);
@@ -169,10 +209,50 @@ try{
   await starter.evaluate(()=>history.replaceState(null,'','/'));await starter.reload();
   await starter.locator('#library-workspace').waitFor();await starter.locator('#home-explore').waitFor();
   assert.deepEqual(await ownedMaps(actor),maps,'A fresh visit opens the library without saving or duplicating the starter');
+  const shortcut=starter.locator('#library-questionnaire'),memberChooser=starter.locator('#questionnaire-chooser[open]');
+  await shortcut.click();await memberChooser.getByRole('heading',{name:'Choose a questionnaire',exact:true}).waitFor();
+  await memberChooser.getByRole('button',{name:'Close',exact:true}).click();
+  assert.equal(await starter.evaluate(()=>document.activeElement.id),'library-questionnaire');
+  await shortcut.click();await memberChooser.locator(choice==='questionnaire'?'#chooser-continue':'#chooser-blank').click();
+  await starter.locator('#editor-main').waitFor();
+  assert.equal(new URLSearchParams(new URL(starter.url()).hash.slice(1)).get('map'),maps[0].id);
+  if(choice==='questionnaire')await pilotDialog(starter).waitFor();
+  else assert.equal(await starter.locator('#questionnaire-dialog').isVisible(),false);
+  assert.deepEqual(await ownedMaps(actor),maps,'Both library choices reuse the starter without writing');
+  if(choice==='questionnaire'){
+   await starter.locator('#questionnaire-rating-1').selectOption('4');
+   await starter.locator('#questionnaire-save-draft').click();await starter.locator('#questionnaire-dialog').waitFor({state:'hidden'});
+   const draft=await ownedMaps(actor);
+   assert.equal(draft.length,1);assert.equal(draft[0].id,maps[0].id);assert.equal(draft[0].value.questionnaire.status,'draft');
+   const resume=await signInForPilot(email);
+   await pilotDialog(resume).waitFor();
+   assert.equal(await resume.locator('#questionnaire-rating-1').inputValue(),'4');
+   assert.equal(new URLSearchParams(new URL(resume.url()).hash.slice(1)).get('map'),draft[0].id);
+   assert.deepEqual(await ownedMaps(actor),draft,'Resuming the only draft neither overwrites it nor creates a second map');
+   await resume.close();
+
+   // Distinct saved answers make it possible to detect opening the wrong draft.
+   const second=initialAccountChanges({id:actor.id,name:'Starter'})[1];
+   second.value.name='A second perspective';
+   saveQuestionnaireDraft(startQuestionnaire(second.value),{1:{rating:2,note:''},13:{rating:null,note:'A private note'}});
+   await saveAccountChanges(store,actor.id,[second]);
+   const drafts=await ownedMaps(actor);assert.equal(drafts.length,2);
+   const multiple=await signInForPilot(email),picker=multiple.locator('#questionnaire-drafts[open]');
+   await picker.getByRole('button',{name:draft[0].value.name,exact:true}).waitFor();
+   assert.match(await picker.getByRole('button',{name:second.value.name,exact:true}).innerText(),/2 answers · Updated/);
+   assert.equal((await picker.innerText()).includes('A private note'),false);
+   assert(await picker.getByRole('button',{name:'Start on a new map',exact:true}).isVisible());
+   assert.equal(await multiple.locator('#questionnaire-dialog').isVisible(),false);
+   await picker.getByRole('button',{name:second.value.name,exact:true}).click();await pilotDialog(multiple).waitFor();
+   assert.equal(await multiple.locator('#questionnaire-rating-1').inputValue(),'2');
+   assert.equal(new URLSearchParams(new URL(multiple.url()).hash.slice(1)).get('map'),second.id);
+   assert.deepEqual(await ownedMaps(actor),drafts,'Choosing a draft leaves both maps untouched');
+   await multiple.close();
+  }
   await starter.close();
 
   const returning=await makePage();
-  await returning.goto(origin);await returning.locator('#home-'+choice).click();
+  await returning.goto(origin);await chooseFromHome(returning,choice);
   await returning.locator('#account-intent-signin').click();await send(returning,existing.email);await verify(returning);
   await returning.locator('#map-dialog[open]').waitFor();
   assert.equal(await returning.locator('#map-start-input').inputValue(),choice==='questionnaire'?'questionnaire':'');
@@ -190,5 +270,5 @@ try{
  await send(reader,pending.email);await verify(reader);
  await reader.locator('#outline-source').waitFor();
  assert((await reader.locator('#reference-detail').innerText()).includes(node.title));
- assert.deepEqual(errors,[]);console.log('Authentication browser: signed-out home, starter choices, authenticated discovery, email-only sign-in, explicit signup, canonical names, immutable resend/verify, cooldown/errors, stale sends, duplicate submissions, test-flow switching, destination restoration, unknown-account protection and mobile layouts passed.');
+ assert.deepEqual(errors,[]);console.log('Authentication browser: signed-out home, pilot preview, starter choices, draft selection and resumption, authenticated discovery, email-only sign-in, explicit signup, canonical names, immutable resend/verify, cooldown/errors, stale sends, duplicate submissions, test-flow switching, destination restoration, unknown-account protection and mobile layouts passed.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

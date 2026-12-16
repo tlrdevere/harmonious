@@ -48,13 +48,21 @@ async function visit(page,hash){
     await page.reload();
   }else await page.goto(origin+'/#'+hash);
 }
-async function createPilot(page,name){
-  await visit(page,'library=maps');
+async function createPilot(page,name,layout='canvas'){
+  await visit(page,'library=maps&layout='+layout);
   await page.locator('#library-create').getByRole('button',{name:'Create map',exact:true}).click();
   await page.locator('#map-name-input').fill(name);
   await page.locator('#map-start-input').selectOption('questionnaire');
+  const help=await page.locator('#map-start-group .field-help').innerText();
+  assert.match(help,/skip any or save a draft/i);
+  assert.match(help,/private map.*whether to share/i);
   await page.getByRole('button',{name:'Continue to questionnaire'}).click();
   await page.getByRole('heading',{name:'Worldview questionnaire',exact:true}).waitFor();
+}
+async function progress(page,core,optional){
+  const total=PILOT_ITEMS.filter(item=>item.core).length;
+  const status=page.locator('#questionnaire-progress[role=status]');
+  assert.equal(await status.innerText(),`Answered ${core}/${total} core · ${optional}/${PILOT_ITEMS.length-total} optional`);
 }
 async function fillRatings(page,entries){
   for(const [id,rating] of Object.entries(entries))await page.locator('#questionnaire-rating-'+id).selectOption(String(rating));
@@ -74,11 +82,23 @@ async function compass(page){
 try{
   const a=await session('alice'),b=await session('bob'),name='Alice survey map',note='Night shifts are different in my town.';
   await createPilot(a,name);
+  await progress(a,0,0);
+  await a.locator('#questionnaire-submit').click();
+  assert.match(await a.locator('.questionnaire-error').innerText(),/at least one rating or note/);
   await fillRatings(a,{1:3,4:5,9:3,5:3,6:3});
+  await progress(a,5,0);
+  assert.equal(await a.locator('.questionnaire-error').innerText(),'');
   const item=a.locator('fieldset').filter({has:a.locator('#questionnaire-rating-1')});
   await item.locator('summary').click();await item.locator('textarea').fill(note);
+  await progress(a,5,0);
   const unrated=a.locator('fieldset').filter({has:a.locator('#questionnaire-rating-12')});
-  await unrated.locator('summary').click();await unrated.locator('textarea').fill('I would need a local example.');
+  await unrated.locator('summary').click();await unrated.locator('textarea').fill('   ');
+  await progress(a,5,0);
+  await unrated.locator('textarea').fill('I would need a local example.');
+  await progress(a,6,0);
+  await a.locator('.questionnaire-extra > summary').click();
+  await fillRatings(a,{13:5});await progress(a,6,1);
+  await fillRatings(a,{13:''});await progress(a,6,0);
   await a.locator('#questionnaire-save-draft').click();
   await a.locator('#questionnaire-dialog').waitFor({state:'hidden'});
   const find=async(owner,title)=>(await view(store,owner)).workspace.maps.find(map=>map.name===title);
@@ -87,9 +107,15 @@ try{
   await a.reload();await a.getByRole('button',{name:'Resume questionnaire',exact:true}).first().click();
   assert.equal(await a.locator('#questionnaire-rating-1').inputValue(),'3');
   assert.equal(await a.locator('#questionnaire-note-1').inputValue(),note);
+  await progress(a,6,0);
   await submit(a);
+  assert.match(await a.locator('.questionnaire-next').innerText(),/Your map is private/);
+  assert(await a.locator('#questionnaire-view-map').isVisible());
+  assert(await a.locator('#questionnaire-view-philosophy').isVisible());
   assert.match(await a.locator('#questionnaire-dialog').innerText(),/Economic -5 \(2\/3\) · Social 0 \(2\/3\)/);
   const ready=await find(alice,name);
+  assert.equal(ready.visibility,'private');
+  assert.equal(await find(bob,name),undefined);
   const nodes=[...ready.nodes,...ready.philosophyNodes];
   assert.deepEqual(nodes.filter(n=>n.parent===null).map(n=>[n.id,n.summary,n.details]),['status','action','goal','philosophy'].map(id=>[id,'','']));
   for(const node of nodes.filter(n=>n.parent!==null))assert.equal(node.parent,PILOT_ITEMS.find(item=>item.id===node.questionnaireItem).frame);
@@ -107,6 +133,10 @@ try{
   await b.getByText('I would need a local example.',{exact:true}).waitFor();
   await b.getByRole('button',{name:'Open worldview map'}).click();
   await b.locator('#reference-title').filter({hasText:name}).waitFor();
+  await b.locator('#source-questionnaire').click();
+  await b.getByRole('heading',{name:'Questionnaire results'}).waitFor();
+  assert.equal(await b.locator('.questionnaire-next,#questionnaire-share').count(),0);
+  await b.locator('#questionnaire-dismiss').click();
   await b.locator('#source-philosophy').click();await b.locator('[data-philosophy-node="philosophy"]').waitFor();
   assert.equal(await b.locator('#questionnaire-dialog').getByRole('button',{name:'Edit wording'}).count(),0);
   await b.locator('#questionnaire-dismiss').click();
@@ -115,7 +145,7 @@ try{
   const bobStarter=(await view(store,bob)).workspace.maps.find(m=>m.ownerId===bob.id);
   await visit(b,'map='+bobStarter.id);await b.locator('#map-questionnaire').click();
   await fillRatings(b,{4:3,5:3,6:3,9:3});await submit(b);await share(b);
-  await b.locator('#questionnaire-dismiss').click();
+  await b.locator('#questionnaire-view-map').click();
   for(const id of [4,5,9])await b.locator('#cards .node:not(.root)').getByText(PILOT_ITEMS[id-1].statement,{exact:true}).waitFor();
   await compass(b);
   await b.getByRole('button',{name:'2 maps at economic 0.0, social 0.0'}).click();
@@ -134,8 +164,43 @@ try{
   await share(a);await compass(b);
   assert.equal(await b.locator('.compass-map-choice').filter({hasText:'Just one axis'}).count(),0);
   await b.locator('#discovery-list').click();await b.locator('#library-results').getByText('Just one axis',{exact:true}).waitFor();
+
+  // A single note on an optional Philosophy statement creates no node in the three main frames.
+  await a.setViewportSize({width:320,height:568});
+  await createPilot(a,'One principle','outline');
+  const firstStatement=await a.locator('#questionnaire-statement-1').boundingBox();
+  assert(firstStatement.y+firstStatement.height<=(await a.locator('.questionnaire-actions').boundingBox()).y,'The first statement fits above the actions on a small phone');
+  assert.match(await a.locator('.questionnaire-content').innerText(),/can’t return to skipped questions/);
+  const belief=PILOT_ITEMS.find(item=>!item.core&&item.frame==='philosophy');
+  await a.locator('.questionnaire-extra > summary').click();
+  const response=a.locator('fieldset').filter({has:a.locator('#questionnaire-note-'+belief.id)});
+  await response.locator('summary').click();
+  await response.locator('textarea').fill('This principle matters to me.');
+  await progress(a,0,1);
+  const fits=()=>a.locator('#questionnaire-dialog').evaluate(el=>[el,el.querySelector('.questionnaire-content')].every(box=>box.scrollWidth<=box.clientWidth+1));
+  assert(await fits());
+  await submit(a);
+  assert(await fits());
+  assert.match(await a.locator('.questionnaire-next').innerText(),/answers are in Philosophy/);
+  await a.locator('#questionnaire-view-philosophy').click();
+  await a.locator('.questionnaire-answer').filter({hasText:belief.statement}).getByRole('button',{name:'Edit wording'}).waitFor();
+  await a.locator('#questionnaire-dismiss').click();
+  await a.locator('#map-questionnaire').click();
+  await a.getByRole('heading',{name:'Questionnaire results'}).waitFor();
+  assert.equal(await a.locator('.questionnaire-next').count(),0,'Reopening results does not repeat the submission prompt');
+  await a.locator('#questionnaire-dismiss').click();
+
+  await createPilot(a,'First outline node','outline');
+  await a.setViewportSize({width:568,height:320});
+  await a.locator('#questionnaire-submit').click();
+  const alert=await a.locator('.questionnaire-error').boundingBox();
+  assert(alert.y>=0&&alert.y+alert.height<=(await a.locator('.questionnaire-actions').boundingBox()).y+1,'Landscape errors are visible above the controls');
+  await fillRatings(a,{1:4});await submit(a);
+  assert.equal(await a.locator('#questionnaire-view-philosophy').count(),0);
+  await a.locator('#questionnaire-view-map').click();
+  await a.locator('#editor-main [data-outline-node]:focus').filter({hasText:PILOT_ITEMS[0].statement}).waitFor();
   assert.deepEqual(errors,[]);assert.deepEqual(failures,[]);
-  console.log('Questionnaire browser: two-account draft/resume, blank frames, Philosophy, score edits, published notes, coincident points, retraction and partial coverage passed.');
+  console.log('Questionnaire browser: progress, drafts, private results, mobile Outline, Philosophy, score edits, published notes, coincident points, retraction and partial coverage passed.');
 }catch(error){
   const states=await Promise.all(pages.map(async page=>({url:page.url(),dialog:(await page.locator('dialog[open]').allTextContents()).map(s=>s.slice(-500)),status:await page.locator('#storage-status').allTextContents(),library:(await page.locator('#library-results').allTextContents()).map(s=>s.slice(0,500)),points:await page.locator('.compass-point').evaluateAll(marks=>marks.map(mark=>mark.title))})));
   console.error(JSON.stringify({states,errors,failures},null,2));throw error;

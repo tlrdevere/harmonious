@@ -1,5 +1,7 @@
-import {canStartQuestionnaire} from './questionnaire-model.mjs';
+import {libraryMapOrder} from './library-summary.mjs';
+import {canStartQuestionnaire,PILOT_ITEMS,PILOT_VERSION,RATING_LABELS} from './questionnaire-model.mjs';
 
+const pilotCore=PILOT_ITEMS.filter(item=>item.core).length;
 const homeElement=id=>document.getElementById(id);
 const homeFrames=[
   ['Status Quo','What’s happening now?','Describe something you notice about the world. Add what led you to see it that way.'],
@@ -63,10 +65,53 @@ export class HomeUI{
       this.origin='home-how';this.show('guide');homeElement('home-guide-title').focus({preventScroll:true});
     };
     homeElement('home-signin').onclick=()=>this.authenticate();
-    for(const choice of ['questionnaire','blank'])homeElement('home-'+choice).onclick=()=>this.authenticate(choice);
+    homeElement('home-questionnaire').onclick=()=>this.choose();
+    homeElement('home-blank').onclick=()=>this.authenticate('blank');
     homeElement('home-retry').onclick=()=>{
       homeElement('home-retry').hidden=true;homeElement('home-status').textContent='Opening Harmonious…';account.initialize();
     };
+  }
+  // One picker for the two account entry points. It only describes supported
+  // instruments. Selection stays in memory until the account is ready.
+  choose(){
+    const member=!!this.account.actor;
+    const picker=document.createElement('dialog');
+    picker.id='questionnaire-chooser';
+    picker.setAttribute('aria-labelledby','chooser-title');
+    picker.innerHTML=`
+      <header>
+        <h2 id="chooser-title" tabindex="-1" autofocus>Choose a questionnaire</h2>
+        <button type="button" id="chooser-close" aria-label="Close">×</button>
+      </header>
+      <article aria-labelledby="chooser-name">
+        <h3 id="chooser-name">Worldview questionnaire <span>U.S. pilot</span></h3>
+        <p class="chooser-counts">${pilotCore} core statements · ${PILOT_ITEMS.length-pilotCore} additional</p>
+        <h4>As you go</h4>
+        <p>Rate statements from 1 to 5 or add notes in your own words. Skip any question. Choose <strong>Save draft</strong> to finish later.</p>
+        <details id="chooser-preview">
+          <summary>Preview a statement</summary>
+          <blockquote></blockquote>
+          <p>How accurately does this describe the present?</p>
+          <div class="chooser-scale"><span>1 · ${RATING_LABELS[1]}</span><span>5 · ${RATING_LABELS[5]}</span></div>
+        </details>
+        <h4>When you submit</h4>
+        <p>Each response becomes an editable idea on your private map. With enough ratings, you’ll see a political compass estimate. Sharing is up to you.</p>
+        <button type="button" class="primary" id="chooser-continue">${member?'Start questionnaire':'Continue with U.S. pilot'}</button>
+        ${member?'':'<p class="chooser-signin">Next, sign in or create an account.</p>'}
+      </article>
+      <button type="button" id="chooser-blank">Start from scratch</button>`;
+    picker.querySelector('blockquote').textContent=PILOT_ITEMS.find(item=>item.frame==='status').statement;
+    const proceed=choice=>{
+      picker.close();
+      if(member)this.begin(choice);
+      else this.authenticate(choice);
+    };
+    picker.querySelector('#chooser-close').onclick=()=>picker.close();
+    picker.querySelector('#chooser-continue').onclick=()=>proceed(PILOT_VERSION);
+    picker.querySelector('#chooser-blank').onclick=()=>proceed('blank');
+    picker.onclose=()=>picker.remove();
+    (member?document.body:homeElement('account-gate')).append(picker);
+    picker.showModal();
   }
   clearForms(){
     for(const id of ['account-email-form','account-code-form','test-login-form'])homeElement(id).reset();
@@ -97,12 +142,12 @@ export class HomeUI{
   authenticate(start=null){
     const account=this.account;
     this.start=start;
-    this.origin='home-'+(start||'signin');
+    this.origin=start===PILOT_VERSION?'home-questionnaire':'home-'+(start||'signin');
     this.show('auth');
-    homeElement('account-title').textContent=start==='questionnaire'?'Worldview questionnaire':start?'Start from scratch':'Make room for your worldview.';
+    homeElement('account-title').textContent=start===PILOT_VERSION?'Worldview questionnaire':start?'Start from scratch':'Make room for your worldview.';
     account.setAuthIntent(start?'signup':'signin');
     const feedback=homeElement('account-feedback');
-    if(start==='questionnaire')feedback.textContent='U.S. pilot · 12 core statements and 18 optional ones. Your answers become a private map you can edit.';
+    if(start===PILOT_VERSION)feedback.textContent='Sign in to resume a U.S. pilot draft or start on a private map.';
     else if(start)feedback.textContent='Start with a private map and add ideas in your own words.';
     else feedback.textContent=account.signup?.mode==='public'?'Enter your email to sign in, or choose Create account.':'Enter your invited email to sign in, or choose Create account.';
     const config=account.signup?.turnstile;
@@ -122,16 +167,59 @@ export class HomeUI{
       explore.onclick=()=>{if(this.account.actor&&c.ready)c.library.openDiscovery('list');};
       homeElement('library-create').append(explore);
     }
-    // A verified link takes precedence. Never guess between maps, overwrite work
-    // or save an extra map simply because someone picked a starting point.
-    if(!start||restoreDestination)return;
-    const maps=c.library.ownedMaps();
-    if(maps.length===1&&canStartQuestionnaire(maps[0])){
-      if(c.library.openMap(maps[0].id)!==false&&start==='questionnaire')c.questionnaire.open(maps[0].id);
+    // Restore the exact destination first, including a selected shared node.
+    if(start&&!restoreDestination)this.begin(start);
+  }
+  begin(start){
+    const c=this.account.controller;
+    if(!this.account.actor||!c.ready||this.account.facilitator?.context)return;
+    const maps=c.library.ownedMaps(),pilot=start===PILOT_VERSION;
+    const drafts=pilot?maps.filter(map=>map.questionnaire?.version===start&&map.questionnaire.status==='draft'):[];
+    if(drafts.length>1){
+      this.chooseDraft(drafts);
       return;
     }
+    // A sole matching draft resumes even if the owner has other finished maps.
+    // Never pick among multiple empty maps or replace an existing idea.
+    const map=drafts[0]||(maps.length===1&&canStartQuestionnaire(maps[0])?maps[0]:null);
+    if(map){
+      if(c.library.openMap(map.id)!==false&&pilot)c.questionnaire.open(map.id);
+      return;
+    }
+    this.create(pilot);
+  }
+  chooseDraft(drafts){
+    const picker=document.createElement('dialog');
+    picker.id='questionnaire-drafts';picker.setAttribute('aria-labelledby','drafts-title');
+    picker.innerHTML='<header><h2 id="drafts-title" tabindex="-1" autofocus>Resume a draft</h2><button type="button" aria-label="Close">×</button></header><p>You have more than one private draft of the U.S. pilot. Choose the map to continue.</p>';
+    picker.querySelector('button').onclick=()=>picker.close();
+    const c=this.account.controller;
+    const when=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
+    for(const [index,map] of libraryMapOrder(drafts).entries()){
+      const resume=document.createElement('button'),info=document.createElement('small');
+      const count=Object.keys(map.questionnaire.answers).length,updated=Date.parse(map.updatedAt);
+      info.id='draft-info-'+index;
+      info.textContent=count+(count===1?' answer':' answers')+(Number.isFinite(updated)?' · Updated '+when.format(updated):'');
+      resume.type='button';resume.textContent=map.name;
+      resume.setAttribute('aria-label',map.name);resume.setAttribute('aria-describedby',info.id);
+      resume.append(info);
+      resume.onclick=()=>{
+        picker.close();
+        if(c.library.openMap(map.id)!==false)c.questionnaire.open(map.id);
+      };
+      picker.append(resume);
+    }
+    const fresh=document.createElement('button');
+    fresh.type='button';fresh.textContent='Start on a new map';fresh.className='text-button';
+    fresh.onclick=()=>{picker.close();this.create(true);};
+    picker.append(fresh);
+    picker.onclose=()=>picker.remove();
+    document.body.append(picker);picker.showModal();
+  }
+  create(pilot){
+    const c=this.account.controller;
     c.showMapDialog();
-    if(start==='questionnaire'&&homeElement('map-dialog').open){
+    if(pilot&&homeElement('map-dialog').open){
       const input=homeElement('map-start-input');
       input.value='questionnaire';input.dispatchEvent(new Event('change',{bubbles:true}));
     }

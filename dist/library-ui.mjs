@@ -1,3 +1,4 @@
+import {canStartQuestionnaire} from './questionnaire-model.mjs';
 import {presentationRoute} from './presentation-route.mjs';
 import {interactionReferenceChoices} from './interaction-grammar.mjs';
 import {renderCompassDiscovery} from './compass-ui.mjs';
@@ -17,7 +18,10 @@ export class LibraryUI{
     libUI('editor-main').before(section);
     for(const [key,label]of [['maps','My maps'],['comparisons','Comparisons & arguments'],['pods','Pods'],['definitions','Philosophy']])libUI('library-sections').append(libButton(label,()=>this.open(key),`library-section-${key}`));
     libUI('library-search').oninput=()=>{this.query=libUI('library-search').value.trim().toLowerCase();this.render();};
-    libUI('library-create').append(libButton('Create map',()=>this.c.showMapDialog(), 'primary'),libButton('Create comparison',()=>this.createComparison()));
+    this.createMapButton=libButton('Create map',()=>this.c.showMapDialog(),'primary');
+    this.questionnaireButton=libButton('Choose a questionnaire',()=>this.c.account.home.choose(),'primary');
+    this.questionnaireButton.id='library-questionnaire';
+    libUI('library-create').append(this.createMapButton,libButton('Create comparison',()=>this.createComparison()));
     const tabs=document.querySelector('.mode-tabs');tabs.prepend(libUI('discover-mode'));libUI('comparison-mode').textContent='Comparisons';
     const shell=libEl('section','','comparison-context');shell.id='comparison-context';shell.hidden=true;
     shell.innerHTML='<div class="context-heading"><button id="comparison-library" type="button">← Comparisons</button><div class="comparison-context-copy"><h1 id="comparison-context-title"><span id="comparison-identity-a" class="comparison-identity" data-side="a"><strong>Choose a map</strong><small>First source</small></span><span class="comparison-between">with</span><span id="comparison-identity-b" class="comparison-identity" data-side="b"><strong>Choose a map</strong><small>Second source</small></span></h1><p id="comparison-context-question"></p></div><span id="comparison-context-state" role="status"></span><div id="comparison-view-modes" class="view-modes" role="group" aria-label="Earlier comparison views"></div></div>';
@@ -69,7 +73,14 @@ export class LibraryUI{
     for(const button of libUI('library-sections').children)button.setAttribute('aria-current',String(button.className===`library-section-${this.section}`));
     const host=libUI('library-results');host.replaceChildren();const ws=this.c.workspace;
     if(this.section==='definitions')this.definitions.render(host,this.query);
-    if(this.section==='maps')for(const map of libraryMapOrder(this.ownedMaps())){
+    const owned=this.section==='maps'?this.ownedMaps():null;
+    // Guide new participants without adding another step for existing maps.
+    const suggest=owned&&this.c.account?.actor&&!this.c.account.facilitator?.context&&
+      (owned.length===0||owned.length===1&&canStartQuestionnaire(owned[0]));
+    if(suggest&&!this.questionnaireButton.isConnected)this.createMapButton.before(this.questionnaireButton);
+    if(!suggest)this.questionnaireButton.remove();
+    this.createMapButton.classList.toggle('primary',!suggest);
+    if(owned)for(const map of libraryMapOrder(owned)){
       if(!this.matches(`${map.name} ${this.name(map)}`))continue;
       const updated=map.updatedAt?new Date(map.updatedAt).toLocaleDateString():'';
       const card=this.card(map.name,`${this.name(map)} · ${map.visibility==='shared'?(this.c.fileMode?'Shared in this file':'Shared with beta participants'):'Private'}${updated?' · Updated '+updated:''}`,()=>this.openMap(map.id),'Open map'),actions=libEl('div','','library-actions');card.dataset.map=map.id;actions.append(card.querySelector('button'));
