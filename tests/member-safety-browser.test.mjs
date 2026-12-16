@@ -54,6 +54,16 @@ async function escape(page,opener){
   await page.keyboard.press('Escape');await dialog(page).waitFor({state:'hidden'});
   assert(await opener.evaluate(el=>el===document.activeElement));
 }
+// A button can have focus and still be hidden behind a pinned heading.
+async function tabTo(page,selector,reverse=false){
+  await page.keyboard.press(reverse?'Shift+Tab':'Tab');
+  const visible=await page.locator(selector).evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return el===document.activeElement&&el.contains(document.elementFromPoint(
+      rect.x+rect.width/2,rect.y+rect.height/2));
+  });
+  assert(visible,'Expected unobstructed keyboard focus on '+selector);
+}
 async function signedIn(actor,width){
   const page=await browser.newPage({viewport:{width,height:width<600?700:860},reducedMotion:'reduce'});
   page.setDefaultTimeout(12000);
@@ -118,6 +128,21 @@ try{
   // Previewing and cancelling is harmless in both presentations.
   await visit(reader,source('outline'),'outline');
   await enter(reader,nodeAction);
+  assert.match(await nodeAction.getAttribute('aria-label'),/Node by Alice/);
+  await reader.setViewportSize({width:320,height:430});
+  await reader.evaluate(()=>document.documentElement.style.fontSize='200%');
+  await reader.locator('#safety-report').press('Enter');
+  await tabTo(reader,'#safety-close');
+  await tabTo(reader,'#safety-reason');
+  await reader.locator('#safety-preview').press('Enter');
+  const reason=reader.locator('#safety-reason');
+  assert(await reason.evaluate(el=>el.required&&el===document.activeElement&&
+    el.getAttribute('aria-invalid')==='true'&&document.getElementById(el.getAttribute('aria-describedby')).checkVisibility()));
+  await reason.selectOption({index:1});
+  assert.equal(await reason.getAttribute('aria-invalid'),null);
+  await reader.evaluate(()=>document.documentElement.style.fontSize='');
+  await reader.setViewportSize({width:320,height:700});
+  await dialog(reader).getByRole('button',{name:'Back',exact:true}).click();
   const nodeEvidence=await preview(reader);
   await reader.locator('#safety-submit').waitFor();
   assert(nodeEvidence.includes(claim)&&!nodeEvidence.includes(question));
@@ -142,7 +167,13 @@ try{
   await owner.locator('#safety-search').fill('Alice');
   assert.equal(await owner.locator('#safety-matches button').count(),0);
   await owner.locator('#safety-search').fill('bob');
-  await owner.getByRole('button',{name:'Block Bob · Bob library plan'}).click();
+  await dialog(owner).getByRole('status').filter({hasText:'1 matching member.'}).waitFor();
+  const blockResult=owner.getByRole('button',{name:'Block Bob · Bob library plan'});
+  await blockResult.press('Enter');
+  await dialog(owner).getByRole('button',{name:'Cancel'}).press('Enter');
+  assert.equal(await owner.locator('#safety-search').inputValue(),'bob');
+  assert(await blockResult.evaluate(el=>el===document.activeElement));
+  await owner.keyboard.press('Enter');
   await owner.locator('#safety-confirm-block').click();
   await owner.locator('#safety-status').filter({hasText:'Finish or cancel'}).waitFor();
   assert.equal(count('block'),0);
@@ -188,6 +219,9 @@ try{
   assert.equal(count('queue'),1);
   await reviewer.locator('.safety-resolve').click();
   await reviewer.locator('#safety-confirm-resolve').waitFor();
+  await dialog(reviewer).getByRole('button',{name:'Cancel'}).press('Enter');
+  await reviewer.locator('.safety-resolve:focus').waitFor();
+  await reviewer.keyboard.press('Enter');
   assert.equal(count('resolve'),0);
   await Promise.all([
     reviewer.waitForResponse(r=>r.url().endsWith('/api/safety/resolve')),
@@ -247,7 +281,24 @@ try{
     assert.match(await dialog(reader).innerText(),/Alice is the Harmonious admin and the only recipient/);
     assert.equal(await reader.locator('#safety-submit').innerText(),'Send directly to Alice');
     assert.equal(count('report'),1);
-    if(cancel)await escape(reader,nodeAction);
+    if(cancel){
+      await reader.setViewportSize({width:320,height:430});
+      await reader.evaluate(()=>document.documentElement.style.fontSize='200%');
+      await tabTo(reader,'#safety-close');
+      await tabTo(reader,'#member-safety-dialog .safety-actions button:first-child');
+      await tabTo(reader,'#safety-block');
+      await tabTo(reader,'#safety-submit');
+      assert.match(await reader.locator('#safety-submit').evaluate(el=>el.getAttribute('aria-describedby')
+        .split(' ').map(id=>document.getElementById(id).textContent).join(' ')),/only recipient.*account ID/);
+      await tabTo(reader,'#safety-block',true);
+      await reader.keyboard.press('Enter');
+      await dialog(reader).getByRole('button',{name:'Cancel'}).press('Enter');
+      assert(await reader.locator('#safety-block:focus').isVisible());
+      assert.equal(await reader.locator('#safety-submit').innerText(),'Send directly to Alice');
+      await escape(reader,nodeAction);
+      await reader.evaluate(()=>document.documentElement.style.fontSize='');
+      await reader.setViewportSize({width:1280,height:860});
+    }
     else await reader.locator('#safety-submit').click();
   }
   await reader.locator('#safety-status').filter({hasText:'Report submitted.'}).waitFor();

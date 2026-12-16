@@ -73,7 +73,14 @@ export class ConversationOverviewUI{
     let remaining=this.limit;
     for(const group of groups){
       const section=this.heading(group.target);
-      for(const thread of group.threads.slice(0,remaining))section.append(this.thread(thread,query));
+      // The same claim can appear on both maps. Include its location when
+      // a member navigates the results by button, skipping the headings.
+      const description=[...section.children].map((node,i)=>node.id=`conversation-source-${this.results.childElementCount}-${i}`).join(' ');
+      for(const thread of group.threads.slice(0,remaining)){
+        const result=this.thread(thread,query);
+        for(const link of result.querySelectorAll('button'))link.setAttribute('aria-describedby',description);
+        section.append(result);
+      }
       this.results.append(section);
       remaining-=group.threads.length;
       if(remaining<=0)break;

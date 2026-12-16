@@ -19,8 +19,8 @@ export function installSharingReview(account,menu){
     const actorId=account.actor.id,epoch=account.facilitator?.epoch;
     const dialog=element('dialog');dialog.id='sharing-review';
     dialog.setAttribute('aria-labelledby','sharing-title');
-    dialog.innerHTML=`<header><h2 id="sharing-title" tabindex="-1" autofocus>Review sharing</h2></header>
-      <div class="sharing-body">
+    dialog.innerHTML=`<header role="presentation"><h2 id="sharing-title" tabindex="-1" autofocus>Review sharing</h2></header>
+      <div class="sharing-body" role="region" aria-labelledby="sharing-title" tabindex="0">
         <p role="status" tabindex="-1"></p>
         <div class="sharing-content"></div>
       </div>`;
@@ -32,7 +32,7 @@ export function installSharingReview(account,menu){
     document.body.append(dialog);dialog.showModal();
     const current=()=>dialog.open&&c.ready&&account.actor?.id===actorId&&!account.facilitator?.context&&account.facilitator?.epoch===epoch;
     const clean=()=>!account.saving&&!account.loading&&!account.blocked&&!c.workspaceDirty&&!c.editor.hasDraft()&&!c.comparisonDirty&&!c.discussion?.dirty&&!c.argument?.dirty;
-    const focusStart=el=>{el.focus({preventScroll:true});status.parentElement.scrollTop=0;};
+    const focusStart=el=>{el.focus({preventScroll:true});el.scrollIntoView({block:'start'});};
     const notify=text=>{status.textContent=text;focusStart(status);};
     const count=(n,word)=>n+' '+word+(n===1?'':'s');
 
@@ -60,7 +60,7 @@ export function installSharingReview(account,menu){
       const total=element('h3',shared.length?count(shared.length,'shared map'):'No shared maps');
       const audience=element('p',[betaSignupNotice(account.signup),'Everyone in the beta, including people who join later, can read and copy shared nodes. Your conversations stay between the map owners.'].filter(Boolean).join(' '));
       content.replaceChildren(total,audience);
-      const list=element('ul');
+      const list=element('ul');list.setAttribute('role','list');
       for(const map of shared){
         const row=element('li'),info=element('div'),actions=element('div');row.dataset.map=map.id;
         const details=[map.mapType==='reference'?'Reference map':'Worldview'];
@@ -91,7 +91,8 @@ export function installSharingReview(account,menu){
     function confirmChange(map,revision,opener,description){
       status.textContent='';
       const panel=element('section');content.hidden=true;content.after(panel);
-      const heading=element('h3','Make “'+map.name+'” private?');heading.tabIndex=-1;
+      const heading=element('h3','Make “'+map.name+'” private?');heading.tabIndex=-1;heading.id='sharing-question';
+      const selected=element('p',description);selected.id='sharing-selection';
       const answers=map.questionnaire?' This also hides your answers, notes and any Compass point.':'';
       const effect=element('p','Other members will lose access to this map and its conversations.'+answers+' They may keep earlier records and copies, including copied notes and ratings.');
       const back=()=>{panel.remove();content.hidden=false;};
@@ -100,7 +101,7 @@ export function installSharingReview(account,menu){
         if(busy||!current())return;
         if(!clean())return notify('Finish your current edit or save before changing sharing.');
         busy=close.disabled=cancel.disabled=confirm.disabled=true;
-        status.textContent='Checking and saving…';
+        notify('Checking and saving…');
         try{
           await account.commitCandidate(workspace=>{
             const key=accountKey('map',map.id);
@@ -118,8 +119,8 @@ export function installSharingReview(account,menu){
         }finally{busy=close.disabled=cancel.disabled=confirm.disabled=false;}
       });
       confirm.className='primary';effect.id='sharing-effect';
-      confirm.setAttribute('aria-describedby',effect.id);
-      panel.append(heading,element('p',description),effect,cancel,confirm);focusStart(heading);
+      confirm.setAttribute('aria-describedby',[heading.id,selected.id,effect.id].join(' '));
+      panel.append(heading,selected,effect,cancel,confirm);focusStart(heading);
     }
     read();
   }

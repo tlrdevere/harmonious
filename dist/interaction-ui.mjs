@@ -156,6 +156,12 @@ export class InteractionUI{
     comment.value=converting?[old.body,old.interaction.otherText].filter(Boolean).join('\n\n'):old?.body||'';
     const prompt=continuation?'Reply':action.startsWith('request_')?'Your question (optional)':action==='propose_alternative'?'Proposed wording or comment (optional)':'Comment (optional)';
     interactionField(form,prompt,comment,'interaction-comment');
+    // Keyboard users can tab directly into a response. Associate the
+    // original node and addressed contribution with that first group.
+    // Refer to the visible text so withdrawing access also removes it.
+    const context=[...box.querySelectorAll(':scope > strong,.interaction-addressed > small,.interaction-addressed > p,.interaction-addressed summary')];
+    const first=form.querySelector('fieldset')||comment;
+    if(context.length)first.setAttribute('aria-describedby',context.map((el,i)=>el.id='interaction-context-'+i).join(' '));
     const label=old?'Save changes':continuation?'Send reply':action==='respond'?'Send response':mode==='compare'?'Record position':'Send '+(action==='dispute'?'dispute':action==='offer_reason'?'offer':action==='propose_alternative'?'proposal':'request');
     const submit=interactionButton(label,null,'primary');
     const nodes=new InteractionNodesUI(d,form,old?.interaction.reference?.target,creating=>{
@@ -214,20 +220,37 @@ export class InteractionUI{
         }
         this.error(form,error.message);
       }finally{d.saving=false;d.host.inert=false;this.c.status();d.positionPopover();}
-    };d.positionPopover();this.showPanel();
+    };d.positionPopover();this.showPanel(true);
   }
-  showPanel(saved=false){
+  showPanel(focus=false){
     const d=this.d,header=d.host.querySelector('header');
     d.host.scrollTop=0;
-    if(!this.c.presentation?.outline)return;
-    // Wait for list and dialogue redraws without moving a later panel.
+    // The old control disappears when changing panels. Start at the
+    // context, without opening a phone keyboard or skipping the question.
+    const close=header?.querySelector('button');
+    if(focus&&!d.host.inert)close?.focus({preventScroll:true});
+    // Saves release inert after the redraw. Never steal focus back if
+    // the member has already moved on to another field or a new panel.
     requestAnimationFrame(()=>{
-      if(!header?.isConnected||d.host.hidden||!this.c.presentation?.outline)return;
-      if(saved)header.querySelector('button')?.focus({preventScroll:true});
-      header.scrollIntoView({block:'start'});
+      if(!header?.isConnected||d.host.hidden)return;
+      if(focus&&document.activeElement===document.body)close?.focus({preventScroll:true});
+      if(this.c.presentation?.outline&&document.activeElement===close)header.scrollIntoView({block:'start'});
     });
   }
-  error(host,message){let alert=host.querySelector('[role=alert]');if(!alert){alert=interactionEl('p');alert.setAttribute('role','alert');host.append(alert);}alert.textContent=message;alert.scrollIntoView({block:'nearest'});}
+  error(host,message){
+    let alert=host.querySelector('[role=alert]');
+    if(!alert){
+      alert=interactionEl('p');alert.setAttribute('role','alert');alert.tabIndex=-1;
+      // Tab from a validation error should reach the choices in this form.
+      if(host.tagName==='FORM')host.prepend(alert);else host.append(alert);
+    }
+    alert.textContent=message;
+    // The submission lock is lifted by the caller's finally block.
+    queueMicrotask(()=>{
+      if(!alert.isConnected||this.d.host.hidden)return;
+      alert.focus({preventScroll:true});alert.scrollIntoView({block:'nearest'});
+    });
+  }
   refreshAudience(){
     const d=this.d,label=d.host.querySelector('.interaction-saved-audience');
     if(!label||!d.viewId)return;

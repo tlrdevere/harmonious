@@ -1,5 +1,10 @@
 const activityElement=(tag,text='',className='')=>{const element=document.createElement(tag);element.textContent=text;if(className)element.className=className;return element;};
-const activityButton=(text,action,key='')=>{const button=activityElement('button',text);button.type='button';button.onclick=action;if(key)button.dataset.activityControl=key;return button;};
+const activityButton=(text,action,key='')=>{
+ const button=activityElement('button',text);button.type='button';
+ button.onclick=()=>{if(button.getAttribute('aria-disabled')!=='true')return action();};
+ if(key)button.dataset.activityControl=key;
+ return button;
+};
 
 // Activity is independent of workspace refresh: reading this inbox never accepts
 // a workspace, flushes an editor, or changes a conversation draft.
@@ -64,18 +69,42 @@ export class ActivityUI{
   }finally{if(this.inflight===request)this.inflight=null;if(this.valid(epoch,identity)){this.renderBusy();this.queuePoll(Math.min(300000,30000*2**this.failures));}}
  }
  loadMore(){return this.refresh({more:true,force:true});}
- renderBusy(){const busy=!!this.inflight||this.mutating;this.dialog.setAttribute('aria-busy',String(busy));this.refreshButton.disabled=busy;this.more.disabled=busy;this.markCurrent.disabled=busy||!this.items.some(item=>!item.read);for(const button of Object.values(this.filters))button.disabled=busy;for(const button of this.list.querySelectorAll('button'))button.disabled=busy;}
+ renderBusy(){
+  // Temporarily disabling a focused native button moves focus to the page.
+  // Keep the tab order stable through background polls and guard activation.
+  const busy=!!this.inflight||this.mutating;
+  this.dialog.setAttribute('aria-busy',String(busy));
+  for(const button of [this.refreshButton,this.more,...Object.values(this.filters),...this.list.querySelectorAll('button')]){
+   button.setAttribute('aria-disabled',String(busy));
+  }
+  this.markCurrent.setAttribute('aria-disabled',String(busy||!this.items.some(item=>!item.read)));
+ }
  render(){
+  const active=document.activeElement,focus=active?.dataset.activityControl,scroll=this.dialog.scrollTop;
+  const inList=this.list.contains(active),priorRect=inList&&active.getBoundingClientRect();
   const facilitating=!!this.a.facilitator?.context;this.facilitationNotice.hidden=!facilitating;this.tools.hidden=facilitating;this.list.hidden=facilitating;this.footer.hidden=facilitating;this.more.hidden=facilitating||!this.nextCursor;
   this.accountLabel.textContent=facilitating?'Your personal activity':this.a.actor?.name?'Activity for '+this.a.actor.name:'';
   if(facilitating){this.feedback.textContent='';return;}
   for(const [value,button]of Object.entries(this.filters))button.setAttribute('aria-pressed',String(value===this.filter));
-  this.feedback.textContent=this.error||(!this.loaded&&this.inflight?'Loading activity…':this.items.length?`${this.items.length} ${this.items.length===1?'item':'items'} shown · ${this.unreadCount} unread`:this.filter==='unread'?'You have no unread activity.':'No activity yet. New interactions with your maps will appear here.');
-  const focus=document.activeElement?.dataset.activityControl,scroll=this.dialog.scrollTop;for(const group of this.list.querySelectorAll('details[data-activity-group]')){if(group.open)this.expanded.add(group.dataset.activityGroup);else this.expanded.delete(group.dataset.activityGroup);}
+  const feedback=this.error||(!this.loaded&&this.inflight?'Loading activity…':this.items.length?`${this.items.length} ${this.items.length===1?'item':'items'} shown · ${this.unreadCount} unread`:this.filter==='unread'?'You have no unread activity.':'No activity yet. New interactions with your maps will appear here.');
+  if(this.feedback.textContent!==feedback)this.feedback.textContent=feedback;
+  for(const group of this.list.querySelectorAll('details[data-activity-group]')){if(group.open)this.expanded.add(group.dataset.activityGroup);else this.expanded.delete(group.dataset.activityGroup);}
   const groups=new Map();for(const item of this.items){const key=item.groupKey||item.comparisonId||item.id;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}
   this.list.replaceChildren();
   for(const [key,items]of groups){
-   const group=activityElement('details','','activity-group');group.dataset.activityGroup=key;group.open=this.expanded.has(key)||!this.seenGroups.has(key)&&groups.size===1;this.seenGroups.add(key);const summary=activityElement('summary'),first=items[0],total=Number.isInteger(first.groupCount)?first.groupCount:null;summary.dataset.activityControl='group-'+key;summary.append(activityElement('strong',first.contextLabel||'Map activity'),activityElement('span',total!==null?`${total} ${total===1?'event':'events'}`:`${items.length} shown`,'activity-group-count'));group.append(summary);
+   const group=activityElement('details','','activity-group');
+   group.dataset.activityGroup=key;
+   group.open=this.expanded.has(key)||!this.seenGroups.has(key)&&groups.size===1;
+   this.seenGroups.add(key);
+   const summary=activityElement('summary'),first=items[0],total=first.groupCount;
+   const context=first.contextLabel||'Map activity';
+   const count=Number.isInteger(total)?`${total} ${total===1?'event':'events'}`:`${items.length} shown`;
+   summary.dataset.activityControl='group-'+key;
+   summary.append(activityElement('strong',context),' ',activityElement('span',count,'activity-group-count'));
+   // One node can anchor conversations with several people. Keep their
+   // names distinct even while the event lists are collapsed.
+   summary.setAttribute('aria-label',[context,count,first.actorName,first.title].filter(Boolean).join(' · '));
+   group.append(summary);
    if(first.comparisonId){
     const muted=this.muted.has(first.comparisonId),tools=activityElement('div','','activity-group-tools');
     const toggle=activityButton(muted?'Unmute this comparison':'Mute this comparison',()=>this.setMuted(first.comparisonId,!muted),'mute-'+key);
@@ -86,14 +115,35 @@ export class ActivityUI{
    }
    for(const item of items)group.append(this.card(item));this.list.append(group);
   }
-  this.renderBusy();this.dialog.scrollTop=scroll;if(focus){const button=[...this.dialog.querySelectorAll('[data-activity-control]')].find(el=>el.dataset.activityControl===focus&&!el.disabled);button?.focus({preventScroll:true});}
+  this.renderBusy();this.dialog.scrollTop=scroll;
+  if(!this.dialog.open)return;
+  if(inList){
+   const target=[...this.list.querySelectorAll('[data-activity-control]')].find(el=>el.dataset.activityControl===focus);
+   if(target?.getClientRects().length){
+    target.focus({preventScroll:true});
+    const bounds=this.dialog.getBoundingClientRect();
+    if(priorRect.top>=bounds.top&&priorRect.bottom<=bounds.bottom)this.dialog.scrollTop+=target.getBoundingClientRect().top-priorRect.top;
+    return;
+   }
+  }
+  // The selected unread item may have left this filter, or a revoked
+  // source may have disappeared. Never guess another item's identity.
+  if(inList||active===this.more&&this.more.hidden){
+   this.feedback.tabIndex=-1;this.feedback.focus();
+  }
  }
  card(item){
   const card=activityElement('article','','activity-item');card.dataset.activityId=item.id;card.dataset.read=String(!!item.read);const heading=activityElement('div','','activity-item-heading'),title=activityElement('h3',item.title||'New activity');heading.append(title,activityElement('span',item.read?'Read':item.suppressed?'Muted when received':'Unread','activity-read-label'));card.append(heading);
   const byline=[item.actorName||'Participant',...(item.recorderName?['Recorded by '+item.recorderName]:[])].join(' · ');card.append(activityElement('p',byline,'activity-byline'));
   if(item.body)card.append(activityElement('p',item.body,'activity-body'));
   const time=activityElement('time'),date=new Date(item.createdAt);if(!Number.isNaN(date.valueOf())){time.dateTime=date.toISOString();time.textContent=date.toLocaleString();}card.append(time);
-  const actions=activityElement('div','','activity-item-actions');actions.append(activityButton('Open activity',()=>this.openItem(item),'open-'+item.id),activityButton(item.read?'Mark unread':'Mark read',()=>this.setRead([item],!item.read),'read-'+item.id));card.append(actions);return card;
+  const actions=activityElement('div','','activity-item-actions');
+  actions.append(activityButton('Open activity',()=>this.openItem(item),'open-'+item.id),activityButton(item.read?'Mark unread':'Mark read',()=>this.setRead([item],!item.read),'read-'+item.id));
+  title.id='activity-title-'+item.id;
+  const author=card.querySelector('.activity-byline');author.id='activity-author-'+item.id;
+  card.setAttribute('aria-labelledby',title.id);
+  for(const action of actions.children)action.setAttribute('aria-describedby',title.id+' '+author.id);
+  card.append(actions);return card;
  }
  async setRead(items,read){
   if(!this.eligible()||this.inflight||this.mutating||!items.length)return;const epoch=this.epoch,identity=this.identity(),groups=new Map();for(const item of items){const token=this.snapshots.get(item.id);if(!token)continue;if(!groups.has(token))groups.set(token,[]);groups.get(token).push(item.id);}if(!groups.size)return;

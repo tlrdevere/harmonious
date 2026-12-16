@@ -123,7 +123,7 @@
 .library-discovery-heading h2 { flex: 1 0 min(100%, 14rem); }
 .library-discovery-heading p { flex-basis: 100%; }
 /* Library first. The same map and comparison actions also work in full lists. */
-.library-heading h1:focus { outline: none; }
+.library-heading h1:focus-visible { outline:3px solid var(--accent);outline-offset:3px; }
 .library-heading p { max-width: 61ch; margin-top: .625rem; }
 .library-heading > *, .library-heading .library-actions, .library-row > * { min-width: 0; }
 .library-heading:has(#library-questionnaire) {
@@ -457,7 +457,9 @@ body.comparison-full-canvas #comparison-workspace:not([hidden]){position:fixed;i
 .comparison-identity>small{font-size:11px;font-weight:600}
 .comparison-identity[data-identity="one"]{color:var(--map-one);border-color:#bdd0e2;background:var(--map-one-bg)}
 .comparison-identity[data-identity="two"]{color:var(--map-two);border-color:#e4c9a8;background:var(--map-two-bg)}
-.comparison-between{font-size:11px;font-weight:600;color:#738195;flex:0 0 auto}
+.comparison-identity[data-identity="one"]>small{color:#365f86}
+.comparison-identity[data-identity="two"]>small{color:#89501d}
+.comparison-between{font-size:11px;font-weight:600;color:#55687b;flex:0 0 auto}
 .comparison-context .context-heading>#comparison-context-state{margin-left:0;padding:6px 9px;font-size:11px}
 .comparison-context>.discussion-layers{flex:0 1 auto;min-height:0;padding:0;background:transparent;border:0;gap:4px}
 .comparison-context>.discussion-layers button{min-height:32px;padding:5px 8px}

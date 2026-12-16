@@ -33,6 +33,18 @@ try{
  await page.evaluate(()=>fixture.state.allowOpen=true);await card('one').getByRole('button',{name:'Open activity',exact:true}).click();await page.waitForFunction(()=>!document.getElementById('activity-dialog').open);await idle();assert.match(page.url(),/entry=one/);assert.match(page.url(),/layout=outline/);assert.equal((await reads()).length,1);assert.equal(await page.locator('#activity-open').getAttribute('data-unread'),'1');
  await page.locator('#activity-open').click();await idle();await card('one').getByRole('button',{name:'Mark unread',exact:true}).click();await idle();assert.equal(await page.locator('#activity-open').getAttribute('data-unread'),'2');await button('Unread').click();await idle();assert.equal(await dialog.locator('.activity-item').count(),2);await button('All').click();await idle();
  // Snapshot IDs limit the batch to included items even when a new event arrives.
+ // A poll must not eject a keyboard user from the currently focused event.
+ const markOne=card('one').getByRole('button',{name:'Mark read',exact:true});
+ await markOne.focus();
+ const onControl=locator=>locator.evaluate(el=>el===document.activeElement);
+ await page.evaluate(()=>{fixture.state.hold=true;fixture.ui.refresh({force:true});});
+ await page.waitForFunction(()=>fixture.state.held.length===1);
+ assert(await onControl(markOne),'Focus lost during an Activity refresh');
+ await page.keyboard.press('Enter');
+ await page.evaluate(()=>{fixture.state.hold=false;fixture.release();});
+ await idle();
+ assert(await onControl(markOne),'Focus lost after replacing an Activity card');
+ assert.match(await markOne.evaluate(el=>document.getElementById(el.getAttribute('aria-describedby').split(' ')[0]).textContent),/Bob replied/);
  await page.evaluate(()=>fixture.add('three'));await button('Mark shown items read').click();await idle();assert.deepEqual(await page.evaluate(()=>fixture.state.events.filter(e=>!e.read).map(e=>e.id)),['three']);
  await button('Load older activity').click();await idle();assert.equal(await dialog.locator('.activity-item').count(),3);
  await button('Mute this comparison').click();await idle();await page.evaluate(()=>fixture.add('four'));await button('Refresh').click();await idle();assert.equal(await page.locator('#activity-open').getAttribute('data-unread'),'1','Muted arrivals leave the earlier unread count intact.');assert.match(await card('four').innerText(),/Muted when received/);

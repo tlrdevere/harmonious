@@ -7,7 +7,7 @@ export function moderationButton({el,button,actions,run,request,page,content,sta
     const search=el('input','','safety-inspect-search');
     search.type='search';search.maxLength=100;search.value=query;label.htmlFor=search.id;
     const submit=el('button','Search','safety-inspect-submit');submit.type='submit';
-    form.className='safety-evidence';form.setAttribute('role','search');
+    form.className='safety-evidence';form.setAttribute('role','search');form.setAttribute('aria-label','Shared maps');
     form.append(label,search,submit);
     form.onsubmit=event=>{event.preventDefault();list(search.value.trim());};
     page('Shared maps',button('Back to Safety',manage),

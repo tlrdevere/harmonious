@@ -145,8 +145,16 @@ export class InteractionNodesUI{
     const label=el('label','','interaction-mine');label.append(mine,'My nodes only');
     this.count=el('small');this.count.setAttribute('role','status');
     this.results=el('div','','interaction-node-results');
-    this.more=button('Show more nodes',()=>{this.limit+=20;this.renderResults();});
-    panel.append(label,this.count,this.results,this.more,button('Close search',()=>{this.closeSearch();this.use.focus();this.d.positionPopover();}));
+    this.more=button('Show more nodes',()=>{
+      const first=this.limit;this.limit+=20;this.renderResults();
+      this.results.children[first]?.focus();
+    });
+    const dismiss=()=>{this.closeSearch();this.use.focus();this.d.positionPopover();};
+    panel.append(label,this.count,this.results,this.more,button('Close search',dismiss));
+    panel.onkeydown=e=>{
+      if(e.key!=='Escape'||e.isComposing||e.defaultPrevented)return;
+      e.preventDefault();e.stopPropagation();dismiss();
+    };
     this.use.setAttribute('aria-expanded','false');
     panel.oninput=e=>{e.stopPropagation();this.limit=20;this.renderResults();};
     search.onkeydown=e=>{if(e.key==='Enter')e.preventDefault();};

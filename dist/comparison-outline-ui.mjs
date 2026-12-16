@@ -33,18 +33,35 @@ export class ComparisonOutlineUI{
   this.connectionsHost=coEl('section','','outline-source-connections');
   host.append(this.header,this.filters,this.notice,this.detailHost,this.listHost,this.connectionsHost);
  }
- async run(action,{detail=true}={}){
-  this.forcedTarget=null;await action();this.render();if(detail)this.showDetail();
+ panelButton(label,key,action,cls=''){
+  const button=coButton(label,()=>this.run(action,{control:key}),cls);
+  button.dataset.outlineControl=key;return button;
+ }
+ async run(action,{detail=true,control=null}={}){
+  const previous=this.d.host.firstElementChild;
+  this.forcedTarget=null;
+  if(await action()===false)return;
+  this.c.presentation.refresh();
+  if(!detail&&this.d.dialogue.active){
+   this.header.querySelector('button')?.focus();return;
+  }
+  if(detail&&previous!==this.d.host.firstElementChild&&!this.d.host.hidden){
+   this.d.outlineReturn=control;this.showDetail();
+  }
  }
  reset(){
+  this.d.outlineReturn=null;
   this.frame='all';this.topic='';this.query='';this.limit=60;this.signature='';this.topicSignature='';this.forcedTarget=null;this.connectionsOpen=false;this.projection=null;
   this.search.value='';this.frameSelect.value='all';this.topicSelect.replaceChildren(new Option('All topics',''));this.listHost.replaceChildren();this.notice.replaceChildren();this.connectionsHost.replaceChildren();
  }
  showDetail(){
   if(this.d.host.hidden)return;
   const current=document.activeElement;
-  this.d.host.scrollIntoView({block:'nearest'});
-  if(!this.d.host.contains(current))this.d.host.querySelector('header button')?.focus({preventScroll:true});
+  const header=this.d.host.querySelector('header'),close=header?.querySelector('button');
+  const destination=this.d.host.contains(current)?current:close;
+  destination?.focus({preventScroll:true});
+  if(destination===close&&header&&header.offsetHeight<innerHeight-30)header.scrollIntoView({block:'start'});
+  else destination?.scrollIntoView({block:'nearest'});
  }
  selectedTargets(){
   const d=this.d,record=d.viewId&&this.c.workspace.discussions.find(r=>r.id===d.viewId),target=record?conversationAnchor(this.c.workspace.discussions,record):d.target;
@@ -65,7 +82,7 @@ export class ComparisonOutlineUI{
   this.heading.textContent=d.dialogue?.active?'Argument dialogue':({compare:'Comparison outline',inquiry:'Inquiry outline',argument:'Argument outline'}[d.mode()]||'Comparison outline');
   this.filters.hidden=!!d.dialogue?.active;this.header.querySelectorAll('button').forEach(b=>b.remove());
   if(d.dialogue?.active)this.renderDialogue();else this.renderComparison(maps,focus);
-  if(control){const replacement=[...this.listHost.querySelectorAll('[data-outline-control]')].find(el=>el.dataset.outlineControl===control);replacement?.focus({preventScroll:true});}
+  if(control){const replacement=[...this.host.querySelectorAll('[data-outline-control]')].find(el=>el.dataset.outlineControl===control);replacement?.focus({preventScroll:true});}
   this.host.scrollTop=scroll;
  }
  renderComparison(maps,focus){
@@ -106,11 +123,13 @@ export class ComparisonOutlineUI{
   card.append(coEl('p',`${d.name(map.ownerId)} · ${map.name}`,'outline-owner'),coEl('h4',node.title),coEl('p',member.ancestors.map(a=>a.title).join(' › ')||'Frame heading','outline-breadcrumb'));
   for(const text of [questionnaireNodeSummary(node),node.details].filter(Boolean))card.append(coEl('p',text,'outline-full-text'));
   if(node.sourceTitle||node.sourceUrl){const source=coEl('p',node.sourceTitle||'Source','field-help');if(node.sourceUrl){const link=coEl('a','Open source');link.href=node.sourceUrl;link.target='_blank';link.rel='noopener noreferrer';source.append(' · ',link);}card.append(source);}
-  const actions=coEl('div','','outline-actions'),select=()=>this.run(()=>this.c.selectSource(member.side,id));
-  const button=coButton(`Actions for ${node.title}`,select);button.dataset.outlineControl=member.key;actions.append(button);
+  const actions=coEl('div','','outline-actions');
+  const button=this.panelButton(`Actions for ${node.title}`,member.key,()=>this.c.selectSource(member.side,id));
+  const context=`${d.name(map.ownerId)} · ${map.name}`;
+  button.setAttribute('aria-label',button.textContent+' · '+context);actions.append(button);
   if(node.parent!==null){
    const confidence=node.confidence===null||node.confidence===undefined?'Confidence —':`Confidence ${node.confidence}%`;
-   if(map.ownerId===d.actor()&&node.kind==='position')actions.append(coButton(confidence,()=>this.run(()=>{if(d.selectTarget(target))d.confidence();}),'outline-confidence'));
+   if(map.ownerId===d.actor()&&node.kind==='position')actions.append(this.panelButton(confidence,'confidence:'+member.key,()=>{if(d.selectTarget(target))d.confidence();},'outline-confidence'));
    else card.append(coEl('p',confidence,'outline-confidence'));
    const other=['a','b'].map(side=>this.c.workspace.maps.find(m=>m.id===this.c.sides[side].mapId&&!m.unavailable)).find(m=>m&&m.id!==mapId),assessment=other&&nodeAssessment(ws,d.thread()?.id,target,other.ownerId);
    if(assessment){const text=`${d.name(assessment.authorId)}: ${assessment.label}${assessment.needsReview?' · Needs review':''}`,el=assessment.record?coButton(text,()=>this.run(()=>d.open(assessment.record.id)),'outline-assessment'):coEl('p',text,'outline-assessment');el.dataset.assessment=assessment.state;card.append(el);}
@@ -120,15 +139,16 @@ export class ComparisonOutlineUI{
     card.append(coEl('strong',`${active.length} ${active.length===1?'dispute':'disputes'} · ${responses.length} ${responses.length===1?'response':'responses'}`,'outline-dispute-count'));
     actions.append(coButton('Open dialogue',()=>this.run(()=>d.dialogue.open(target),{detail:false})));
    }
-   this.conversationButton(actions,target);
+   this.conversationButton(actions,target,node.title+' · '+context);
   }
   card.append(actions);return card;
  }
- conversationButton(host,target){
+ conversationButton(host,target,context){
   const key=stableJSON(target),count=this.counts.get(key);
   if(!count)return;
   const control='conversations:'+key;
   const button=coButton(count+(count===1?' conversation':' conversations'),()=>this.d.list({target,control}),'outline-conversations');
+  button.setAttribute('aria-label',button.textContent+' · '+context);
   button.dataset.outlineControl=control;
   host.append(button);
  }
@@ -150,8 +170,8 @@ export class ComparisonOutlineUI{
    connections.sort((a,b)=>Number(b.selected)-Number(a.selected));let shown=0;const more=coButton('Show more connections',()=>append());
    const append=()=>{more.remove();for(const {connection,map,selected,excluded}of connections.slice(shown,shown+60)){
     const {from,to}=connection,row=coEl('div','','outline-connection');row.append(coEl('p',`${d.name(map.ownerId)} · ${connection.structural?'Parent structure':'Source relationship'}`,'field-help'));
-    const label=`${from.node.title} ${connection.directed?'→':'↔'} ${to.node.title} · ${connection.forward||connection.label}`,button=coButton(label,()=>this.run(()=>d.selectTarget(connection.target)));button.dataset.outlineControl=coTargetKey(connection.target);button.setAttribute('aria-current',selected?'true':'false');row.append(button);if(excluded)row.append(coEl('p','Selected connection outside the current filters','field-help'));if(connection.edge.note)row.append(coEl('p',connection.edge.note,'outline-full-text'));body.append(row);
-    this.conversationButton(row,connection.target);
+    const label=`${from.node.title} ${connection.directed?'→':'↔'} ${to.node.title} · ${connection.forward||connection.label}`,button=this.panelButton(label,coTargetKey(connection.target),()=>d.selectTarget(connection.target));button.setAttribute('aria-current',selected?'true':'false');row.append(button);if(excluded)row.append(coEl('p','Selected connection outside the current filters','field-help'));if(connection.edge.note)row.append(coEl('p',connection.edge.note,'outline-full-text'));body.append(row);
+    this.conversationButton(row,connection.target,label+' · '+d.name(map.ownerId)+' · '+map.name);
    }shown+=60;if(shown<connections.length)body.append(more);};
    if(!connections.length)body.append(coEl('p','No connections match these filters.','field-help'));else append();
   };
@@ -186,13 +206,13 @@ export class ComparisonOutlineUI{
    for(const text of [r.body,r.interaction.otherText].filter(Boolean))card.append(coEl('p',text,'outline-full-text'));
    if(row.placement)card.append(coEl('p',`Canvas placement: ${row.placement==='right'?'to the right':row.placement}`,'field-help'));
    d.standstills.dialogueMarkers(card,r.id,tree);
-   const actions=coEl('div','','outline-actions'),details=coButton('Details',()=>this.run(()=>dialogue.inspect(r.id)));details.dataset.outlineControl='entry:'+r.id;actions.append(details);
+   const actions=coEl('div','','outline-actions'),details=this.panelButton('Details','entry:'+r.id,()=>dialogue.inspect(r.id));actions.append(details);
    if(r.status==='active'&&canReplyArgument(dialogue.root(r),d.actor())){
     let placement;
     if(r.action==='respond'){
      const choices=coEl('details','','outline-placement'),selection=coEl('select');choices.append(coEl('summary','Placement in canvas'));selection.setAttribute('aria-label','Placement in canvas');for(const [value,label]of [['right','To the right'],['above','Above'],['below','Below']])selection.append(new Option(label,value));selection.onchange=()=>{placement=selection.value;};choices.append(selection,coEl('p','Placement does not change the meaning of your reply.','field-help'));actions.append(choices);
     }
-    const label=r.action==='dispute'&&r.interaction.recipientId===d.actor()&&!d.interactions.responses(r.id).length?'Respond':'Reply';actions.append(coButton(label,()=>this.run(()=>dialogue.reply(r,placement)),'primary'));
+    const label=r.action==='dispute'&&r.interaction.recipientId===d.actor()&&!d.interactions.responses(r.id).length?'Respond':'Reply';actions.append(this.panelButton(label,'reply:'+r.id,()=>dialogue.reply(r,placement),'primary'));
    }
    d.standstills.resumeControls(actions,r.id);if(d.standstills.eligible(r.id))actions.append(coButton('Propose standstill',()=>this.run(()=>d.standstills.compose(r.id))));card.append(actions);this.listHost.append(card);
   }

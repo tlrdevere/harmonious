@@ -94,8 +94,22 @@ try{
   const a=await session('alice'),b=await session('bob'),name='Alice survey map',note='Night shifts are different in my town.';
   await createPilot(a,name);
   await progress(a,0,0);
-  await a.locator('#questionnaire-submit').click();
+  // There are 30 statements. Reach the save controls without tabbing
+  // through every item, then return to the first field on an empty submit.
+  const active=page=>page.evaluate(()=>document.activeElement?.id);
+  assert.equal(await active(a),'questionnaire-heading');
+  await a.keyboard.press('Tab');assert.equal(await active(a),'questionnaire-dismiss');
+  await a.keyboard.press('Tab');assert.equal(await active(a),'questionnaire-jump');
+  await a.keyboard.press('Enter');assert.equal(await active(a),'questionnaire-save-draft');
+  await a.keyboard.press('Tab');assert.equal(await active(a),'questionnaire-submit');
+  await a.keyboard.press('Enter');assert.equal(await active(a),'questionnaire-rating-1');
   assert.match(await a.locator('.questionnaire-error').innerText(),/at least one rating or note/);
+  // The first two statements have identical wording but different frames.
+  for(const [id,frame] of [[1,'Status Quo'],[2,'Goal State']]){
+    const rating=a.getByRole('combobox',{name:'Your rating for question '+id+' · '+frame});
+    assert.equal(await rating.getAttribute('id'),'questionnaire-rating-'+id);
+    assert.equal(await rating.getAttribute('aria-describedby'),'questionnaire-statement-'+id+' questionnaire-prompt-'+id);
+  }
   await fillRatings(a,{1:3,4:5,9:3,5:3,6:3});
   await progress(a,5,0);
   assert.equal(await a.locator('.questionnaire-error').innerText(),'');
@@ -115,6 +129,7 @@ try{
   assert.equal(await a.locator('#questionnaire-dialog').getAttribute('aria-busy'),'true');
   starterSave.resolve();
   await a.locator('#questionnaire-dialog').waitFor({state:'hidden'});
+  assert.equal(await active(a),'map-questionnaire');
   const find=async(owner,title)=>(await view(store,owner)).workspace.maps.find(map=>map.name===title);
   const draft=await find(alice,name);assert.equal(draft.questionnaire.status,'draft');
   assert.equal(await find(bob,name),undefined);
@@ -143,6 +158,8 @@ try{
   await card.getByRole('button',{name:'Change my answer'}).click();
   await fillRatings(a,{4:3});await a.locator('#questionnaire-edit-save').click();
   await a.getByText('Economic 0 (2/3) · Social 0 (2/3)',{exact:true}).waitFor();
+  assert.equal(await active(a),'questionnaire-change-4');
+  assert.equal(await card.getByRole('button',{name:'Change my answer for question 4 · Transformative Action'}).count(),1);
   await share(a);assert.equal((await find(bob,name))?.visibility,'shared','Bob receives the published map from the account projection');await compass(b);
   await b.locator('#library-search').fill('AliCe');
   await b.getByRole('button',{name:/Alice survey map .*at economic 0.0, social 0.0/}).click();
@@ -153,6 +170,10 @@ try{
   await b.locator('#source-questionnaire').click();
   await b.getByRole('heading',{name:'Questionnaire results'}).waitFor();
   assert.equal(await b.locator('.questionnaire-next,#questionnaire-share,#questionnaire-skipped').count(),0);
+  await b.keyboard.press('Tab');await b.keyboard.press('Tab');
+  assert.equal(await active(b),'questionnaire-reading');
+  await b.keyboard.press('PageDown');
+  await b.waitForFunction(()=>document.getElementById('questionnaire-reading').scrollTop>0);
   await b.locator('#questionnaire-dismiss').click();
   await b.locator('#source-philosophy').click();await b.locator('[data-philosophy-node="philosophy"]').waitFor();
   assert.equal(await b.locator('#questionnaire-dialog').getByRole('button',{name:'Edit wording'}).count(),0);
@@ -248,6 +269,7 @@ try{
   assert.equal(await a.locator('#questionnaire-rating-4,#questionnaire-rating-9').count(),0);
   assert.match(await a.locator('.questionnaire-audience').innerText(),/Shared with beta participants/);
   assert.equal(await a.locator('#questionnaire-add-answers').innerText(),'Add shared answers');
+  assert.equal(await a.locator('#questionnaire-add-answers').getAttribute('aria-describedby'),'questionnaire-audience');
   await a.locator('#questionnaire-add-answers').click();
   assert.match(await a.locator('.questionnaire-error').innerText(),/at least one rating or note/);
   await fillRatings(a,{5:2});
@@ -299,7 +321,11 @@ try{
     'At normal text size, the sharing notice and action fit together on a small phone.');
   assert.match(await a.locator('.questionnaire-next').innerText(),/answers are in Philosophy/);
   await a.locator('#questionnaire-view-philosophy').click();
-  await a.locator('.questionnaire-answer').filter({hasText:belief.statement}).getByRole('button',{name:'Edit wording'}).waitFor();
+  const wording=a.locator('.questionnaire-answer').filter({hasText:belief.statement}).getByRole('button',{name:'Edit wording'});
+  await wording.press('Enter');
+  await a.locator('#philosophy-details').fill('This principle matters a great deal to me.');
+  await a.locator('#philosophy-save').press('Enter');
+  await wording.waitFor();assert(await wording.evaluate(el=>document.activeElement===el));
   await a.locator('#questionnaire-dismiss').click();
   await a.locator('#map-questionnaire').click();
   await a.getByRole('heading',{name:'Questionnaire results'}).waitFor();
@@ -318,11 +344,27 @@ try{
   await a.getByRole('heading',{name:'Questionnaire results'}).waitFor();
   assert.equal(await a.locator('#questionnaire-skipped').count(),0);
   assert.equal(await a.locator('.questionnaire-answer').count(),PILOT_ITEMS.length);
+  const last=a.locator('.questionnaire-answer').last().getByRole('button',{name:'Change my answer'});
+  await last.press('Enter');
+  await fillRatings(a,{30:4});
+  await a.locator('#questionnaire-edit-save').press('Enter');
+  await last.waitFor();assert(await last.evaluate(el=>document.activeElement===el));
   assert.equal(await find(bob,'One principle'),undefined);
   await a.locator('#questionnaire-dismiss').click();
 
   env.SIGNUP_MODE='invite';env.BETA_INVITE_EMAILS='alice@example.test,bob@example.test';
   await createPilot(a,'First outline node','outline');
+  await a.evaluate(()=>{document.documentElement.style.fontSize='200%';});
+  await a.locator('#questionnaire-jump').press('Enter');
+  await a.keyboard.press('Tab');await a.keyboard.press('Enter');
+  assert.equal(await active(a),'questionnaire-rating-1');
+  assert(await fits());
+  assert(await a.locator('.questionnaire-content').evaluate(el=>el.clientHeight>=el.scrollHeight-1),
+    'Magnified text uses one scrolling surface, without a tiny inner viewport.');
+  await a.keyboard.press('3');
+  await a.getByText('Neither agree nor disagree',{exact:true}).filter({visible:true}).waitFor();
+  await a.locator('#questionnaire-rating-1').selectOption('');
+  await a.evaluate(()=>{document.documentElement.style.fontSize='';});
   await a.setViewportSize({width:568,height:320});
   await a.locator('#questionnaire-submit').click();
   const alert=await a.locator('.questionnaire-error').boundingBox();

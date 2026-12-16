@@ -9,7 +9,7 @@ export class NodeFaceEditor {
     this.done=document.createElement('button');this.done.type='button';this.done.className='node-face-done';this.done.textContent='Done';this.done.onclick=done;
     heading.append(this.label,this.done);this.host.append(heading);viewport.append(this.host);
     this.host.addEventListener('pointerdown',event=>event.stopPropagation());
-    this.host.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancel();}});
+    this.host.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.defaultPrevented&&!event.isComposing){event.preventDefault();event.stopPropagation();cancel();}});
     this.observer=new ResizeObserver(()=>this.position());this.observer.observe(this.host);
   }
   show(node,form,{frame,child=false}={}){

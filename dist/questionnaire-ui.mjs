@@ -20,8 +20,15 @@ function qEl(tag,text='',cls=''){
 function qButton(text,run,id=''){
   const b=qEl('button',text);b.type='button';b.onclick=run;if(id)b.id=id;return b;
 }
-function qField(label,control,id){
+// Keep the visible label first for speech input. Number and frame distinguish
+// controls in a screen reader's form list, even for identical statements.
+function qItemControl(control,label,item){
+  control.setAttribute('aria-label',label+' for question '+item.id+' · '+qFrames[item.frame]);
+  return control;
+}
+function qField(label,control,id,item){
   const field=qEl('div','','questionnaire-field'),caption=qEl('label',label);
+  if(item)qItemControl(control,label,item);
   control.id=id;caption.htmlFor=id;field.append(caption,control);return field;
 }
 function qRating(item,answer){
@@ -31,12 +38,17 @@ function qRating(item,answer){
     const option=qEl('option',value+' · '+label);option.value=value;select.append(option);
   }
   select.value=answer?.rating??'';
-  return qField('Your rating',select,'questionnaire-rating-'+item.id);
+  const field=qField('Your rating',select,'questionnaire-rating-'+item.id,item);
+  // A native select cannot wrap. At large text sizes also show the selected
+  // wording beneath it without duplicating the screen reader announcement.
+  const value=qEl('span','','questionnaire-rating-value');value.setAttribute('aria-hidden','true');
+  const sync=()=>{value.textContent=RATING_LABELS[select.value]||'';};
+  select.addEventListener('input',sync);sync();field.append(value);return field;
 }
 function qNote(item,answer){
   const area=qEl('textarea');area.maxLength=10000;area.rows=2;area.value=answer?.note||'';
   area.setAttribute('aria-describedby','questionnaire-statement-'+item.id);
-  return qField('Optional note',area,'questionnaire-note-'+item.id);
+  return qField('Optional note',area,'questionnaire-note-'+item.id,item);
 }
 function qReadAnswer(id){
   const value=qById('questionnaire-rating-'+id).value;
@@ -80,7 +92,13 @@ export class QuestionnaireUI{
     if(s){
       const current=c.workspace.maps.find(m=>m.id===s.mapId);
       if(!this.readable(current)||s.actor!==(c.account?.actor?.id||null)||!s.readOnly&&!this.editable(current))this.close();
-      else if(s.readOnly&&s.baseline!==stableJSON(current)){s.baseline=stableJSON(current);this.render();}
+      else if(s.readOnly&&s.baseline!==stableJSON(current)){
+        const focus=document.activeElement?.id,top=this.content.scrollTop,outer=this.dialog.scrollTop;
+        s.baseline=stableJSON(current);this.render();
+        this.content.scrollTop=top;this.dialog.scrollTop=outer;
+        const previous=qById(focus);
+        (this.dialog.contains(previous)?previous:this.heading).focus({preventScroll:true});
+      }
     }
   }
   configureCreate(){
@@ -105,7 +123,8 @@ export class QuestionnaireUI{
     const dest=page||(map.questionnaire?.status==='submitted'?'results':'intake');
     if(dest==='intake'&&(readOnly||!canStartQuestionnaire(map)&&map.questionnaire?.status!=='draft'))return;
     if(dest==='philosophy'&&!map.philosophyNodes||['results','answer','skipped'].includes(dest)&&map.questionnaire?.status!=='submitted')return;
-    this.session={mapId,actor:c.account?.actor?.id||null,readOnly,page:dest,itemId,baseline:stableJSON(map),dirty:false};
+    const opener=document.activeElement?.closest('[data-outline-node]')?.dataset.outlineNode;
+    this.session={mapId,actor:c.account?.actor?.id||null,readOnly,page:dest,itemId,opener,baseline:stableJSON(map),dirty:false};
     this.render();if(!this.dialog.open)this.dialog.showModal();
     this.heading.focus();
   }
@@ -115,10 +134,17 @@ export class QuestionnaireUI{
     const s=this.session,map=this.map();
     if(this.dialog.open)this.dialog.close();this.session=null;this.dialog.replaceChildren();
     if(s?.revealOnClose&&this.c.mode==='individual'&&this.c.activeMapId===s.mapId&&this.editable(map)&&map.questionnaire?.status==='submitted')this.c.editor.revealFirstTier();
+    // New maps have no persistent opener. Saving an answer can also replace
+    // the original Outline button before the browser restores dialog focus.
+    if(s&&document.activeElement===document.body&&this.c.activeMapId===s.mapId){
+      const answer=s.opener&&document.querySelector('#outline-map [data-outline-node="'+CSS.escape(s.opener)+'"] [data-outline-action="answer"]');
+      (answer?.getClientRects().length?answer:this.start).focus();
+    }
   }
   dismiss(){if(!this.session?.busy&&(!this.session?.dirty||confirm('Discard the changes since your last save?')))this.close();}
-  navigate(page,itemId=null){
-    this.session.page=page;this.session.itemId=itemId;this.session.dirty=false;this.render();this.heading.focus();
+  navigate(page,itemId=null,focusId=null){
+    this.session.page=page;this.session.itemId=itemId;this.session.dirty=false;this.render();
+    (focusId&&qById(focusId)||this.heading).focus();
   }
   render(){
     const s=this.session,map=this.map();
@@ -126,9 +152,15 @@ export class QuestionnaireUI{
     this.dialog.dataset.readOnly=String(s.readOnly);this.dialog.replaceChildren();
     const head=qEl('div','','questionnaire-header'),titles=qEl('div');
     this.heading=qEl('h2');this.heading.id='questionnaire-heading';this.heading.tabIndex=-1;
-    titles.append(qEl('p',map.name,'questionnaire-map-name'),this.heading);
+    const mapName=qEl('p',map.name,'questionnaire-map-name');mapName.id='questionnaire-map-name';
+    this.dialog.setAttribute('aria-describedby',mapName.id);
+    titles.append(mapName,this.heading);
     head.append(titles,qButton('Close',()=>this.dismiss(),'questionnaire-dismiss'));
     this.content=qEl('div','','questionnaire-content');this.actions=qEl('div','','questionnaire-actions');
+    if(s.readOnly){
+      this.content.tabIndex=0;this.content.id='questionnaire-reading';
+      this.content.setAttribute('role','region');this.content.setAttribute('aria-labelledby',this.heading.id);
+    }
     this.alert=qEl('p','','questionnaire-error');this.alert.setAttribute('role','alert');
     this.dialog.append(head,this.content,this.alert,this.actions);
     if(s.page==='intake')this.intake(map);
@@ -143,10 +175,14 @@ export class QuestionnaireUI{
     const statement=qEl('p',item.statement,'questionnaire-statement'),prompt=qEl('p',qPrompts[item.frame],'field-help');
     statement.id='questionnaire-statement-'+item.id;prompt.id='questionnaire-prompt-'+item.id;
     row.append(qEl('legend','Question '+item.id+' · '+qFrames[item.frame]),qEl('small',item.topic),statement,prompt,qRating(item,answer));
-    const notes=qEl('details');notes.open=!!answer?.note;notes.append(qEl('summary','Add a note'),qNote(item,answer));
+    const notes=qEl('details'),toggle=qItemControl(qEl('summary','Add a note'),'Add a note',item);
+    toggle.setAttribute('aria-describedby',statement.id);notes.open=!!answer?.note;notes.append(toggle,qNote(item,answer));
     row.append(notes);return row;
   }
   questions(items,answers,missing){
+    // Reach the save controls without tabbing through every unanswered item.
+    const jump=qButton('Skip to save options',()=>this.actions.firstElementChild.focus(),'questionnaire-jump');
+    this.content.prepend(jump);
     const coreCount=items.filter(item=>item.core).length,optionalCount=items.length-coreCount;
     const progress=qEl('p','','questionnaire-progress');
     progress.id='questionnaire-progress';progress.setAttribute('role','status');progress.setAttribute('aria-atomic','true');
@@ -168,10 +204,20 @@ export class QuestionnaireUI{
       if(optionalCount)counts.push(`${optionalDone}/${optionalCount} optional`);
       const count=(this.session.page==='skipped'?'New answers ':'Answered ')+counts.join(' · ');
       if(progress.textContent!==count)progress.textContent=count;
-      if((coreDone||optionalDone)&&this.alert.textContent===missing)this.alert.textContent='';
+      if((coreDone||optionalDone)&&this.alert.textContent===missing){
+        this.alert.textContent='';this.actions.before(this.alert);
+      }
     };
     this.content.addEventListener('input',updateProgress);
     updateProgress();
+  }
+  missingAnswer(message){
+    // An alert below a long, magnified form is far from the first field.
+    // Keep it with that field until the member supplies a rating or note.
+    const first=this.content.querySelector('.questionnaire-field');
+    first.before(this.alert);this.alert.textContent=message;
+    first.querySelector('select').focus();
+    this.alert.scrollIntoView({block:'nearest'});
   }
   intake(map){
     this.heading.textContent='Worldview questionnaire';
@@ -184,7 +230,7 @@ export class QuestionnaireUI{
     this.content.append(qEl('p','Each answer creates one editable node. Six statements contribute to the U.S. pilot compass. Open Questionnaire results to revise answers or return to skipped questions.','field-help'));
     const save=submit=>{
       const entries=Object.fromEntries(PILOT_ITEMS.map(({id})=>[id,qReadAnswer(id)]));
-      if(submit&&!Object.values(entries).some(qAnswered)){this.alert.textContent=missing;return;}
+      if(submit&&!Object.values(entries).some(qAnswered)){this.missingAnswer(missing);return;}
       this.write([submit?'submit':'draft',entries],candidate=>{
         if(!candidate.questionnaire)startQuestionnaire(candidate);
         (submit?submitQuestionnaire:saveQuestionnaireDraft)(candidate,entries);
@@ -196,7 +242,7 @@ export class QuestionnaireUI{
   audience(map){
     const text=this.c.fileMode?'Anyone with the downloaded file can read your answers and notes.':
       map.visibility==='shared'?'Shared with beta participants. They can read your ratings and notes as soon as you save.':'Your map stays private.';
-    this.content.append(qEl('p',text,'questionnaire-audience'));
+    const notice=qEl('p',text,'questionnaire-audience');notice.id='questionnaire-audience';this.content.append(notice);
   }
   skipped(map){
     const answers=questionnaireAnswers(map),items=PILOT_ITEMS.filter(item=>!answers[item.id]);
@@ -208,7 +254,7 @@ export class QuestionnaireUI{
     this.questions(items,answers,missing);
     const cancel=qButton('Cancel',()=>{
       if(this.session.dirty&&!confirm('Discard your new answers?'))return;
-      this.navigate('results');qById('questionnaire-skipped')?.focus();
+      this.navigate('results',null,'questionnaire-skipped');
     },'questionnaire-skipped-cancel');
     const save=qButton(this.c.fileMode?'Add and download':map.visibility==='shared'?'Add shared answers':'Add answers',()=>{
       const entries={};
@@ -217,14 +263,14 @@ export class QuestionnaireUI{
         if(qAnswered(answer))entries[item.id]=answer;
       }
       const total=Object.keys(entries).length;
-      if(!total){this.alert.textContent=missing;return;}
+      if(!total){this.missingAnswer(missing);return;}
       this.write(['add',entries],candidate=>addQuestionnaireAnswers(candidate,entries),()=>{
         this.navigate('results');
         const saved=qEl('p',total===1?'Added one answer to your map.':`Added ${total} answers to your map.`,'questionnaire-added');
         saved.setAttribute('role','status');this.content.prepend(saved);
       });
     },'questionnaire-add-answers');
-    save.className='primary';this.actions.append(cancel,save);
+    save.setAttribute('aria-describedby','questionnaire-audience');save.className='primary';this.actions.append(cancel,save);
   }
   nextSteps(map){
     const first=map.nodes.find(node=>node.questionnaireItem);
@@ -245,6 +291,14 @@ export class QuestionnaireUI{
     }
     actions.firstElementChild.className='primary';
     next.append(actions);this.content.append(next);
+  }
+  answerButton(item,heading){
+    heading.id='questionnaire-answer-'+item.id;
+    const label='Change my answer',change=qButton(label,()=>{
+      this.session.returnPage=this.session.page;this.navigate('answer',item.id);
+    },'questionnaire-change-'+item.id);
+    change.setAttribute('aria-describedby',heading.id);
+    return qItemControl(change,label,item);
   }
   results(map){
     this.heading.textContent='Questionnaire results';
@@ -280,9 +334,10 @@ export class QuestionnaireUI{
     for(const item of PILOT_ITEMS){
       const answer=answers[item.id];if(!answer)continue;
       const card=qEl('article','','questionnaire-answer');
-      card.append(qEl('small',qFrames[item.frame]+' · '+item.topic),qEl('h4',item.statement),qEl('p',questionnaireRatingLabel(answer.rating)));
+      const statement=qEl('h4',item.statement);
+      card.append(qEl('small',qFrames[item.frame]+' · '+item.topic),statement,qEl('p',questionnaireRatingLabel(answer.rating)));
       if(answer.note)card.append(qEl('p',answer.note,'questionnaire-note'));
-      if(!this.session.readOnly)card.append(qButton('Change my answer',()=>{this.session.returnPage='results';this.navigate('answer',item.id);}));
+      if(!this.session.readOnly)card.append(this.answerButton(item,statement));
       this.content.append(card);
     }
   }
@@ -296,22 +351,27 @@ export class QuestionnaireUI{
     const button=qButton(!this.c.fileMode&&map.visibility==='shared'?'Save shared answer':'Save answer',()=>{
       const {rating,note}=qReadAnswer(item.id);
       this.write(['answer',item.id,rating,note],candidate=>changeQuestionnaireAnswer(candidate,item.id,rating,note),()=>{
-        const page=this.session.returnPage;if(page)this.navigate(page);else this.close();
+        const page=this.session.returnPage;if(page)this.navigate(page,null,'questionnaire-change-'+item.id);else this.close();
       });
     },'questionnaire-edit-save');
-    button.className='primary';this.actions.append(button);
+    button.setAttribute('aria-describedby','questionnaire-audience');button.className='primary';this.actions.append(button);
   }
   philosophySection(map){
     this.heading.textContent='Philosophy';
     for(const node of map.philosophyNodes||[]){
       const card=qEl('article','','questionnaire-answer');card.dataset.philosophyNode=node.id;
       if(node.parent===null)card.append(qEl('small','Frame'));
-      card.append(qEl('h3',node.title));
+      const title=qEl('h3',node.title);card.append(title);
       const summary=questionnaireNodeSummary(node);if(summary)card.append(qEl('p',summary));
       if(node.details)card.append(qEl('p',node.details,'questionnaire-note'));
       if(!this.session.readOnly){
-        card.append(qButton(node.parent===null?'Edit frame details':'Edit wording',()=>this.navigate('wording',node.id)));
-        if(node.questionnaireItem)card.append(qButton('Change my answer',()=>{this.session.returnPage='philosophy';this.navigate('answer',node.questionnaireItem);}));
+        const wording=qButton(node.parent===null?'Edit frame details':'Edit wording',()=>this.navigate('wording',node.id),'questionnaire-wording-'+node.id);
+        card.append(wording);
+        if(node.questionnaireItem){
+          const item=PILOT_ITEMS.find(item=>item.id===node.questionnaireItem);
+          card.append(this.answerButton(item,title));
+          qItemControl(wording,'Edit wording',item);wording.setAttribute('aria-describedby',title.id);
+        }
       }
       this.content.append(card);
     }
@@ -326,15 +386,19 @@ export class QuestionnaireUI{
     summary.rows=3;details.rows=5;summary.maxLength=10000;details.maxLength=10000;
     if(node.parent!==null)this.content.append(qField('Title',title,'philosophy-title'));
     this.content.append(qField('Description',summary,'philosophy-summary'),qField('Details',details,'philosophy-details'));
-    this.actions.append(qButton('Save wording',()=>{
+    const save=qButton('Save wording',()=>{
       if(!title.value.trim()){this.alert.textContent='Enter a node title.';title.focus();return;}
       const values={title:title.value.trim(),summary:summary.value.trim(),details:details.value};
-      this.write(['wording',node.id,values],candidate=>Object.assign(candidate.philosophyNodes.find(n=>n.id===node.id),values),()=>this.navigate('philosophy'));
-    },'philosophy-save'));
+      this.write(['wording',node.id,values],candidate=>Object.assign(candidate.philosophyNodes.find(n=>n.id===node.id),values),()=>this.navigate('philosophy',null,'questionnaire-wording-'+node.id));
+    },'philosophy-save');
+    if(node.questionnaireItem)save.setAttribute('aria-describedby','questionnaire-audience');
+    this.actions.append(save);
   }
   async write(intent,mutate,done){
     const c=this.c,s=this.session;
     if(!s||s.busy||s.readOnly||!this.editable(this.map()))return;
+    const trigger=this.dialog.ownerDocument?.activeElement;
+    if(this.alert.parentElement===this.content)this.actions.before(this.alert);
     s.busy=true;this.dialog.setAttribute('aria-busy','true');this.content.inert=true;this.actions.inert=true;this.alert.textContent='Saving…';
     const key=stableJSON(intent);
     const prepare=workspace=>{
@@ -381,6 +445,12 @@ export class QuestionnaireUI{
       s.baseline=stableJSON(this.map());s.dirty=false;s.attempt=null;
       this.refresh();c.presentation?.refresh?.();done();
     }catch(error){if(this.session===s)this.alert.textContent=error.message;}
-    finally{s.busy=false;this.dialog.removeAttribute('aria-busy');if(this.session){this.content.inert=false;this.actions.inert=false;}}
+    finally{
+      s.busy=false;this.dialog.removeAttribute('aria-busy');
+      if(this.session){
+        this.content.inert=false;this.actions.inert=false;
+        if(this.session===s&&this.alert.textContent&&trigger?.isConnected&&this.dialog.contains(trigger))trigger.focus();
+      }
+    }
   }
 }

@@ -21,6 +21,11 @@ export class LibraryUI{
     const section=libEl('section','','library-workspace');section.id='library-workspace';section.hidden=true;
     section.innerHTML='<div class="library-heading"><div><div class="eyebrow">YOUR WORKSPACE</div><h1>Map Library</h1><p>Choose where to begin, or return to a conversation.</p></div><div id="library-create" class="library-actions"></div></div><nav id="library-sections" class="library-sections" aria-label="Library sections"></nav><label for="library-search">Find in this section</label><input id="library-search" type="search" placeholder="Search by map name or person"><div id="library-results" class="library-grid"></div>';
     libUI('editor-main').before(section);
+    this.resultStatus=libEl('p','','visually-hidden');
+    this.resultStatus.id='library-result-status';
+    this.resultStatus.setAttribute('role','status');
+    libUI('library-search').setAttribute('aria-controls','library-results');
+    libUI('library-search').after(this.resultStatus);
     this.sections=libUI('library-sections');
     for(const [key,label]of [['maps','My maps'],['comparisons','Comparisons & arguments'],['pods','Pods'],['definitions','Philosophy']])libUI('library-sections').append(libButton(label,()=>this.open(key),`library-section-${key}`));
     libUI('library-search').oninput=()=>{
@@ -39,6 +44,7 @@ export class LibraryUI{
     libUI('library-create').append(this.createMapButton,this.createComparisonButton);
     const tabs=document.querySelector('.mode-tabs');tabs.prepend(libUI('discover-mode'));libUI('comparison-mode').textContent='Comparisons';
     const shell=libEl('section','','comparison-context');shell.id='comparison-context';shell.hidden=true;
+    shell.setAttribute('aria-labelledby','comparison-context-title');
     shell.innerHTML='<div class="context-heading"><button id="comparison-library" type="button">← Comparisons</button><div class="comparison-context-copy"><h1 id="comparison-context-title"><span id="comparison-identity-a" class="comparison-identity" data-side="a"><strong>Choose a map</strong><small>First source</small></span><span class="comparison-between">with</span><span id="comparison-identity-b" class="comparison-identity" data-side="b"><strong>Choose a map</strong><small>Second source</small></span></h1><p id="comparison-context-question"></p></div><span id="comparison-context-state" role="status"></span><div id="comparison-view-modes" class="view-modes" role="group" aria-label="Earlier comparison views"></div></div>';
     libUI('comparison-workspace').before(shell);
     const setup=libEl('section','','comparison-map-setup');setup.id='comparison-map-setup';setup.setAttribute('aria-label','Choose comparison maps');
@@ -378,13 +384,42 @@ export class LibraryUI{
     host.append(links);
   }
   render(){
+    this.renderContent();
+    const host=libUI('library-results');
+    if(!host||this.c.mode!=='library')return;
+    // Give repeated controls their map, owner and audience as context. Use
+    // local element IDs so arbitrary map names never become selectors.
+    const cards=host.querySelectorAll('.library-card');
+    cards.forEach((card,index)=>{
+      const label=card.querySelector('h2');
+      if(!label)return;
+      label.id='library-title-'+index;
+      card.setAttribute('aria-labelledby',label.id);
+      const ids=[label.id];
+      const owner=card.querySelector('.library-owners')||card.querySelector('p');
+      if(owner){owner.id='library-byline-'+index;ids.push(owner.id);}
+      const badge=card.querySelector('.library-visibility');
+      if(badge){badge.id='library-visibility-'+index;ids.push(badge.id);}
+      for(const button of card.querySelectorAll('button'))button.setAttribute('aria-describedby',ids.join(' '));
+    });
+    let message='';
+    if(this.query&&!this.home){
+      const count=this.browsing&&this.discoveryView==='compass'
+        ?this.plottedCount
+        :cards.length-Number(!this.browsing&&this.section==='definitions');
+      message=count===0?'No matches':count===1?'1 match':count+' matches';
+    }
+    if(this.resultStatus.textContent!==message)this.resultStatus.textContent=message;
+  }
+  renderContent(){
     const host=libUI('library-results');
     if(!host)return;
     const ws=this.c.workspace,section=libUI('library-workspace'),actions=libUI('library-create');
     if(this.c.mode==='library')this.c.updateTopNavigation();
     const headings={maps:'My maps',comparisons:'Comparisons',pods:'Pods',definitions:'Philosophy bank'};
     const title=this.home?'Map Library':this.browsing?'Explore maps':headings[this.section];
-    section.querySelector('h1').textContent=title;
+    const heading=section.querySelector('h1');
+    if(heading.textContent!==title)heading.textContent=title;
     const search=libUI('library-search'),nav=this.sections;
     section.classList.toggle('is-home',this.home);
     section.classList.toggle('is-exploring',this.browsing);
@@ -461,7 +496,7 @@ export class LibraryUI{
     host.append(heading);
     const actor=this.c.account?.actor?.id||this.c.participation.actorId;
     const maps=this.c.workspace.maps.filter(m=>!m.unavailable&&!m.deletedAt&&m.visibility==='shared'&&(m.ownerId!==actor||m.questionnaire?.status==='submitted')&&this.matches(`${m.name} ${this.name(m)}`)).sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base',numeric:true})||this.name(a).localeCompare(this.name(b),'en')||a.id.localeCompare(b.id));
-    if(this.discoveryView==='compass'){renderCompassDiscovery(host,this,maps);return;}
+    if(this.discoveryView==='compass'){this.plottedCount=renderCompassDiscovery(host,this,maps);return;}
     for(const map of maps){
       const card=this.card(map.name,`By ${this.name(map)}`,()=>this.readSharedMap(map.id),'View map');
       card.dataset.map=map.id;card.querySelector('button').dataset.returnKey='view:'+map.id;
@@ -477,7 +512,11 @@ export class LibraryUI{
     const map=this.c.workspace.maps.find(m=>m.id===id&&!m.unavailable);if(!map){this.open('maps');this.c.message('This map is unavailable.');return false;}
     if(!this.c.canEditMap(map))return this.openSource(id,nodeId);
     if(!this.c.editor.beforeLeave()||!this.c.showMode('individual'))return false;
-    this.c.captureActive();this.c.loadMap(id);this.c.showMode('individual');this.c.populateMaps();this.c.updateNavigation();if(nodeId&&map.nodes.some(n=>n.id===nodeId)){if(edit)this.c.editor.focusNode(nodeId);else this.c.editor.outlineAction(nodeId,'select');}this.route({map:id,...(nodeId?{node:nodeId}:{})});return true;
+    this.c.captureActive();this.c.loadMap(id);this.c.showMode('individual');this.c.populateMaps();this.c.updateNavigation();
+    if(nodeId&&map.nodes.some(n=>n.id===nodeId)){
+      if(edit)this.c.editor.focusNode(nodeId);else this.c.editor.outlineAction(nodeId,'select');
+    }else if(document.activeElement!==libUI('map-select'))libUI('map-heading').focus();
+    this.route({map:id,...(nodeId?{node:nodeId}:{})});return true;
   }
   openSource(id,nodeId=null,{citation=null,origin=null,from=this.captureLocation()}={}){
     if(!this.c.workspace.maps.some(m=>m.id===id&&!m.unavailable&&!m.deletedAt)){

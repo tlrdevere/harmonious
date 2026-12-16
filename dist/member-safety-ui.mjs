@@ -22,11 +22,14 @@ export function installMemberSafety(account,menu){
     if(!record||(node?record.visibility!=='shared'||record.unavailable:record.status!=='active'))return;
     const id=node?record.ownerId:record.authorId;
     if(!id||id===account.actor.id)return;
+    const person=c.workspace.participants.find(p=>p.id===id);
+    if(!person)return;
     const action=button('Report or block',()=>{
-      const person=c.workspace.participants.find(p=>p.id===id);
-      if(person&&person.id!==account.actor?.id)open(person,target);
+      const current=c.workspace.participants.find(p=>p.id===id);
+      if(current&&id!==account.actor?.id)open(current,target);
     });
     action.className='member-safety-action text-button';
+    action.setAttribute('aria-label','Report or block · '+(node?'Node':'Message')+' by '+person.name);
     action.setAttribute('aria-haspopup','dialog');
     host.append(action);
   }
@@ -37,11 +40,21 @@ export function installMemberSafety(account,menu){
     const close=button('Close',()=>dialog.close(),'safety-close'),content=el('div','','safety-content');
     const status=el('p','','safety-status');
     dialog.className='account-settings-dialog';dialog.setAttribute('aria-labelledby',title.id);
+    title.textContent=member?'Report or block':'Safety';
     title.tabIndex=-1;title.autofocus=true;status.tabIndex=-1;status.setAttribute('role','status');
+    header.setAttribute('role','presentation');
     header.append(title,close);dialog.append(header,status,content);document.body.append(dialog);
     let busy=false,submitted=false;
-    dialog.onclose=()=>dialog.remove();
-    dialog.oncancel=event=>{if(busy)event.preventDefault();};
+    // A long name or enlarged text can fill a short viewport. Only pin
+    // compact headers and reserve their space for keyboard scrolling.
+    const resize=new ResizeObserver(()=>{
+      const pinned=header.offsetHeight<dialog.clientHeight/3;
+      header.style.position=pinned?'sticky':'static';
+      dialog.style.scrollPaddingTop=(pinned?header.offsetHeight+8:8)+'px';
+    });
+    resize.observe(header);resize.observe(dialog);
+    dialog.onclose=()=>{resize.disconnect();dialog.remove();};
+    dialog.oncancel=event=>{if(close.disabled)event.preventDefault();};
     dialog.showModal();
     const current=()=>dialog.open&&c.ready&&account.actor?.id===actorId&&account.facilitator?.epoch===epoch&&!account.facilitator?.context;
     const clean=()=>!account.saving&&!account.loading&&!account.blocked&&!c.workspaceDirty&&!c.editor.hasDraft()&&!c.comparisonDirty&&!c.discussion?.dirty&&!c.argument?.dirty&&!c.library.definitions?.dirty;
@@ -68,7 +81,7 @@ export function installMemberSafety(account,menu){
       }
     }
     function blockButton(person){
-      return button('Block…',()=>confirmBlock(person,true,member?choices:manage),'safety-block');
+      return button('Block…',event=>confirmBlock(person,true,event.currentTarget),'safety-block');
     }
     function choices(){
       const item=target.kind==='node'?'node':'message';
@@ -78,7 +91,11 @@ export function installMemberSafety(account,menu){
         el('p','Blocking stops contact across all maps. You can block someone without making a report.'),
         actions(button(settings.reporting?'Report':'Prepare report',()=>compose(),'safety-report'),blockButton(member)));
     }
-    function confirmBlock(person,blocked,back){
+    function confirmBlock(person,blocked,opener){
+      // Keep the previous screen, including a member search or unsent
+      // report, so cancelling returns keyboard users to their exact place.
+      const previous=title.textContent,controls=[...content.children];
+      const back=()=>{page(previous,...controls);opener.focus();};
       const label=blocked?'Block':'Unblock';
       const confirm=primary(label,()=>{
         if(!clean())return notify('Finish or cancel your current edit and wait for it to save before changing this setting.');
@@ -91,9 +108,10 @@ export function installMemberSafety(account,menu){
           location.reload();
         },true);
       },blocked?'safety-confirm-block':'safety-confirm-unblock');
+      confirm.setAttribute('aria-describedby','safety-title safety-effect safety-exceptions');
       page(label+' '+person.name+'?',
-        el('p',blocked?'You’ll stop seeing each other’s maps, conversations and alerts. Neither of you can start a comparison, reply or co-sign with the other.':'You may see each other’s shared maps and earlier conversations again. If either person still has a block in place, it remains in effect.'),
-        el('p',blocked?'Copies and downloads stay available. The admin can still inspect shared maps and submitted reports. Any facilitation between you will end.':'Earlier alerts won’t return as unread. Facilitator access needs fresh permission.'),
+        el('p',blocked?'You’ll stop seeing each other’s maps, conversations and alerts. Neither of you can start a comparison, reply or co-sign with the other.':'You may see each other’s shared maps and earlier conversations again. If either person still has a block in place, it remains in effect.','safety-effect'),
+        el('p',blocked?'Copies and downloads stay available. The admin can still inspect shared maps and submitted reports. Any facilitation between you will end.':'Earlier alerts won’t return as unread. Facilitator access needs fresh permission.','safety-exceptions'),
         el('p',blocked&&settings.reporting&&!submitted?'If you want to report an item, do that before blocking. Your map library will reopen.':'Your map library will reopen.'),actions(button('Cancel',back),confirm));
     }
     function compose(previous={}){
@@ -101,10 +119,17 @@ export function installMemberSafety(account,menu){
       const prompt=el('option','Choose a reason');prompt.value='';reason.append(prompt);
       for(const label of ['Harassment','Threats','Private information','Spam','Other'])reason.append(el('option',label));
       reason.value=previous.reason||'';note.value=previous.note||'';note.maxLength=500;note.rows=3;
-      const why=el('label','Reason');why.htmlFor=reason.id;
+      const why=el('label','Reason');why.htmlFor=reason.id;reason.required=true;
+      const error=el('p','Choose a reason first.','safety-reason-error');error.hidden=true;
+      reason.onchange=()=>{
+        if(reason.value){error.hidden=true;reason.removeAttribute('aria-invalid');reason.removeAttribute('aria-describedby');}
+      };
       const details=el('label','Additional context (optional, 500 characters)');details.htmlFor=note.id;
       const review=primary('Preview report',()=>{
-        if(!reason.value){notify('Choose a reason first.');reason.focus();return;}
+        if(!reason.value){
+          error.hidden=false;reason.setAttribute('aria-invalid','true');reason.setAttribute('aria-describedby',error.id);
+          reason.focus();return;
+        }
         const input={target,reason:reason.value,note:note.value};
         run(()=>request('preview',input),data=>{
           if(data.evidence?.author?.id!==member.id)return notify('This item changed. Refresh your maps.');
@@ -112,7 +137,7 @@ export function installMemberSafety(account,menu){
         });
       },'safety-preview');
       page('Prepare report',el('p','Leave out unnecessary private details. Harmonious uses your note to prepare the preview. '+(settings.reporting?'Only submit when you’re ready for review.':'Submitting reports is currently off.')),
-        why,reason,details,note,actions(button('Back',choices),review));
+        why,error,reason,details,note,actions(button('Back',choices),review));
     }
     function evidenceCard(evidence,preview=false){
       const card=el('article','',preview?'safety-evidence':'');card.className='safety-evidence';
@@ -136,17 +161,20 @@ export function installMemberSafety(account,menu){
           page('Report sent',el('p','Your report is in the admin’s private inbox. You can also block '+member.name+'.'),actions(blockButton(member)));
           notify('Report submitted.');
         },true);
+      const submit=primary(direct?'Send directly to '+evidence.author.name:'Submit report',send,'safety-submit');
+      submit.setAttribute('aria-describedby',direct?'safety-recipient safety-disclosure':'safety-recipient');
       if(direct){
-        controls.append(primary('Check recipient',()=>{
+        const check=primary('Check recipient',()=>{
           page('Send directly to the person you’re reporting?',
-            el('strong',evidence.author.name+' is the Harmonious admin and the only recipient.'),
-            el('p','They will see your display name, account ID, the item, your reason and any note. No one else will review it.'),
+            el('strong',evidence.author.name+' is the Harmonious admin and the only recipient.','safety-recipient'),
+            el('p','They will see your display name, account ID, the item, your reason and any note. No one else will review it.','safety-disclosure'),
             el('p','You can close this window or block them without sending anything.'),
-            actions(button('Back',()=>preview(input,data)),blockButton(member),primary('Send directly to '+evidence.author.name,send,'safety-submit')));
-        },'safety-check-recipient'));
-      }else if(enabled)controls.append(primary('Submit report',send,'safety-submit'));
+            actions(button('Back',()=>preview(input,data)),blockButton(member),submit));
+        },'safety-check-recipient');
+        check.setAttribute('aria-describedby','safety-recipient');controls.append(check);
+      }else if(enabled)controls.append(submit);
       page('Preview report',el(direct?'strong':'p',direct?'You’re reporting the admin. The person you’re reporting would receive this directly, including your identity.':
-        enabled?'Only the Harmonious admin will receive this report. It includes both display names and the item and account IDs.':'The admin can’t receive this report. This preview won’t be submitted.'),
+        enabled?'Only the Harmonious admin will receive this report. It includes both display names and the item and account IDs.':'The admin can’t receive this report. This preview won’t be submitted.','safety-recipient'),
         evidenceCard(evidence,true));
       if(enabled)content.append(el('p','Reports leave the inbox after 30 days, when removed or when either account closes. This service is not for emergencies.'));
       content.append(controls);
@@ -155,6 +183,7 @@ export function installMemberSafety(account,menu){
       // Search only the names and shared maps already visible to this account.
       const section=el('details'),label=el('label','Member name'),search=el('input','','safety-search');
       const count=el('p'),results=el('div','','safety-matches');
+      search.setAttribute('aria-controls',results.id);
       count.setAttribute('role','status');label.htmlFor=search.id;search.type='search';search.autocomplete='off';
       section.append(el('summary','Block a member'),label,search,count,results);
       search.oninput=()=>{
@@ -162,11 +191,11 @@ export function installMemberSafety(account,menu){
         count.textContent='';results.replaceChildren();
         if(!query)return;
         const people=c.workspace.participants.filter(p=>p.id!==actorId&&p.name.toLowerCase().includes(query));
-        if(!people.length)count.textContent='No matching members.';
+        count.textContent=people.length===1?'1 matching member.':people.length?people.length+' matching members.':'No matching members.';
         if(people.length>10)count.textContent='Showing 10 matches. Enter more of the name to narrow the list.';
         for(const person of people.slice(0,10)){
           const shared=c.workspace.maps.find(m=>m.ownerId===person.id&&!m.unavailable&&m.visibility==='shared');
-          const info=el('div'),b=button('Block…',()=>confirmBlock(person,true,manage));
+          const info=el('div'),b=button('Block…',()=>confirmBlock(person,true,b));
           const detail=shared?.name||'Account ending in '+person.id.slice(-6);
           info.append(el('strong',person.name),el('p',detail));
           b.setAttribute('aria-label','Block '+person.name+' · '+detail);
@@ -181,7 +210,7 @@ export function installMemberSafety(account,menu){
         status.textContent='';
         if(!data.blockedMembers.length)content.append(el('p','You haven’t blocked anyone.'));
         for(const person of data.blockedMembers){
-          const b=button('Unblock…',()=>confirmBlock(person,false,manage));b.className='safety-unblock';
+          const b=button('Unblock…',()=>confirmBlock(person,false,b));b.className='safety-unblock';
           b.setAttribute('aria-label','Unblock '+person.name);content.append(actions(el('strong',person.name),b));
         }
         content.append(memberSearch(),el('p','Choose Report or block on a shared node or a conversation entry. To silence alerts for just one comparison, use Mute in Activity.'));
@@ -189,7 +218,7 @@ export function installMemberSafety(account,menu){
           moderationButton({el,button,actions,run,request,page,content,status,manage})));
       });
     }
-    function queue(after=null){
+    function queue(after=null,returnId=null){
       page('Review reports',after?button('First page',()=>queue()):button('Back',manage));
       run(()=>request('queue',after?{after}:{}),data=>{
         status.textContent='';
@@ -201,11 +230,14 @@ export function installMemberSafety(account,menu){
             const confirm=primary(item.direct?'Acknowledge and remove':'Resolve and remove',()=>run(()=>request(item.direct?'acknowledge':'resolve',{id:item.id}),()=>{
               page('Report removed',button('Return to queue',()=>queue(after)));
             },true),'safety-confirm-resolve');
-            page(item.direct?'Acknowledge this report about you?':'Resolve this report?',el('p','This permanently removes the report. It won’t change either account or send a message.'),
-              evidenceCard(item.evidence),actions(button('Cancel',()=>queue(after)),confirm));
+            confirm.setAttribute('aria-describedby','safety-removal');
+            page(item.direct?'Acknowledge this report about you?':'Resolve this report?',el('p','This permanently removes the report. It won’t change either account or send a message.','safety-removal'),
+              evidenceCard(item.evidence),actions(button('Cancel',()=>queue(after,item.id)),confirm));
           });
           resolve.className='safety-resolve';
+          resolve.setAttribute('aria-label',resolve.textContent+' '+item.evidence.reason+' report by '+item.evidence.reporter.name+' about '+item.evidence.author.name);
           card.append(el('p',new Date(item.createdAt).toLocaleString()),resolve);content.append(card);
+          if(item.id===returnId)queueMicrotask(()=>{if(current())resolve.focus();});
         }
         if(data.more){
           const {id,createdAt}=data.items.at(-1);

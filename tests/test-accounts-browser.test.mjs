@@ -30,8 +30,20 @@ try{
  await organizer.locator('.account-menu > summary').click();await organizer.getByRole('button',{name:'Test accounts',exact:true}).click();const modal=organizer.getByRole('dialog',{name:'Test accounts'});await modal.getByText('No test accounts yet.',{exact:true}).waitFor();
  await modal.getByLabel('Display name',{exact:true}).fill('Pilot One');await modal.getByLabel('Username',{exact:true}).fill('pilot01');await modal.getByRole('button',{name:'Create test account',exact:true}).click();await modal.getByText('Ready to share with this tester.',{exact:true}).waitFor();assert.equal(creates,1);
  const credentials=await modal.getByLabel('Test account login details').inputValue(),password=credentials.match(/Password: (.+)/)[1];assert.match(credentials,/Username: pilot01/);assert.match(credentials,/Sign in.*Use a test account/);assert(!credentials.includes('email'));await organizer.screenshot({path:'build/design-review/test-accounts-admin.png'});
+ // Never land directly in a generated password or lose the identity
+ // associated with a reset button at narrow widths.
+ assert(await modal.locator('.test-account-credentials h3').evaluate(el=>el===document.activeElement));
+ await organizer.setViewportSize({width:320,height:420});
+ assert(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth));
+ const row=modal.locator('.test-account-row');
+ assert(await row.locator('span').evaluate(el=>el.offsetWidth>100));
+ for(const button of await row.getByRole('button').all()){
+  assert.match(await button.evaluate(el=>document.getElementById(el.getAttribute('aria-describedby')).textContent),/Pilot One.*pilot01/);
+ }
  await tester.goto(origin);await tester.locator('#home-signin').click();
  await tester.getByRole('button',{name:'Use a test account',exact:true}).click();assert.equal(await tester.locator('#account-email-form').isVisible(),false);await tester.getByLabel('Test username',{exact:true}).fill('PILOT01');await tester.getByLabel('Password',{exact:true}).fill('wrong');await tester.getByRole('button',{name:'Sign in with test account'}).click();await tester.getByText('The test username or password is incorrect.',{exact:true}).waitFor();
+ assert.equal(await tester.evaluate(()=>document.activeElement.id),'test-password');
+ assert.equal(await tester.locator('#test-password').getAttribute('aria-describedby'),'test-signin-error');
  await tester.getByLabel('Password',{exact:true}).fill(password);await tester.getByRole('button',{name:'Sign in with test account'}).click();await tester.locator('#account-display').getByText('Pilot One',{exact:true}).waitFor();await tester.reload();await tester.locator('#account-display').getByText('Pilot One',{exact:true}).waitFor();await tester.locator('.account-menu > summary').click();assert.equal(await tester.getByRole('button',{name:'Test accounts',exact:true}).isVisible(),false);assert.equal((await tester.request.get(origin+'/api/admin/test-accounts')).status(),403);
  await tester.getByRole('button',{name:'Sign out',exact:true}).click();await tester.locator('#home-signin').click();await tester.getByRole('button',{name:'Use a test account',exact:true}).waitFor();
  organizer.once('dialog',d=>d.accept());await modal.getByRole('button',{name:'Reset password',exact:true}).click();await modal.getByText('Ready to share with this tester.',{exact:true}).waitFor();const replacement=(await modal.getByLabel('Test account login details').inputValue()).match(/Password: (.+)/)[1];assert.notEqual(replacement,password);

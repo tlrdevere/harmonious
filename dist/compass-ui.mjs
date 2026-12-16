@@ -52,6 +52,7 @@ function plotGroups(groups,onSelect,selectedKey,selectedPoint=null){
 
 export function renderCompassDiscovery(host,library,maps){
   const panel=element('section','','compass-discovery');
+  panel.append(element('h2','U.S. pilot political compass','visually-hidden'));
   const points=[],byMap=new Map();
   for(const map of maps){
     if(map.unavailable||map.deletedAt||map.visibility!=='shared'||map.questionnaire?.version!==PILOT_VERSION||map.questionnaire.status!=='submitted')continue;
@@ -91,7 +92,9 @@ export function renderCompassDiscovery(host,library,maps){
     if(!entry){showChoices(points);return;}
     const {map,point,answers,score}=entry,key=pointKey(point),group=groups.get(key);
     library.compassSelected=id;library.compassPoint=group.length>1?key:null;
-    const title=element('h3',map.name);detail.replaceChildren(title,element('p','By '+library.name(map)));
+    const title=element('h3',map.name),owner=element('p','By '+library.name(map));
+    owner.id='compass-map-owner';title.setAttribute('aria-describedby',owner.id);
+    detail.replaceChildren(title,owner);
     detail.append(element('p','Economic '+coordinate(score.x)+' · Social '+coordinate(score.y),'compass-coordinates'),
       element('p','Coverage: economic '+score.xCount+'/3 · social '+score.yCount+'/3','field-help'));
     const open=button('Open worldview map',()=>library.readSharedMap(id),'compass-view:'+id);
@@ -126,4 +129,5 @@ export function renderCompassDiscovery(host,library,maps){
   if(byMap.has(library.compassSelected))showMap(library.compassSelected);
   else if(group?.length>1)showChoices(group,true);
   else showChoices(points);
+  return points.length;
 }

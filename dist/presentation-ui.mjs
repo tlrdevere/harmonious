@@ -5,7 +5,7 @@ const presentationEl=(tag,cls='')=>{const e=document.createElement(tag);e.classN
 export class PresentationUI{
  constructor(c){
   this.c=c;this.homes=new Map();this.views=new Map();this.cameras=new Map();this.scrolls=new Map();
-  this.controls=presentationEl('div','presentation-switch');this.controls.setAttribute('role','group');this.controls.setAttribute('aria-label','Workspace presentation');
+  this.controls=presentationEl('nav','presentation-switch');this.controls.setAttribute('aria-label','Workspace presentation');
   for(const value of ['canvas','outline']){const b=presentationEl('button');b.type='button';b.id='presentation-'+value;b.textContent=value==='canvas'?'Canvas':'Outline';b.onclick=()=>this.set(value);this.controls.append(b);}
   document.getElementById('workspace-message').after(this.controls);
   for(const [kind,anchor]of [['map','viewport'],['source','reference-canvas'],['pod','pod-canvas'],['comparison','compare-canvas']]){const host=presentationEl('section','outline-workspace');host.id='outline-'+kind;host.hidden=true;host.setAttribute('aria-label',kind==='comparison'?'Comparison outline':kind+' outline');document.getElementById(anchor).after(host);this.views.set(kind,kind==='comparison'?new ComparisonOutlineUI(c,host):new MapOutlineUI(c,host,kind));}

@@ -15,7 +15,15 @@ export class DefinitionsUI{
   actor(){return this.c.account?.actor?.id||this.c.participation.actorId||this.c.workspace.participants[0]?.id;}
   own(){return (this.c.workspace.definitions||[]).filter(d=>d.authorId===this.actor());}
   close(){if(this.dirty&&!confirm('Discard this unsaved philosophy draft?'))return;this.dirty=false;this.dialog.close();}
-  shell(title){this.dialog.replaceChildren();const h=defEl('header');h.append(defEl('h2',title),defButton('Close',()=>this.close()));this.dialog.append(h);if(!this.dialog.open)this.dialog.showModal();this.dirty=false;}
+  shell(title){
+    const header=defEl('header'),heading=defEl('h2',title);
+    heading.id='philosophy-dialog-title';heading.tabIndex=-1;
+    this.dialog.setAttribute('aria-labelledby',heading.id);
+    header.append(heading,defButton('Close',()=>this.close()));
+    this.dialog.replaceChildren(header);
+    if(!this.dialog.open)this.dialog.showModal();
+    this.dialog.scrollTop=0;heading.focus({preventScroll:true});this.dirty=false;
+  }
   error(e){let p=this.dialog.querySelector('[role=alert]');if(!p){p=defEl('p');p.setAttribute('role','alert');this.dialog.append(p);}p.textContent=e.message;}
   changed(){this.dirty=false;this.c.markDirty();this.c.library.render();if(this.c.mode==='compare')this.c.renderComparison();}
   render(host,query=''){

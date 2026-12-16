@@ -61,6 +61,13 @@ try{
  const verify=async(page,code='123456')=>{await page.locator('#account-code').fill(code);await page.locator('#account-verify').click();};
  const signout=async page=>{await page.locator('.account-menu > summary').click();await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.locator('#home-signin').click();await ready(page);};
  const noOverflow=async page=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'The authentication gate must fit the viewport.');
+ const focusedWithError=async(field,errorId)=>{
+  assert(await field.evaluate((el,id)=>{
+   const error=document.getElementById(id),bounds=error.getBoundingClientRect();
+   return el===document.activeElement&&el.getAttribute('aria-describedby').split(' ').includes(id)&&
+    !!error.textContent&&bounds.top>=0&&bounds.bottom<=innerHeight;
+  },errorId),'Keep failed input and its explanation together in the keyboard path.');
+ };
  const chooseFromHome=async(page,choice)=>{
   await page.locator('#home-'+choice).click();
   if(choice==='questionnaire')await page.locator('#chooser-continue').click();
@@ -103,6 +110,7 @@ try{
  });
  await entry.goto(origin);
  await entry.getByText('Temporarily unavailable.',{exact:true}).first().waitFor();
+ assert.equal(await entry.locator('#home-retry').getAttribute('aria-describedby'),'home-status');
  await entry.locator('#home-retry').click();await entry.locator('#home-intro').waitFor();
  assert.equal(await entry.locator('#account-challenge button').count(),0);
  await entry.locator('#home-signin').click();
@@ -113,7 +121,11 @@ try{
  assert(await entry.locator('#account-use-code').isDisabled());
  await entry.locator('#home-back').click();await chooseFromHome(entry,'questionnaire');
  await checkSignup(entry,'invite');
- await entry.getByRole('button',{name:'Complete test challenge'}).click();
+ await entry.getByRole('button',{name:'Complete test challenge'}).press('Enter');
+ await entry.keyboard.press('Tab');
+ assert.equal(await entry.evaluate(()=>document.activeElement.id),'account-send','The next stop after a challenge should be the action it enabled.');
+ await entry.locator('#account-name').fill('   ');await entry.locator('#account-send').press('Enter');
+ assert.equal(await entry.evaluate(()=>document.activeElement.id),'account-name');
  assert(await entry.locator('#account-send').isEnabled());await entry.close();
 
  const page=await makePage();await page.goto(origin+'/#map='+map.id+'&node=status&layout=outline');await ready(page);
@@ -136,6 +148,17 @@ try{
  // Recover a code after a reload. No email or code is stored by the client.
  const recovery=await makePage(320);
  await recovery.goto(origin+'/#map='+map.id+'&node=status&layout=outline');await ready(recovery);
+ // A short viewport leaves room for the field and its error, even with
+ // the submit controls and general status below the fold.
+ await recovery.setViewportSize({width:320,height:340});
+ await recovery.route('**/api/auth/code',route=>route.fulfill({status:503,json:{error:'Temporary delivery problem.'}}),{times:1});
+ const emailBox=recovery.locator('#account-email');
+ await emailBox.fill(existing.email);await emailBox.press('Enter');
+ await recovery.getByText('Temporary delivery problem.',{exact:true}).waitFor();
+ await focusedWithError(emailBox,'account-email-error');
+ await recovery.keyboard.press('Tab');
+ assert.equal(await recovery.evaluate(()=>document.activeElement.id),'account-send');
+ await recovery.setViewportSize({width:320,height:950});
  await send(recovery,existing.email);const sentBeforeReload=sends.length;
  await recovery.reload();await ready(recovery);
  const address=recovery.locator('#account-email'),useCode=recovery.locator('#account-use-code'),code=recovery.locator('#account-code');
@@ -154,13 +177,17 @@ try{
  // through a failed resend and enforce the wait for keyboard submissions too.
  await recovery.route('**/api/auth/verify',route=>route.fulfill({status:429,json:{error:'Please wait before trying another code.',retryAfterSeconds:120}}),{times:1});
  await verify(recovery);await recovery.locator('#account-verify-wait').waitFor();
+ await focusedWithError(code,'account-code-error');
  const retry=recovery.locator('#account-verify'),resend=recovery.locator('#account-resend');
  assert(await retry.isDisabled());assert(await resend.isEnabled());
  await recovery.route('**/api/auth/code',route=>route.fulfill({status:429,json:{error:'Please wait before requesting another code.',retryAfterSeconds:180}}),{times:1});
  await resend.press('Enter');await recovery.locator('#account-code-wait').waitFor();
  assert.equal(await code.inputValue(),'123456');await noOverflow(recovery);
  const beforeRetry=verifies.length;
+ const destination=await recovery.locator('#account-code-destination').evaluateHandle(el=>el.firstChild);
  await recovery.clock.fastForward(61000);assert(await retry.isDisabled());assert(await resend.isDisabled());
+ assert(await destination.evaluate(node=>node.isConnected),'Timer ticks keep the code field description intact.');
+ await destination.dispose();
  await recovery.locator('#account-code-form').evaluate(form=>form.requestSubmit());
  await recovery.clock.fastForward(61000);assert(await retry.isEnabled());assert(await resend.isDisabled());
  assert.equal(verifies.length,beforeRetry);
@@ -245,6 +272,9 @@ try{
  assert.equal(await preview.locator('input,select,textarea,[contenteditable=true]').count(),0,'The example accepts no answers');
  await noOverflow(signup);
  assert(await chooser.evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth),'The expanded preview fits the 320px dialog');
+ const largeText=await signup.addStyleTag({content:'html{font-size:200% !important}'});
+ assert(await chooser.evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth),'The heading and Close control fit with a doubled root font.');
+ await largeText.evaluate(style=>style.remove());
  await signup.keyboard.press('Escape');await chooser.waitFor({state:'hidden'});
  assert.equal(await signup.evaluate(()=>document.activeElement.id),'home-questionnaire');
  await signup.locator('#home-questionnaire').click();await chooser.locator('#chooser-blank').click();

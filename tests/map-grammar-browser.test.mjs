@@ -32,7 +32,37 @@ try{
   const saved=()=>page.waitForFunction(()=>document.getElementById('storage-status')?.textContent.includes('All changes saved'));
   const data=async()=>((await view(store,alice)).workspace.maps.find(m=>m.id===map.id));
   const choose=async id=>{const button=page.locator(`#cards .node[data-id="${id}"] .node-main`);await button.focus();await page.keyboard.press('Enter');};
-  await page.goto(origin+'/#map='+map.id);await page.locator('#editor-main').waitFor();await page.locator('#all').click();await choose(claim.id);
+  await page.goto(origin+'/#map='+map.id);await page.locator('#editor-main').waitFor();await page.locator('#all').click();
+  const canvas=page.locator('#viewport'),claimCard=page.locator(`#cards .node[data-id="${claim.id}"] .node-main`);
+  const isFocused=locator=>locator.evaluate(el=>el===document.activeElement);
+  const visibleFocus=()=>canvas.evaluate(el=>{
+    const bounds=el.getBoundingClientRect(),rect=document.activeElement.getBoundingClientRect();
+    return el.contains(document.activeElement)&&document.activeElement.matches(':focus-visible')&&!el.scrollTop&&!el.scrollLeft&&
+      rect.left>=bounds.left&&rect.top>=bounds.top&&rect.right<=bounds.right&&rect.bottom<=bounds.bottom;
+  });
+  await canvas.focus();
+  const fitZoom=await page.locator('#zoom').innerText();
+  for(const modifier of ['ctrlKey','metaKey'])await canvas.dispatchEvent('keydown',{key:'-',[modifier]:true});
+  assert.equal(await page.locator('#zoom').innerText(),fitZoom,'Browser shortcuts leave map zoom alone');
+  for(const key of ['ArrowRight','ArrowLeft']){
+    await canvas.focus();
+    for(let i=0;i<25;i++)await page.keyboard.press(key);
+    await page.keyboard.press('Tab');
+    assert(await page.locator('#world .map-edge-hit:focus').count());
+    assert(await visibleFocus(),'Keyboard focus reveals the offscreen connection without scrolling away map controls');
+    for(let i=0;i<6&&!await page.locator('#cards .node-main:focus').count();i++)await page.keyboard.press('Tab');
+    assert(await page.locator('#cards .node-main:focus').count());
+    assert(await visibleFocus(),'An offscreen card comes into view when reached with Tab');
+    await canvas.focus();await page.keyboard.press('f');
+    await page.evaluate(()=>new Promise(requestAnimationFrame));
+  }
+  const menuEdit=page.locator('.on-map-actions').getByRole('button',{name:'Edit',exact:true});
+  await choose(claim.id);
+  assert(await isFocused(menuEdit),'Keyboard activation enters the node actions immediately');
+  assert.equal(await claimCard.getAttribute('aria-current'),'true');
+  await page.keyboard.press('Tab');assert(await isFocused(page.locator('.on-map-actions .primary')));
+  await page.keyboard.press('Escape');assert(await isFocused(claimCard),'Escape returns to the active node');
+  await page.keyboard.press('Space');assert(await isFocused(menuEdit));
   assert.equal(await page.locator('#relation-view').inputValue(),'all','Additional connections are visible by default');
   assert.equal(await page.locator('#cards .node-meta').count(),0,'Own-map cards have no redundant kind or author footer');
   assert.equal(await page.locator('#inspector').isVisible(),false,'Selection opens the on-map menu without automatically opening the panel');
@@ -48,8 +78,13 @@ try{
   assert(await face.isVisible());assert.equal(await page.locator('#inspector').isVisible(),false,'Edit expands the node face and keeps the optional reading panel closed');
   assert(await face.locator('#edit-form').isVisible());assert(await page.locator('#title').evaluate(el=>el===document.activeElement),'Editing focuses the title immediately');
   assert.equal(await face.locator('details').evaluate(el=>el.open),false,'Supporting details start collapsed');
+  await page.locator('.account-controls>summary').click();await page.locator('#account-access').click();
+  await page.locator('#account-access-dialog').waitFor();await page.keyboard.press('Escape');
+  await page.locator('#account-access-dialog').waitFor({state:'hidden'});
+  assert(await face.isVisible(),'Closing another dialog must not also close the node editor');
   await page.locator('#summary').fill('Edited directly on the node face.');await page.locator('#edit-form').getByRole('button',{name:'Save changes',exact:true}).click();await saved();
   assert(await face.isVisible(),'Explicit Save changes retains the on-map editor');assert.equal((await data()).nodes.find(n=>n.id===claim.id).summary,'Edited directly on the node face.');
+  assert.equal(await claimCard.evaluate(el=>document.getElementById(el.getAttribute('aria-describedby'))?.textContent),'Edited directly on the node face.');
   await face.locator('details>summary').click();await page.locator('#details').fill('Reasoning entered without losing the active editor.');
   await page.locator('#details').evaluate(el=>{el.focus();el.setSelectionRange(9,9);globalThis.faceInput=el;globalThis.faceForm=el.form;});
   await page.waitForTimeout(1500);await saved();

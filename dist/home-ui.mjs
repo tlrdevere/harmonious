@@ -30,7 +30,7 @@ export class HomeUI{
         </nav>
         <button type="button" id="home-back" hidden>Back to home</button>
       </header>
-      <div class="home-status"><p role="status" id="home-status">Opening Harmonious…</p><button id="home-retry" type="button" hidden>Try again</button></div>
+      <div class="home-status"><p role="status" id="home-status">Opening Harmonious…</p><button id="home-retry" type="button" aria-describedby="home-status" hidden>Try again</button></div>
       <section id="home-intro" aria-labelledby="home-title" hidden>
         <h1 id="home-title">Think together.<br><em>Act together.</em></h1>
         <p><span class="home-step">Map your worldview.</span> <span class="home-step">Exchange ideas with others.</span> <span class="home-step">Build consensus and act.</span></p>

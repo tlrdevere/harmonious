@@ -84,7 +84,12 @@ export class WorkspaceController{
     const mode=this.mode;
     document.querySelector('.map-switcher').hidden=mode!=='individual'||!this.activeMap();
     ui('workspace-nav').hidden=!!this.accountMode&&document.querySelector('.map-switcher').hidden;
-    for(const [name,section]of [['library','library-workspace'],['individual','editor-main'],['compare','comparison-workspace'],['argument','argument-workspace'],['discover','discover-workspace'],['pods','pods-workspace']])ui(section).hidden=mode!==name;
+    for(const [name,section]of [['library','library-workspace'],['individual','editor-main'],['compare','comparison-workspace'],['argument','argument-workspace'],['discover','discover-workspace'],['pods','pods-workspace']]){
+      const panel=ui(section);
+      panel.hidden=mode!==name;
+      if(panel.tagName!=='MAIN')panel.setAttribute('role','main');
+      if(!panel.hidden)ui('skip-workspace').setAttribute('href','#'+section);
+    }
     this.updateTopNavigation();this.questionnaire?.refresh();
     ui('comparison-context').hidden=!['compare','argument'].includes(mode);
     if(['compare','argument'].includes(mode)){this.discussion?.setMode(mode);this.library.context();}
@@ -381,6 +386,15 @@ export class WorkspaceController{
   }
   exploreNode(mapId,nodeId=null){return this.library.openSource(mapId,nodeId);}
   bind(){
+    // The hash already identifies a map, node or conversation. Skipping
+    // repeated controls must leave that route and any unfinished work intact.
+    ui('skip-workspace').onclick=event=>{
+      event.preventDefault();
+      const panel=ui(event.currentTarget.hash.slice(1));
+      const title=['compare','argument'].includes(this.mode)?ui('comparison-context-title'):panel.querySelector('h1');
+      const target=title?.getClientRects().length?title:panel;
+      target.tabIndex=-1;target.focus();
+    };
     ui('elicitation-response').addEventListener('input',()=>{ui('divergence-confirmation').checked=false;});
     ui('shared-question').addEventListener('input',()=>this.renderElicitation(this.workspace.comparisons.find(record=>record.id===this.editingRecord)));
     ui('start-comparison').onclick=()=>this.startComparison();window.addEventListener('hashchange',event=>this.changeRoute(event));
@@ -418,7 +432,9 @@ export class WorkspaceController{
         }
         else map=createOwnedMap(this.workspace,{name,ownerId:ui('map-owner-input').value,personName:person,mapType:ui('map-type-input').value,fromMapId:pilot?null:ui('map-start-input').value||null});
         if(pilot)startQuestionnaire(map);
-        this.comparisonDirty=false;this.participation.actorId=map.ownerId;this.loadMap(map.id);this.showMode('individual');this.populateMaps();this.library.route({map:map.id});this.markDirty();ui('map-dialog').close();if(pilot)this.questionnaire.open(map.id);
+        this.comparisonDirty=false;this.participation.actorId=map.ownerId;this.loadMap(map.id);this.showMode('individual');this.populateMaps();this.library.route({map:map.id});this.markDirty();ui('map-dialog').close();
+        if(pilot)this.questionnaire.open(map.id);
+        else if(!this.renameMap)ui('map-heading').focus();
       }catch(error){ui('map-dialog-error').textContent=error.message;}
     };
     ui('map-name-input').oninput=()=>ui('map-name-input').setCustomValidity('');

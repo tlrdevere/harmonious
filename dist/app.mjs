@@ -51,7 +51,7 @@ function makeCard(n){
   const card=document.createElement('article');card.className='node';card.dataset.id=n.id;
   const main=document.createElement('button');main.className='node-main';main.type='button';
   const title=document.createElement('div');title.className='node-title';
-  const summary=document.createElement('div');summary.className='node-summary';main.append(title,summary);
+  const summary=document.createElement('div');summary.className='node-summary';summary.id='map-card-summary-'+(++serial);main.append(title,summary);
   const bottom=document.createElement('div');bottom.className='node-bottom';
   const toggle=document.createElement('button');toggle.type='button';toggle.className='toggle';
   const sign=document.createElement('span'),count=document.createElement('span');count.className='child-count';toggle.append(sign,count);
@@ -60,7 +60,13 @@ function makeCard(n){
   const confidence=document.createElement('span');confidence.className='node-confidence-slot';
   const controls=document.createElement('div');controls.className='node-controls';controls.append(toggle,add);
   bottom.append(confidence,controls);card.append(main,bottom);
-  main.addEventListener('click',()=>selectNode(n.id));
+  main.addEventListener('click',event=>{
+    selectNode(n.id);
+    // Keyboard and assistive technology activation should reach the actions
+    // immediately, even if there are hundreds of other cards in the tab order.
+    if(event.detail===0&&nodeActions.node?.id===n.id&&!nodeActions.host.hidden)
+      nodeActions.host.querySelector('button')?.focus({preventScroll:true});
+  });
   toggle.addEventListener('click',()=>{if(expanded.has(n.id)){if(selected&&descendants(n.id).includes(selected)&&!allowLeave())return;expanded.delete(n.id);}else expanded.add(n.id);update({anchor:n.id});});
   $('cards').append(card);const el={card,main,title,summary,confidence,toggle,sign,count,add};elements.set(n.id,el);return el;
 }
@@ -73,10 +79,13 @@ function syncCards(){
     const n=nodeById(id),el=elements.get(id)||makeCard(n),kids=result.children.get(id);
     el.card.dataset.frame=p.frame;el.card.toggleAttribute('data-draft',childDraft?.node.id===id);el.card.classList.toggle('face-editing',faceEditor.nodeId===id);markTopicElement(el.card,[topicNodeKey(workspaceController.activeMapId,id)]);el.card.classList.toggle('root',roots.includes(id));el.card.classList.toggle('selected',selected===id);el.card.classList.toggle('related-node',selected!==id&&neighbors.has(id)&&$('relation-view').value!=='none');
     el.title.textContent=n.title;el.summary.textContent=questionnaireNodeSummary(n);el.main.setAttribute('aria-label',`Select node: ${n.title}`);el.main.title=el.summary.textContent||n.title;
+    el.main.setAttribute('aria-current',String(selected===id));
+    if(el.summary.textContent)el.main.setAttribute('aria-describedby',el.summary.id);
+    else el.main.removeAttribute('aria-describedby');
     el.add.hidden=childDraft?.node.id===id||!workspaceController.canEditMap(workspaceController.activeMap());el.add.setAttribute('aria-label',`Add a child to “${n.title}”`);
     const map=workspaceController.activeMap(),owner=workspaceController.workspace.participants.find(person=>person.id===map?.ownerId)?.name||map?.person||'Author',badge=confidenceBadge(n,owner,workspaceController.canEditMap(map)?()=>showConfidence(n.id):null);el.confidence.replaceChildren(...(badge?[badge]:[]));
     el.sign.textContent=expanded.has(id)?'−':'＋';el.count.textContent=String(kids.length);el.toggle.style.display=kids.length?'flex':'none';
-    el.toggle.setAttribute('aria-expanded',String(expanded.has(id)));el.toggle.setAttribute('aria-label',`${expanded.has(id)?'Collapse':'Expand'} ${n.title}, ${kids.length} child nodes`);
+    el.toggle.setAttribute('aria-expanded',String(expanded.has(id)));el.toggle.setAttribute('aria-label',`${expanded.has(id)?'Collapse':'Expand'} ${n.title}, ${kids.length} child ${kids.length===1?'node':'nodes'}`);
   }
   $('connections').replaceChildren();
   rebuildRelations();
@@ -128,6 +137,7 @@ function draw(){
   routedPositions=positions;
   }
   $('zoom').textContent=`${Math.round(camera.z*100)}%`;
+  $('zoom').setAttribute('aria-label',`${$('zoom').textContent} · Reset zoom to 100%`);
   nodeActions.position(positions.get(selected),camera);
   connectionMenu.position(connectionRoutes.get(connectionMenu.key)?.midpoint,camera);
   faceEditor.position(positions.get(faceEditor.nodeId),camera);
@@ -151,6 +161,26 @@ function update({anchor=null,fit=false,instant=false}={}){
 }
 
 function settle(){if(animation){cancelAnimationFrame(animation);animation=0;}}
+// The map is positioned by transforms. Native tab scrolling cannot reach
+// negative coordinates and can scroll the controls away with the cards.
+function revealCanvasFocus(target){
+  if(target!==document.activeElement||!target.matches(':focus-visible')||!viewport.clientWidth)return;
+  if(animation){requestAnimationFrame(()=>revealCanvasFocus(target));return;}
+  viewport.scrollLeft=viewport.scrollTop=0;
+  const box=viewport.getBoundingClientRect(),card=target.closest('.node');
+  let rect=(card||target).getBoundingClientRect();
+  if(card&&(rect.width>box.width-24||rect.height>box.height-80))rect=target.getBoundingClientRect();
+  // Long routed edges can exceed the viewport. Use a point on the actual line.
+  const middle=target.matches('.map-edge-hit')&&connectionRoutes.get(target.dataset.nodePair)?.midpoint;
+  if(middle&&(rect.width>box.width-24||rect.height>box.height-80)){
+    const x=box.left+camera.x+middle.x*camera.z,y=box.top+camera.y+middle.y*camera.z;
+    rect={left:x,right:x,top:y,bottom:y};
+  }
+  const dx=rect.left<box.left+12?box.left+12-rect.left:Math.min(0,box.right-12-rect.right);
+  const dy=rect.top<box.top+12?box.top+12-rect.top:Math.min(0,box.bottom-68-rect.bottom);
+  if(dx||dy){camera.x+=dx;camera.y+=dy;draw();}
+}
+world.addEventListener('focusin',event=>revealCanvasFocus(event.target));
 function closeInspector(force=false){if(!force&&!allowLeave())return false;const id=childDraft?.parent||selected,hadChild=!!childDraft;faceEditor.hide();selected=null;dirty=false;connectionDirty=false;childDraft=null;if(hadChild){result=layoutForest(nodes,roots,expanded,relations);positions=result.positions;}activeRelation=null;activeConnectionKey=null;connectionMenu.hide();nodeActions.hide();$('inspector').hidden=true;$('connection-form').hidden=true;$('child-form').hidden=true;if(result){syncCards();draw();}elements.get(id)?.main.focus({preventScroll:true});workspaceController.status();return true;}
 // Only an explicit finish should restore the originating row. Navigation and
 // account changes also close the inspector and must keep their own focus.
@@ -375,12 +405,15 @@ $('edit-form').addEventListener('submit',event=>{
 });
 $('add-child').addEventListener('click',()=>addChild());
 $('node-definitions').onclick=()=>{if(selected)workspaceController.library.definitions.choose({type:'node',mapId:workspaceController.activeMapId,nodeId:selected});};
-$('connect').addEventListener('click',()=>openConnectionForm());$('cancel-connect').addEventListener('click',()=>{if(connectionDirty&&!confirm('Discard the unsaved connection changes?'))return;connectionDirty=false;$('connection-form').hidden=true;editingRelation=null;});
+$('connect').addEventListener('click',()=>openConnectionForm());$('cancel-connect').addEventListener('click',()=>{if(connectionDirty&&!confirm('Discard the unsaved connection changes?'))return;connectionDirty=false;$('connection-form').hidden=true;editingRelation=null;$('connect').focus();});
 $('connection-form').addEventListener('input',()=>{connectionDirty=true;});$('connection-form').addEventListener('change',()=>{connectionDirty=true;});
 $('connection-direction').addEventListener('change',()=>refreshConnectionTypes());$('connection-target').addEventListener('change',()=>refreshConnectionTypes());
 $('connection-form').addEventListener('submit',event=>{
   event.preventDefault();const edge={id:editingRelation||newId('relation'),...connectionEnds(),type:$('connection-type').value,note:$('connection-note-input').value.trim()};
-  try{validateRelationship(nodes,relations,edge,editingRelation);relations=editingRelation?relations.map(e=>e.id===editingRelation?edge:e):[...relations,edge];activeRelation=edge.id;connectionDirty=false;$('connection-form').hidden=true;editingRelation=null;update({anchor:selected});}
+  try{validateRelationship(nodes,relations,edge,editingRelation);relations=editingRelation?relations.map(e=>e.id===editingRelation?edge:e):[...relations,edge];activeRelation=edge.id;connectionDirty=false;$('connection-form').hidden=true;editingRelation=null;update({anchor:selected});
+    // A background autosave uses requestSubmit without a submitter.
+    if(event.submitter)$('connect').focus();
+  }
   catch(error){$('connection-error').textContent=error.message;}
 });
 $('relation-view').addEventListener('change',()=>{connectionMenu.hide();activeConnectionKey=null;syncCards();draw();});
@@ -432,8 +465,18 @@ function cancelCanvasPan(){
 for(const type of ['pointerup','pointercancel','lostpointercapture'])viewport.addEventListener(type,endPointer);
 window.addEventListener('blur',cancelCanvasPan);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelCanvasPan();});
-viewport.addEventListener('keydown',event=>{if(event.target!==viewport)return;const steps={ArrowLeft:[60,0],ArrowRight:[-60,0],ArrowUp:[0,60],ArrowDown:[0,-60]};if(steps[event.key]){event.preventDefault();settle();positions=result.positions;camera.x+=steps[event.key][0];camera.y+=steps[event.key][1];draw();}else if(event.key==='+'||event.key==='=')zoom(1.2);else if(event.key==='-')zoom(1/1.2);else if(event.key.toLowerCase()==='f')transition(result.positions,fitCamera());});
-document.addEventListener('keydown',event=>{if(event.key==='Escape')closeInspector();});
+viewport.addEventListener('keydown',event=>{
+  if(event.target!==viewport||event.defaultPrevented||event.isComposing||event.ctrlKey||event.metaKey||event.altKey)return;
+  const steps={ArrowLeft:[60,0],ArrowRight:[-60,0],ArrowUp:[0,60],ArrowDown:[0,-60]};
+  if(steps[event.key]){event.preventDefault();settle();positions=result.positions;camera.x+=steps[event.key][0];camera.y+=steps[event.key][1];draw();}
+  else if(event.key==='+'||event.key==='=')zoom(1.2);
+  else if(event.key==='-')zoom(1/1.2);
+  else if(event.key.toLowerCase()==='f')transition(result.positions,fitCamera());
+});
+$('editor-main').addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!event.defaultPrevented&&!event.isComposing&&!event.target.closest('dialog')&&
+    (viewport.contains(event.target)||$('inspector').contains(event.target)))closeInspector();
+});
 let oldWidth=viewport.clientWidth,oldHeight=viewport.clientHeight;
 new ResizeObserver(()=>{const w=viewport.clientWidth,h=viewport.clientHeight;if(result&&(w!==oldWidth||h!==oldHeight)){settle();positions=result.positions;if(!oldWidth||!oldHeight)camera=fitCamera();else{camera.x+=(w-oldWidth)/2;camera.y+=(h-oldHeight)/2;}draw();}oldWidth=w;oldHeight=h;}).observe(viewport);
 const confidenceScale=attachConfidenceScale($('confidence')),childConfidenceScale=attachConfidenceScale($('child-confidence'));
@@ -468,7 +511,7 @@ const nodeActions=new NodeActions(viewport,{
   cancelConfidence:()=>{const n=nodeById(selected);$('confidence').value=n.confidence===null?'':String(n.confidence);$('confidence').setCustomValidity('');confidenceScale.sync();dirty=[['title','title'],['summary','summary'],['details','details'],['kind','kind'],['source-title','sourceTitle'],['source-url','sourceUrl'],['time-scope','timeScope'],['structural-type','structuralType']].some(([id,key])=>$(id).value.trim()!==(n[key]||''));$('saved').textContent=dirty?'Unsaved changes':'';},
   saveConfidence:value=>{$('confidence').value=value===null?'':String(value);$('confidence').setCustomValidity('');confidenceScale.sync();dirty=true;$('edit-form').requestSubmit();if(dirty)throw Error('Resolve the node fields before saving confidence.');},
   focusConfidence:()=>workspaceController.presentation?.revealMapNode(selected,true)||elements.get(selected)?.confidence.querySelector('button')?.focus({preventScroll:true}),
-  focusBranch:()=>{topicFocus.focus(workspaceController.activeMapId,selected);nodeActions.hide();},canFocusBranch:()=>roots.includes(nodeById(selected)?.parent),
+  focusBranch:()=>{topicFocus.focus(workspaceController.activeMapId,selected);nodeActions.hide();nodeActions.actions.focusNode();},canFocusBranch:()=>roots.includes(nodeById(selected)?.parent),
   philosophy:()=>workspaceController.library.definitions.choose({type:'node',mapId:workspaceController.activeMapId,nodeId:selected}),
   addChild,edit:()=>openNodeInspector('edit'),inspect:()=>openNodeInspector('inspect'),remove:()=>{$('remove').click();},
   contributions:id=>workspaceController.library.openSource(workspaceController.activeMapId,id),

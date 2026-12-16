@@ -36,7 +36,7 @@
 .compass-grid-lines::before, .compass-grid-lines::after { position: absolute; content: ''; background: #688379; }
 .compass-grid-lines::before { top: 50%; left: 0; right: 0; height: 1px; }
 .compass-grid-lines::after { left: 50%; top: 0; bottom: 0; width: 1px; }
-.compass-axis { font-size: .875rem; line-height: 1.4; font-weight: 600; color: var(--ink); text-wrap: balance; }
+.compass-axis { font-size: .875rem; line-height: 1.4; font-weight: 600; color: var(--ink); text-wrap: balance; overflow-wrap:anywhere; }
 .compass-north { grid-area: 1 / 1 / 2 / 3; text-align: center; }
 .compass-south { grid-area: 4 / 1 / 5 / 3; text-align: center; }
 .compass-west { grid-area: 3 / 1 / 4 / 2; }
@@ -75,7 +75,7 @@
 .compass-answer { padding: .7rem 0; border-top: 1px solid var(--line); }
 .compass-answer p { margin: .25rem 0; color: var(--ink); }
 .compass-answer .compass-note { white-space: pre-wrap; color: var(--muted); }
-.compass-view-switch { display: flex; gap: .35rem; }
+.compass-view-switch { display: flex; flex-wrap:wrap; gap: .35rem; }
 .compass-view-switch button[aria-pressed=true] { background: var(--accent); color: white; border-color: var(--accent); }
 @media (max-width: 700px) {
   .compass-discovery { grid-template-columns: minmax(0, 1fr); }

@@ -1,3 +1,13 @@
+.visually-hidden,#skip-workspace:not(:focus) {
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+  overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;
+}
+#skip-workspace:focus {
+  position:fixed;top:10px;left:10px;z-index:1000;
+  max-width:calc(100vw - 20px);overflow-wrap:anywhere;white-space:normal;
+  padding:.75rem 1rem;border:2px solid currentColor;border-radius:10px;
+  color:var(--ink);background:var(--surface);font-weight:700;
+}
 /* Shared app surfaces. Keep the frame palette, map geometry and ownership
    indicators independent of the interface colors. */
 :root {
@@ -108,3 +118,28 @@ dialog>h2,.account-settings-dialog h2,.activity-heading h2 {
 @media(prefers-reduced-motion:reduce){
   html:focus-within,body *,body *::before,body *::after {scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
 }
+/* Keep the same save announcements available when the visual status
+   would crowd out the navigation. */
+@media(max-width:760px){
+  body.accounts .topbar #storage-status {
+    display:block;position:absolute;width:1px;height:1px;overflow:hidden;
+    clip-path:inset(50%);white-space:nowrap;
+  }
+  :is(#map-dialog,#adoption-dialog,.definitions-dialog) :is(input,select,textarea) {
+    font-size:max(16px,1rem);
+  }
+}
+@media(forced-colors:active){
+  button[aria-pressed=true],button[aria-current=page],button[aria-current=true] {
+    text-decoration:underline 2px;text-underline-offset:.17em;
+  }
+  :focus-visible {outline-color:Highlight!important}
+  button[aria-disabled=true] {color:GrayText;opacity:1}
+  .compass-point[aria-pressed=true] {border-style:double}
+}
+
+/* A frame uses a light accent as a category marker. Its paired ink
+   keeps actions legible on the editor and on the map. */
+.node-face-editor form {--accent:var(--frame-ink,#0c594b)}
+.participation-heading p,.participation-subnav>span,#reference-credit,
+#map-dialog .field-help,#inspector .field-help,.node-face-editor .field-help {color:var(--muted)}

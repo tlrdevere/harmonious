@@ -107,6 +107,34 @@ try{
     });
     assert(await locator.evaluate(el=>el===document.activeElement),'The originating control must regain keyboard focus.');
   };
+  const focused=async locator=>assert(await locator.evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    return document.activeElement===el&&box.top>=0&&box.bottom<=innerHeight;
+  }),'The active field must be in view.');
+  const keyboardReply=async origin=>{
+    const describedBy=el=>el.getAttribute('aria-describedby').split(' ').map(id=>document.getElementById(id).textContent).join(' ');
+    assert.match(await row(question).evaluate(describedBy),/Bob · City transit/);
+    await row(question).press('Enter');
+    await button('Respond').press('Enter');
+    await checkFocus(button('Close'));
+    await pop.getByRole('heading',{name:'Respond',level:2}).waitFor();
+    const target=await pop.getByRole('group',{name:'Your response'}).evaluate(describedBy);
+    for(const text of [claim,'Replying to Alice',question.body])assert(target.includes(text));
+    await page.keyboard.press('Tab');
+    const answer=pop.getByRole('radio',{name:'Answer'});
+    await focused(answer);
+    await button('Use an existing node').press('Enter');
+    await focused(pop.getByRole('searchbox',{name:'Find a node'}));
+    await page.keyboard.press('Escape');
+    await checkFocus(button('Use an existing node'));
+    // Submitting without an outcome must keep the editor and its Tab order.
+    await button('Send response').press('Enter');
+    const error=pop.getByRole('alert').filter({hasText:'Choose one response outcome.'});
+    await error.waitFor();await focused(error);
+    await page.keyboard.press('Tab');await focused(answer);
+    page.once('dialog',dialog=>dialog.accept());await page.keyboard.press('Escape');
+    await checkFocus(origin);
+  };
   const assertMode=async mode=>assert.equal(await page.locator('#reasoning-'+mode+'-mode').getAttribute('aria-pressed'),'true');
   const noOverflow=async()=>assert(await pop.evaluate(el=>document.documentElement.scrollWidth<=innerWidth&&el.scrollWidth<=el.clientWidth),'Conversation content must fit without sideways scrolling.');
   const visit=async(layout,view)=>{
@@ -162,6 +190,14 @@ try{
   assert.equal(await attached(topic).innerText(),'3 conversations');
   assert.equal(await attached(sameTitle).innerText(),'1 conversation');
   assert.equal(await attached(cited).count(),0,'Mentioning a node in an answer must not move the conversation to that node.');
+  await page.setViewportSize({width:320,height:640});
+  const sameClaimActions=page.locator('#outline-comparison').getByRole('button',{name:/^Actions for Give morning buses priority at crossings .*Alice/});
+  await sameClaimActions.press('Enter');await checkFocus(button('Close'));
+  await page.keyboard.press('Escape');await checkFocus(sameClaimActions);
+  assert((await attached(topic).getAttribute('aria-label')).includes('Bob · City transit'));
+  await attached(topic).press('Enter');await keyboardReply(attached(topic));
+  await page.locator('#reasoning-compare-mode').press('Enter');
+  await page.setViewportSize({width:390,height:844});
   await attached(topic).tap();
   assert.equal(await overview.locator('.conversation-group').count(),1);
   for(const r of [question,answer,dispute,weekend])assert.equal(await row(r,group(topic)).count(),1);
@@ -240,6 +276,11 @@ try{
   await page.waitForURL(url=>new URLSearchParams(url.hash.slice(1)).get('comparison')===thread.id);
   await row(question).waitFor();await checkFocus(button('Close'));
   assert.equal(currentPair(),thread.id);
+  await keyboardReply(conversations);
+  for(const side of ['a','b'])await page.locator('#compare-all-'+side).evaluate(el=>el.click());
+  const canvasNode=page.locator('#compare-canvas .node[data-node-id="'+sameTitle.nodeId+'"] .node-main');
+  await canvasNode.press('Enter');await checkFocus(button('Close'));
+  await page.keyboard.press('Escape');await checkFocus(canvasNode);
   await visit('canvas','inquiry');
   await row(position).click();await button('Back to conversations').waitFor();
   await assertMode('compare');

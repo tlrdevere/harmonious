@@ -41,10 +41,13 @@ export class DiscussionUI{
     this.agreementView=new ComparisonAgreementView(this);
     this.canvas.options.afterBuild=()=>this.draw();this.canvas.options.afterGeometry=()=>this.position();this.canvas.options.afterCamera=()=>{this.positionPopover();this.agreementView.position();};
     this.canvas.options.onBlankClick=()=>this.host.hidden?true:this.close({focus:false});
-    this.host=discussEl('section','','discussion-popover');this.host.hidden=true;this.host.setAttribute('aria-label','On-map conversation');this.canvas.surface.append(this.host);
+    this.host=discussEl('section','','discussion-popover');this.host.hidden=true;this.host.setAttribute('aria-labelledby','discussion-heading');this.canvas.surface.append(this.host);
     this.host.addEventListener('toggle',()=>this.positionPopover(),true);
     for(const event of ['pointerdown','wheel'])this.host.addEventListener(event,e=>e.stopPropagation());
-    this.host.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();this.close();}});
+    this.host.addEventListener('keydown',e=>{
+      if(e.key!=='Escape'||e.defaultPrevented||e.isComposing)return;
+      e.stopPropagation();e.preventDefault();if(!this.saving)this.close();
+    });
     this.host.addEventListener('input',()=>{this.dirty=true;this.c.status();});
     const controls=discussEl('div','','discussion-layers');controls.setAttribute('role','group');controls.setAttribute('aria-label','Visible comparison layers');
     for(const [key,label]of [['map','Map'],['inquiries','Inquiries'],['arguments','Arguments']]){const b=discussButton(label,()=>{this.layers[key]=!this.layers[key];b.setAttribute('aria-pressed',String(this.layers[key]));if(this.groupTarget)this.openGroup(this.groupTarget);this.draw();this.position();});b.dataset.layer=key;b.setAttribute('aria-pressed','true');controls.append(b);}
@@ -147,15 +150,16 @@ export class DiscussionUI{
   canLeave(){if(this.dirty&&!confirm('Discard this unsaved conversation draft?'))return false;this.overview=null;this.agreementView.returnControl=null;this.canvas.sourceHighlights.select(null);this.dirty=false;this.viewId=null;this.editingContributionId=null;this.groupTarget=null;this.collapsedBranchKey=null;this.connectionReturn=null;this.confidenceReturn=null;this.assessmentReturn=null;this.host.hidden=true;this.host.replaceChildren();this.c.status();return true;}
   close({focus=true}={}){
     const overview=this.overview||(this.host.querySelector('.conversation-return')&&this.overviewTrail?.options);
+    const outlineControl=overview?overview.control:this.outlineReturn;
     const entry=this.viewId,connectionReturn=this.connectionReturn,confidenceReturn=this.confidenceReturn,assessmentReturn=this.assessmentReturn,counterpartReturn=this.counterparts.returnControl,agreementReturn=this.agreementView.returnControl;
     if(!this.canLeave())return false;
-    this.overviewTrail=null;
+    this.overviewTrail=null;this.outlineReturn=null;
     this.groupTarget=null;this.target=null;this.counterparts.returnControl=null;this.draw();if(!focus)return true;
-    if(overview){
+    if(overview||this.c.presentation?.outline){
       // The selected card is rebuilt when the panel closes. Use its stable
       // control key to find the new button, including after a mode change.
       this.c.presentation?.refresh();
-      const trigger=overview.control&&this.c.presentation?.outline&&[...document.querySelectorAll('.outline-conversations')].find(b=>b.dataset.outlineControl===overview.control);
+      const trigger=outlineControl&&this.c.presentation?.outline&&[...document.querySelectorAll('#outline-comparison [data-outline-control]')].find(b=>b.dataset.outlineControl===outlineControl);
       const origin=trigger||this.conversationsButton;
       origin.focus({preventScroll:true});origin.scrollIntoView({block:'nearest'});return true;
     }
@@ -166,9 +170,24 @@ export class DiscussionUI{
     const counterpartSide=counterpartReturn&&['a','b'].find(side=>this.canvas.states[side].map?.id===counterpartReturn.mapId),counterpartFocus=counterpartSide&&this.canvas.cards.get(comparisonNodeKey(counterpartSide,counterpartReturn.nodeId))?.querySelector('.node-main'),marker=entry&&[...this.canvas.world.querySelectorAll('[data-entry]')].find(el=>el.dataset.entry===entry),connectionFocus=connectionReturn&&([...this.canvas.world.querySelectorAll('[data-connection-branch],[data-connection-pair]')].find(el=>connectionReturn.branchKey?el.dataset.connectionBranch===connectionReturn.branchKey:el.dataset.connectionPair===connectionReturn.pairKey)||this.canvas.cards.get(connectionReturn.nodeKey)?.querySelector('.node-main')),confidenceFocus=confidenceReturn&&this.canvas.cards.get(confidenceReturn)?.querySelector('.node-confidence');
     (counterpartFocus||confidenceFocus||connectionFocus||marker||(this.returnFocus?.isConnected?this.returnFocus:this.canvas.surface)).focus({preventScroll:true});return true;
   }
-  shell(title){this.overview=null;this.viewOptions.open=false;this.viewId=null;delete this.host.dataset.standstillId;this.hostMode=this.mode();this.host.replaceChildren();this.host.hidden=false;const header=discussEl('header');header.append(discussEl('strong',title),discussButton('Close',()=>this.close()));this.host.append(header);this.positionPopover();}
+  shell(title){
+    this.overview=null;this.viewOptions.open=false;this.viewId=null;delete this.host.dataset.standstillId;
+    this.hostMode=this.mode();this.host.replaceChildren();this.host.hidden=false;
+    const header=discussEl('header'),heading=discussEl('strong',title);
+    heading.id='discussion-heading';heading.setAttribute('role','heading');heading.setAttribute('aria-level','2');
+    header.append(heading,discussButton('Close',()=>this.close()));this.host.append(header);this.positionPopover();
+  }
   actionGroup(title,buttons){if(!buttons.length)return;const section=discussEl('section','','discussion-action-group'),actions=discussEl('div','','discussion-actions');section.append(discussEl('h3',title));actions.append(...buttons);section.append(actions);this.host.append(section);}
-  selectNode(side,id){if(!this.canLeave())return;this.counterparts.returnControl=null;this.confidenceReturn=null;this.target={type:'node',mapId:this.c.sides[side].mapId,nodeId:id};this.returnFocus=this.canvas.cards.get(comparisonNodeKey(side,id))?.querySelector('.node-main');this.actions();}
+  selectNode(side,id){
+    if(!this.canLeave())return;
+    this.counterparts.returnControl=null;this.confidenceReturn=null;
+    this.target={type:'node',mapId:this.c.sides[side].mapId,nodeId:id};
+    this.returnFocus=this.canvas.cards.get(comparisonNodeKey(side,id))?.querySelector('.node-main');
+    this.actions();
+    if(!this.c.presentation?.outline&&this.returnFocus?.matches(':focus-visible')){
+      this.host.querySelector('header button')?.focus({preventScroll:true});
+    }
+  }
   selectTarget(target){if(!this.canLeave())return false;this.counterparts.returnControl=null;this.confidenceReturn=null;this.target=target;this.returnFocus=document.activeElement;this.canvas.sourceHighlights.select(this.sourceEdgeKeys?.get(stableJSON(target))||null);this.actions();return true;}
   attachmentCategory(record){const category=interactionCategory(record);return category==='counterparts'?'questions':category;}
   revealInteraction(id,{responseContext=false}={}){
@@ -352,6 +371,9 @@ export class DiscussionUI{
     // through a citation. Never transfer a query to a different comparison.
     const trail=this.overviewTrail;
     if(!trail||id!==trail.entry||trail.actor!==this.actor()||trail.comparison!==this.thread()?.id)return;
+    // Responding replaces the back link. Keep the original control available
+    // for Escape even when the reply form is the last panel in the chain.
+    this.outlineReturn=trail.options.control;this.returnFocus=this.conversationsButton;
     const back=discussButton('Back to conversations',()=>this.list(trail.options),'conversation-back conversation-return');
     this.host.querySelector('header')?.after(back);
     return back;

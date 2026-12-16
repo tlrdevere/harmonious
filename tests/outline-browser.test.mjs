@@ -160,6 +160,17 @@ try{
   const focused=async locator=>assert(await locator.evaluate(el=>el===document.activeElement),String(locator)+' should have focus.');
   await m.setViewportSize({width:390,height:844});await m.goto(origin+'/#map='+aMap.id);await parent.waitFor();
   await m.addStyleTag({content:'*{overflow-anchor:none!important}'});
+  // Repeated controls need the name of their node as context. Preserve the
+  // familiar action names so speech users can still say the visible label.
+  const title=await parent.locator('h3').innerText(),contextSummary=parent.locator('summary');
+  assert.equal(await outline(m).getByRole('article',{name:title,exact:true}).count(),1);
+  assert.equal(await add.getAttribute('aria-describedby'),await parent.locator('h3').getAttribute('id'));
+  await contextSummary.press('Enter');
+  assert(await parent.locator('details').evaluate(el=>el.open));
+  const childrenToggle=parent.locator('[data-outline-action=children]');
+  await childrenToggle.press('Enter');await focused(childrenToggle);
+  assert(await parent.locator('details').evaluate(el=>el.open),'Expanding a branch must not collapse a disclosure.');
+  await contextSummary.press('Enter');
   await outline(m).getByRole('button',{name:'Expand all'}).tap();
   const count=await outline(m).locator('[data-outline-node]').count(),initialWrites=writes.length;
   await parent.evaluate(el=>el.scrollIntoView({block:'center'}));
@@ -232,6 +243,10 @@ try{
   await m.setViewportSize({width:320,height:640});
   const search=outline(m).getByRole('searchbox');await search.fill(titles[1]);
   assert.match(await outline(m).locator(':scope > [role=status]').innerText(),/^1 node matching/,'The pinned selection is not counted as a search match.');
+  await outline(m).getByRole('button',{name:'Show selected node (clear search)'}).press('Enter');
+  const selectedCard=mapCard(m,siblings[2].id);
+  await focused(selectedCard);await onScreen(selectedCard.locator('h3'));
+  assert.equal(await selectedCard.getAttribute('aria-current'),'true');
   await search.fill(titles[2]);
   await mapCard(m,siblings[2].id).locator('[data-outline-action=add]').tap();
   await onScreen(m.locator('#child-title'));await onScreen(m.locator('#cancel-child'));await noOverflow(m);
@@ -239,6 +254,11 @@ try{
   await m.goto(origin+'/#'+new URLSearchParams({source:bMap.id,node:bt.nodeId,layout:'outline'}));
   await m.locator('#outline-source').waitFor();await noOverflow(m);
   assert.equal(await m.locator('#outline-source [data-outline-action=add]').count(),0);
+  const sourceFrame=m.locator('#outline-source [data-outline-node=status]');
+  await sourceFrame.locator('[data-outline-action=branch]').press('Enter');
+  await focused(sourceFrame);await onScreen(sourceFrame.locator('h2'));
+  await m.locator('#outline-source').getByRole('button',{name:'Back to all frames'}).press('Enter');
+  await focused(sourceFrame);await onScreen(sourceFrame.locator('h2'));
   // Later frames and their children may both lie past the initial 120 cards.
   await edit(store,alice,ws=>{
     for(let i=0;i<120;i++)addNode(ws,alice,'Transit route '+i).parent='status';
@@ -246,11 +266,34 @@ try{
   });
   await m.goto(origin+'/?large#map='+aMap.id);await parent.waitFor();
   assert.equal(await mapCard(m,'goal').count(),0);
+  const cards=outline(m).locator('[data-outline-node]'),firstNew=await cards.count();
+  await outline(m).getByRole('button',{name:/Show more nodes/}).press('Enter');
+  await focused(cards.nth(firstNew));await onScreen(cards.nth(firstNew).locator('h3'));
+  await m.reload();await parent.waitFor();
+  assert.equal(await mapCard(m,'goal').count(),0);
   await outline(m).getByRole('combobox',{name:'Jump to frame'}).selectOption('goal');
   await focused(mapCard(m,'goal'));await onScreen(mapCard(m,'goal').locator('h2'));
   await mapCard(m,ids.Alice['Alice goal']).waitFor();
   await mapCard(m,'goal').locator('[data-outline-action=add]').tap();await onScreen(m.locator('#child-title'));
   await m.locator('#cancel-child').tap();await focused(mapCard(m,'goal').locator('[data-outline-action=add]'));
+  // A fresh workspace can arrive while a reader is using the keyboard.
+  // Exercise the scheduled refresh and wait for the actual row replacement.
+  const reader=await context('bob',320);
+  await reader.clock.install();
+  await reader.goto(origin+'/#'+new URLSearchParams({source:aMap.id,node:at.nodeId,layout:'outline'}));
+  const disclosure=reader.locator('#outline-source [data-outline-node="'+at.nodeId+'"] summary');
+  await disclosure.press('Enter');await focused(disclosure);
+  const oldSummary=await disclosure.elementHandle();
+  await edit(store,alice,ws=>{ws.maps.find(map=>map.id===aMap.id).name='Renamed while reading';});
+  await reader.clock.fastForward(31000);await oldSummary.waitForElementState('hidden');
+  await focused(disclosure);await onScreen(disclosure);
+  assert(await disclosure.evaluate(el=>el.parentElement.open),'A refresh must keep the focused disclosure open.');
+  const connections=reader.locator('#outline-source .outline-source-connections');
+  await connections.locator('summary').press('Enter');
+  const moreConnections=connections.getByRole('button',{name:/Show more connections/});
+  await moreConnections.press('Enter');
+  const firstEndpoint=connections.locator('[data-edge-id]').nth(80).getByRole('button').first();
+  await focused(firstEndpoint);await onScreen(firstEndpoint);await noOverflow(reader);
   assert.deepEqual(errors,[]);
   console.log('Outline browser checks passed: desktop/mobile defaults, routing and data identity, draft handoff, inline touch editing and siblings, retry, focus and navigation, node confidence, explicit counterparts and unlink, shared argument replies/standstill, source and pod permissions, narrow layout and private-source isolation.');
 }catch(error){for(const [index,page]of browser.contexts().flatMap(c=>c.pages()).entries()){await page.screenshot({path:'build/design-review/outline-failure-'+index+'.png',fullPage:true});console.error((await page.locator('body').innerText()).slice(-5000));}console.error('Browser errors:',errors);throw error;}

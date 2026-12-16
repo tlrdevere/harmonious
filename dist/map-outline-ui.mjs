@@ -57,11 +57,9 @@ export class MapOutlineUI{
  card(id){return this.host.querySelector('[data-outline-node="'+CSS.escape(id)+'"]');}
  openBranch(id){
   this.state.branch=id;this.state.expanded.add(id);this.revealed=null;this.render(true);
-  if(this.kind==='map'){
-   this.card(id)?.focus({preventScroll:true});
-   this.list.firstElementChild.scrollIntoView({block:'start'});
-   this.card(id)?.querySelector('h2,h3')?.scrollIntoView({block:'nearest'});
-  }
+  this.card(id)?.focus({preventScroll:true});
+  this.list.firstElementChild.scrollIntoView({block:'start'});
+  this.card(id)?.querySelector('h2,h3')?.scrollIntoView({block:'nearest'});
  }
  reveal(id,{restore=false}={}){
   if(!id||this.host.hidden)return;
@@ -117,11 +115,18 @@ export class MapOutlineUI{
  }
  render(force=false){
   const map=this.current(),selected=this.selection(),topic=this.topicFocus();
-  const key=this.kind+':'+(this.c.account?.actor?.id||'local')+':'+map?.id;
-  if(this.key!==key){this.key=key;this.state=this.sessions.get(key)||{expanded:new Set(['status','action','goal']),query:'',branch:null,limit:120};this.sessions.set(key,this.state);this.search.value=this.state.query;this.signature=null;this.lastSelected=null;this.revealed=null;this.origin=null;this.editing=null;}
+  const key=this.kind+':'+(this.c.account?.actor?.id||'local')+':'+map?.id,sameMap=this.key===key;
+  if(!sameMap){this.key=key;this.state=this.sessions.get(key)||{expanded:new Set(['status','action','goal']),query:'',branch:null,limit:120};this.sessions.set(key,this.state);this.search.value=this.state.query;this.signature=null;this.lastSelected=null;this.revealed=null;this.origin=null;this.editing=null;}
   const signature=JSON.stringify([map,this.c.workspace.participants,this.c.workspace.facilitationHistory,selected,topic?.active,[...topic?.members||[]],this.state.query,this.state.branch,[...this.state.expanded],this.state.limit,this.revealed]);
   if(!force&&signature===this.signature)return;this.signature=signature;
-  const active=document.activeElement,focusId=active?.closest('[data-outline-node]')?.dataset.outlineNode,focusLabel=active?.textContent,focusAction=active?.dataset.outlineAction;
+  // Never carry another map's focus or disclosure state across a switch.
+  // Remember the control, not its label: many rows share the same actions.
+  const active=sameMap&&this.host.contains(document.activeElement)?document.activeElement:null;
+  const focusId=active?.closest('[data-outline-node]')?.dataset.outlineNode;
+  const focusAction=active?.dataset.outlineAction;
+  const previousBox=active?.getBoundingClientRect();
+  const wasVisible=previousBox?.top<innerHeight&&previousBox.bottom>0;
+  const openDetails=sameMap?new Set([...this.host.querySelectorAll('[data-outline-node]>details[open]')].map(d=>d.parentElement.dataset.outlineNode)):new Set();
   const projection=this.projection=outlineMap(map);this.list.replaceChildren();this.tail?.replaceChildren();
   if(!projection.available){this.status.textContent='This map is unavailable.';this.detailHost.hidden=true;return;}this.detailHost.hidden=false;
   const rows=projection.rows,byId=projection.byId,chosen=byId.get(selected),query=this.state.query.trim().toLocaleLowerCase();
@@ -136,7 +141,7 @@ export class MapOutlineUI{
   const breadcrumb=row=>{const parts=[];let parent=byId.get(row.parentId);for(let i=0;parent&&i<2;i++){parts.unshift(parent.node.title);parent=byId.get(parent.parentId);}if(parent)parts.unshift((byId.get(row.frameId)?.node.title||row.frameId)+' / …');return parts.join(' / ');};
   if(this.state.branch){
    const branch=byId.get(this.state.branch);
-   const back=mapOutlineButton('Back to all frames',()=>{this.state.branch=null;if(this.kind==='map')this.reveal(branch.id);else this.render();});
+   const back=mapOutlineButton('Back to all frames',()=>{this.state.branch=null;this.reveal(branch.id);});
    this.list.append(back,mapOutlineEl('p',[breadcrumb(branch),branch.node.title].filter(Boolean).join(' / '),'outline-breadcrumb'));
   }
   const matches=row=>!query||[row.node.title,questionnaireNodeSummary(row.node),row.node.details].some(t=>(t||'').toLocaleLowerCase().includes(query));
@@ -153,10 +158,11 @@ export class MapOutlineUI{
    return pathOpen;
   });
   const count=visible.length-(query&&chosen&&!matches(chosen)?1:0);
-  this.status.textContent=`${count} ${count===1?'node':'nodes'} ${query?'matching your search':'in this outline'}${topic?.active?' · Other topic branches are excluded by focus.':''}`;
-  if(topic?.active)this.list.append(mapOutlineButton('Clear focus',()=>{this.revealed=null;topic.set([]);this.render(true);}));
-  if(chosen&&query&&!matches(chosen))this.list.append(mapOutlineButton('Show selected node (clear search)',()=>{this.search.value=this.state.query='';this.render(true);}));
-  if(chosen&&this.state.branch&&!inBranch.has(selected))this.list.append(mapOutlineButton('Show selected node in all frames',()=>{this.state.branch=null;this.render(true);}));
+  const status=`${count} ${count===1?'node':'nodes'} ${query?'matching your search':'in this outline'}${topic?.active?' · Other topic branches are excluded by focus.':''}`;
+  if(this.status.textContent!==status)this.status.textContent=status;
+  if(topic?.active)this.list.append(mapOutlineButton('Clear focus',()=>{this.revealed=null;topic.set([]);this.render(true);this.search.focus();}));
+  if(chosen&&query&&!matches(chosen))this.list.append(mapOutlineButton('Show selected node (clear search)',()=>{this.search.value=this.state.query='';this.reveal(selected);}));
+  if(chosen&&this.state.branch&&!inBranch.has(selected))this.list.append(mapOutlineButton('Show selected node in all frames',()=>{this.state.branch=null;this.reveal(selected);}));
   const limit=this.state.limit,shown=visible.slice(0,limit);
   if(chosen&&!shown.some(row=>row.id===selected)){this.list.append(mapOutlineEl('p','Your selected node is shown first; other nodes continue below.','field-help'));shown.unshift(chosen);}
   const revealed=byId.get(this.revealed);
@@ -164,10 +170,12 @@ export class MapOutlineUI{
    this.list.append(mapOutlineEl('p','Showing a node outside this list. Your filters are unchanged.','field-help'));shown.unshift(revealed);
   }
   let group=this.list;
-  for(const row of shown){
+  for(const [index,row] of shown.entries()){
    const n=row.node,card=mapOutlineEl('article','','outline-card outline-node');card.dataset.outlineNode=n.id;card.dataset.nodeId=n.id;card.dataset.mapId=map.id;card.dataset.frame=row.frameId;card.classList.toggle('selected',n.id===selected);card.classList.toggle('outline-context',!!n.podContext);card.style.setProperty('--outline-depth',Math.min(2,row.depth));
-   card.append(mapOutlineEl(n.parent===null?'h2':'h3',n.title));
-   if(this.kind==='map')card.tabIndex=-1;
+   const heading=mapOutlineEl(n.parent===null?'h2':'h3',n.title);
+   heading.id=`${this.host.id}-heading-${index}`;card.append(heading);
+   card.tabIndex=-1;card.setAttribute('aria-labelledby',heading.id);
+   if(n.id===selected)card.setAttribute('aria-current','true');
    if(row.parentId!==null){
     const path=mapOutlineEl('p',breadcrumb(row),'outline-breadcrumb');
     if(this.kind==='map'){
@@ -175,13 +183,20 @@ export class MapOutlineUI{
       if(this.state.branch===row.id)this.state.branch=row.parentId;
       this.reveal(row.parentId);
      });
-     up.className='outline-parent';up.setAttribute('aria-label','Go to parent '+byId.get(row.parentId).node.title);
+     up.className='outline-parent';up.dataset.outlineAction='parent';up.setAttribute('aria-label','Go to parent '+byId.get(row.parentId).node.title);
      path.prepend(up);
     }
     card.append(path);
    }
    const wording=questionnaireNodeSummary(n);if(wording)card.append(mapOutlineEl('p',wording,'outline-wording'));
-   if(n.details||n.sourceTitle||n.sourceUrl){const details=mapOutlineEl('details');details.append(mapOutlineEl('summary','Full context and source'));if(n.details)details.append(mapOutlineEl('p',n.details,'outline-wording'));if(n.sourceTitle)details.append(mapOutlineEl('p',n.sourceTitle));if(n.sourceUrl){try{const url=new URL(n.sourceUrl);if(['http:','https:'].includes(url.protocol)){const link=mapOutlineEl('a','Open source');link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';details.append(link);}}catch{}}card.append(details);}
+   if(n.details||n.sourceTitle||n.sourceUrl){
+    const details=mapOutlineEl('details'),summary=mapOutlineEl('summary','Full context and source');
+    summary.dataset.outlineAction='context';details.append(summary);details.open=openDetails.has(n.id);
+    if(n.details)details.append(mapOutlineEl('p',n.details,'outline-wording'));
+    if(n.sourceTitle)details.append(mapOutlineEl('p',n.sourceTitle));
+    if(n.sourceUrl){try{const url=new URL(n.sourceUrl);if(['http:','https:'].includes(url.protocol)){const link=mapOutlineEl('a','Open source');link.dataset.outlineAction='source';link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';details.append(link);}}catch{}}
+    card.append(details);
+   }
    const owner=this.c.library.name(map);card.append(mapOutlineEl('small',n.podContext?'Context only · Does not meet this threshold':owner));
    if(n.deletedSource===true)card.append(mapOutlineEl('small','Copied from '+DELETED_SOURCE_NAME+'.'));
    const badge=confidenceBadge(n,owner,this.kind==='map'&&this.c.canEditMap(map)?()=>this.open(n.id,'confidence'):null);
@@ -205,18 +220,61 @@ export class MapOutlineUI{
     toggle.setAttribute('aria-expanded',String(expanded));
     action('branch','Open this branch',()=>this.openBranch(n.id));
    }
-   card.append(actions);group.append(card);
+   card.append(actions);
+   for(const control of card.querySelectorAll('[data-outline-action]'))control.setAttribute('aria-describedby',heading.id);
+   group.append(card);
    if(this.tail&&n.id===selected)group=this.tail;
   }
-  if(visible.length>limit)group.append(mapOutlineButton(`Show more nodes (${visible.length-limit} remaining)`,()=>{this.state.limit=limit+120;this.render(true);}));
+  if(visible.length>limit)group.append(mapOutlineButton(`Show more nodes (${visible.length-limit} remaining)`,()=>{
+   this.state.limit=limit+120;this.render(true);
+   const first=this.card(visible[limit].id);
+   first?.focus({preventScroll:true});first?.scrollIntoView({block:'start'});
+  }));
   if(!shown.length)this.list.append(mapOutlineEl('p','No nodes match this selection.'));
-  if(this.kind!=='map')this.renderConnections(map);
-  if(focusId){const card=this.card(focusId);[...card?.querySelectorAll('button')||[]].find(b=>focusAction?b.dataset.outlineAction===focusAction:b.textContent===focusLabel)?.focus({preventScroll:true});}
+  if(this.kind!=='map')this.renderConnections(map,active,wasVisible);
+  if(focusId){
+   const card=this.card(focusId),control=focusAction&&card?.querySelector('[data-outline-action="'+CSS.escape(focusAction)+'"]');
+   const target=control&&control.getClientRects().length?control:card;
+   target?.focus({preventScroll:true});
+   // Someone can scroll ahead to read without moving keyboard focus.
+   if(target&&wasVisible)(target===card?card.firstElementChild:target).scrollIntoView({block:'nearest'});
+  }
  }
- renderConnections(map){
+ renderConnections(map,active,wasVisible){
   const connections=outlineConnections(map);if(!connections.length)return;
-  const details=mapOutlineEl('details','','outline-source-connections'),body=mapOutlineEl('div');details.open=!!this.state.connectionsOpen;details.append(mapOutlineEl('summary',`Source connections (${connections.length})`),body);this.list.append(details);
-  const render=()=>{body.replaceChildren();const limit=this.state.connectionLimit||80;for(const connection of connections.slice(0,limit)){const item=mapOutlineEl('article','','outline-connection');item.dataset.edgeId=connection.id;item.append(mapOutlineEl('p',connection.structural?'Parent structure':'Source relationship','eyebrow'),mapOutlineButton(connection.from.node.title,()=>this.open(connection.from.id)),mapOutlineEl('span',connection.structural?(connection.forward||'contains'):connection.label),mapOutlineButton(connection.to.node.title,()=>this.open(connection.to.id)),mapOutlineEl('p',connection.directed?'Direction: first node to second node':'Undirected relationship','field-help'));if(connection.edge.note)item.append(mapOutlineEl('p',connection.edge.note,'outline-wording'));body.append(item);}if(connections.length>limit)body.append(mapOutlineButton(`Show more connections (${connections.length-limit} remaining)`,()=>{this.state.connectionLimit=limit+80;render();}));};
-  details.addEventListener('toggle',()=>{this.state.connectionsOpen=details.open;if(details.open&&!body.childElementCount)render();});if(details.open)render();
+  const details=mapOutlineEl('details','','outline-source-connections'),body=mapOutlineEl('div');
+  const summary=mapOutlineEl('summary',`Source connections (${connections.length})`);
+  details.open=!!this.state.connectionsOpen;details.append(summary,body);this.list.append(details);
+  const render=()=>{
+   body.replaceChildren();
+   const limit=this.state.connectionLimit||80;
+   for(const connection of connections.slice(0,limit)){
+    const item=mapOutlineEl('article','','outline-connection');
+    item.dataset.edgeId=connection.id;
+    item.append(mapOutlineEl('p',connection.structural?'Parent structure':'Source relationship','eyebrow'),
+     mapOutlineButton(connection.from.node.title,()=>this.open(connection.from.id)),
+     mapOutlineEl('span',connection.structural?(connection.forward||'contains'):connection.label),
+     mapOutlineButton(connection.to.node.title,()=>this.open(connection.to.id)),
+     mapOutlineEl('p',connection.directed?'Direction: first node to second node':'Undirected relationship','field-help'));
+    if(connection.edge.note)item.append(mapOutlineEl('p',connection.edge.note,'outline-wording'));
+    body.append(item);
+   }
+   if(connections.length>limit)body.append(mapOutlineButton(`Show more connections (${connections.length-limit} remaining)`,()=>{
+    this.state.connectionLimit=limit+80;render();
+    body.children[limit]?.querySelector('button')?.focus();
+   }));
+  };
+  details.addEventListener('toggle',()=>{
+   if(!details.isConnected)return;
+   this.state.connectionsOpen=details.open;
+   if(details.open&&!body.childElementCount)render();
+  });
+  if(details.open)render();
+  if(active?.closest('.outline-source-connections')){
+   const edge=active.closest('[data-edge-id]');
+   const target=edge?body.querySelector('[data-edge-id="'+CSS.escape(edge.dataset.edgeId)+'"]')?.children[Array.from(edge.children).indexOf(active)]
+    :active.matches('button')?body.querySelector(':scope>button'):summary;
+   (target||summary).focus({preventScroll:!wasVisible});
+  }
  }
 }

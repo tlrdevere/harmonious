@@ -107,14 +107,14 @@ body.accounts.account-locked {display:block;overflow:auto;height:auto;min-height
 /* The same picker opens before sign-in and from a new member's library. */
 #questionnaire-chooser,#questionnaire-drafts {
   width:min(34rem,100% - 24px);max-width:none;max-height:calc(100dvh - 32px);
-  padding:clamp(16px,3vw,28px);overflow:auto;overscroll-behavior:contain;
+  padding:clamp(16px,3vw,28px);overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;
   background:var(--paper);color:var(--ink);border-radius:20px;
 }
 :is(#questionnaire-chooser,#questionnaire-drafts) header {
   display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:1rem;
 }
 :is(#questionnaire-chooser,#questionnaire-drafts) h2 {
-  margin:0;font:550 clamp(1.65rem,4vw,2.05rem)/1.06 var(--serif);letter-spacing:-.04em;
+  margin:0;min-width:0;hyphens:auto;font:550 clamp(1.65rem,4vw,2.05rem)/1.06 var(--serif);letter-spacing:-.04em;
 }
 :is(#questionnaire-chooser,#questionnaire-drafts) header button {
   flex:none;width:44px;height:44px;padding:0;font:400 1.6rem/1 var(--sans);border-radius:50%;
@@ -139,7 +139,7 @@ body.accounts.account-locked {display:block;overflow:auto;height:auto;min-height
 #chooser-preview {font-size:.94rem;margin-top:.2rem;border-bottom:1px solid var(--line)}
 #chooser-preview summary {min-height:44px;cursor:pointer;color:var(--accent);font-weight:650;padding:.7rem 0}
 #chooser-preview blockquote {margin:.35rem 0 .6rem;border-left:4px solid var(--frame-status);padding-left:.85rem;line-height:1.5}
-.chooser-scale {display:flex;justify-content:space-between;gap:.8rem;margin:.65rem 0 1rem;font-size:.82rem;color:var(--accent)}
+.chooser-scale {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8rem;margin:.65rem 0 1rem;font-size:.82rem;color:var(--accent)}
 .chooser-scale span:last-child {text-align:right}
 #chooser-continue {min-height:46px;margin-top:1.1rem;white-space:normal;font-size:1rem}
 #questionnaire-chooser .chooser-signin {text-align:center;margin-top:.55rem;font-size:.84rem}
