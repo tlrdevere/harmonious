@@ -6,6 +6,7 @@ import {makeDiscussion} from '../dist/discussion.mjs';
 import {startQuestionnaire,submitQuestionnaire} from '../dist/questionnaire-model.mjs';
 import {accountWorkspace,deleteAccountMap,saveAccountChanges,startAccountComparison} from '../worker/account-api.mjs';
 import {handleActivity} from '../worker/activity-api.mjs';
+import {handleSafety} from '../worker/member-safety.mjs';
 import {FacilitationAPI} from '../worker/facilitation-api.mjs';
 import {testEmail} from '../worker/test-accounts.mjs';
 
@@ -14,8 +15,8 @@ const published='Pilot free weekend buses on two routes';
 const note='A Saturday pass would help me reach the library.';
 const proposal='How would the evening routes reach shift workers?';
 const map=(ws,id)=>ws.maps.find(m=>m.id===id);
-function position(ws,actor,title,summary){
-  const route=ws.maps.find(m=>m.ownerId===actor.id),nodeId='node-'+crypto.randomUUID();
+function position(route,title,summary){
+  const nodeId='node-'+crypto.randomUUID();
   route.nodes.push({...exampleMap().find(n=>n.parent==='action'),id:nodeId,title,summary});
   return {type:'node',mapId:route.id,nodeId};
 }
@@ -42,7 +43,73 @@ async function changes(store,actor,edit){
   return accountChanges(records(),before,revisions);
 }
 
-export async function seedRecovery(store,actors){
+const safety=(store,env,actor,command,input={})=>
+  handleSafety(store,env,actor,command,{actorId:actor.id,...input});
+const reportSettings=admin=>({TEST_ACCOUNT_ADMIN_ID:admin.id,REPORT_ADMIN_ID:admin.id});
+
+async function checkPair(store,{organizer,outsider},{adminMap,memberMap,thread,entry},visible){
+  for(const [viewer,otherMap] of [[organizer,memberMap],[outsider,adminMap]]){
+    const {workspace}=await accountWorkspace(store,viewer);
+    assert.equal(workspace.maps.some(m=>m.id===otherMap&&!m.unavailable),visible);
+    assert.equal(workspace.comparisonThreads.some(t=>t.id===thread),visible);
+    assert.equal(workspace.discussions.some(d=>d.id===entry),visible);
+  }
+}
+
+// Keep a second comparison so the original pair's grants, alerts and
+// conversations are still exercised while a member blocks the admin.
+async function seedSafety(store,actors,save){
+  const {organizer,outsider,bob}=actors;
+  let adminMap,privateMap,target,entry;
+  await save(organizer,ws=>{
+    const route=createOwnedMap(ws,{ownerId:organizer.id,name:'Service hours'});
+    route.visibility='shared';
+    adminMap=route.id;
+  });
+  await save(outsider,ws=>{
+    privateMap=ws.maps.find(m=>m.ownerId===outsider.id&&m.visibility==='private').id;
+    const route=createOwnedMap(ws,{ownerId:outsider.id,name:'Sunday service'});
+    route.visibility='shared';
+    target=position(route,'Add earlier trips','Start service at seven.');
+  });
+  const memberMap=target.mapId;
+  const {comparisonThread:{id:thread}}=await startAccountComparison(store,organizer.id,{aMapId:adminMap,bMapId:memberMap});
+  await save(organizer,ws=>{
+    const question=makeDiscussion(ws,{comparisonId:thread,kind:'interaction',action:'request_explanation',
+      target,body:'Which routes need earlier trips?',interaction:{mode:'inquiry',options:[]}},organizer.id);
+    ws.discussions.push(question);
+    entry=question.id;
+  });
+  const pair={adminMap,memberMap,privateMap,thread,entry};
+  await checkPair(store,actors,pair,true);
+  const reports=reportSettings(organizer);
+  const payload={target:{kind:'node',mapId:memberMap,nodeId:target.nodeId},reason:'Other',note:'Fixture only'};
+  const {enabled,proof}=await safety(store,reports,bob,'preview',payload);
+  assert(enabled);
+  await safety(store,reports,bob,'report',{...payload,proof});
+  await safety(store,{},outsider,'block',{targetId:organizer.id,blocked:true});
+  await checkPair(store,actors,pair,false);
+  assert.equal((await safety(store,reports,organizer,'queue')).items.length,1);
+  return pair;
+}
+
+async function verifySafety(store,actors,pair){
+  const {organizer,outsider,bob}=actors;
+  await checkPair(store,actors,pair,false);
+  const blocks=await safety(store,{},outsider,'list');
+  assert.deepEqual(blocks.blockedMembers.map(m=>m.id),[organizer.id]);
+  assert.equal((await safety(store,reportSettings(organizer),organizer,'queue')).items.length,0);
+  // Use the separate read-only inspection view with the report inbox disabled.
+  const moderation={TEST_ACCOUNT_ADMIN_ID:organizer.id,MODERATION_ADMIN_ID:organizer.id};
+  const shared={mapId:pair.memberMap};
+  assert.equal((await safety(store,moderation,organizer,'inspect',shared)).id,pair.memberMap);
+  await assert.rejects(safety(store,moderation,organizer,'inspect',{mapId:pair.privateMap}),{status:404});
+  await assert.rejects(safety(store,moderation,organizer,'queue'),{status:403});
+  await assert.rejects(safety(store,moderation,bob,'inspect',shared),{status:403});
+  await assert.rejects(safety(store,reportSettings(organizer),organizer,'inspect',shared),{status:403});
+}
+
+export async function seedRecovery(store,actors,{withSafety=false}={}){
   const {alice,bob,organizer}=actors;
   for(const actor of Object.values(actors))await accountWorkspace(store,actor);
   const manager=facilitation(store,actors,organizer);
@@ -52,7 +119,7 @@ export async function seedRecovery(store,actors){
 
   await command('grant',{expectedVersion:0,attested:true});
   await command('record',{grantVersion:1,method:'directed',attested:true,changes:await changes(store,alice,ws=>{
-    source=position(ws,alice,firstWording,'Count weekend riders for two months before extending the trial.');
+    source=position(ws.maps.find(m=>m.ownerId===alice.id),firstWording,'Count weekend riders for two months before extending the trial.');
   })});
   await save(alice,ws=>{
     const route=map(ws,source.mapId);
@@ -72,7 +139,7 @@ export async function seedRecovery(store,actors){
   await save(alice,ws=>{map(ws,surveyId).visibility='private';});
 
   await save(bob,ws=>{
-    target=position(ws,bob,'Extend evening service on weekdays','Run the last bus after the evening shift ends.');
+    target=position(ws.maps.find(m=>m.ownerId===bob.id),'Extend evening service on weekdays','Run the last bus after the evening shift ends.');
     map(ws,target.mapId).visibility='shared';
     const placement=createOwnedMap(ws,{ownerId:bob.id,name:'My commute'});
     placement.visibility='private';
@@ -92,9 +159,10 @@ export async function seedRecovery(store,actors){
     ws.discussions.push(makeDiscussion(ws,{comparisonId,kind:'interaction',action:'dispute',target,
       body:proposal,interaction:{mode:'argument',options:['feasibility']}},alice.id));
   })});
+  const blockedPair=withSafety?await seedSafety(store,actors,save):null;
   const {revision,facilitationHistory}=await store.snapshot();
   const [latest]=(await handleActivity(store,alice,'list')).items;
-  return {revision,source,surveyId,deletedId,placementId,comparisonId,draftId,eventId:latest.id,auditId:facilitationHistory.at(-1).id};
+  return {revision,source,surveyId,deletedId,placementId,comparisonId,draftId,eventId:latest.id,auditId:facilitationHistory.at(-1).id,blockedPair};
 }
 
 export async function verifyRecovery(store,actors,expected){
@@ -102,6 +170,7 @@ export async function verifyRecovery(store,actors,expected){
   const {revision,source,surveyId,deletedId,placementId,comparisonId,draftId,eventId,auditId}=expected;
   const snapshot=await store.snapshot();
   assert.equal(snapshot.revision,revision);
+  if(expected.blockedPair)await verifySafety(store,actors,expected.blockedPair);
   for(const {id,name} of Object.values(actors)){
     assert(snapshot.records.some(r=>r.kind==='profile'&&r.id===id&&r.value.name===name));
   }

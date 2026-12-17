@@ -70,7 +70,7 @@ export async function runDrill({legacy=false}={}){
       const store=recoveryStore(source,{legacy}),owner=actors.outsider;
       await accountWorkspace(store,owner);
       const id=await privateMap(store,owner,'Shelters','A new bus shelter');
-      const expected=await seedRecovery(store,actors);
+      const expected=await seedRecovery(store,actors,{withSafety:!legacy});
       let laterId;
       const start=performance.now();
       const {backupFile,bytes}=await captureBackup({database:source,directory,keyFile,...origin,afterSnapshot:async()=>{
@@ -90,7 +90,9 @@ export async function runDrill({legacy=false}={}){
       await verifyRecovery(isolated,actors,expected);
       const copyStart=performance.now();
       await recoverOneMap(store,isolated,actors,id,laterId);
-      return {...verified,bytes,passwordSignIns:3,emailCodeSignIns:1,generation:expected.revision,backupMs:Math.round(restoreStart-start),
+      return {...verified,bytes,passwordSignIns:3,emailCodeSignIns:1,generation:expected.revision,
+        ...(expected.blockedPair&&{twoWayBlockVerified:true,reportsExcluded:true,adminInspectionVerified:true}),
+        backupMs:Math.round(restoreStart-start),
         restoreAndVerifyMs:Math.round(copyStart-restoreStart),selectiveRecoveryMs:Math.round(performance.now()-copyStart)};
     });
   }finally{await rm(dir,{recursive:true,force:true});}

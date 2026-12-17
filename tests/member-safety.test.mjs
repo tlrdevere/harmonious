@@ -7,7 +7,8 @@ import {eraseAccount} from './account-erasure-fixture.mjs';
 
 const f=await fixture(),{db,env,store}=f;
 const save=async(actor,fn)=>saveAccountChanges(store,actor.id,await f.changes(actor,fn));
-const config={...env,TEST_ACCOUNT_ADMIN_ID:outsider.id,REPORT_ADMIN_ID:outsider.id};
+const inspection={...env,TEST_ACCOUNT_ADMIN_ID:outsider.id,MODERATION_ADMIN_ID:outsider.id};
+const config={...inspection,REPORT_ADMIN_ID:outsider.id};
 async function call(actor,command,body={},status=200,{headers={},settings=config,storage=store}={}){
   const request=new Request(env.APP_ORIGIN+'/api/safety/'+command,{method:'POST',
     headers:{'content-type':'application/json',origin:env.APP_ORIGIN,'X-Harmonious-Capabilities':caps,...headers},
@@ -104,22 +105,47 @@ try{
   // A block closes ordinary access, but cannot hide current shares or
   // reports from the one admin working in the read-only moderation view.
   const search={query:'Alice',offset:0};
+  const inspectOnly={settings:inspection};
+  assert.deepEqual(await call(outsider,'list',{},200,inspectOnly),{
+    blockedMembers:[],reporting:false,reviewer:false,moderation:true,inspector:true
+  });
+  assert.equal((await call(alice,'list',{},200,inspectOnly)).inspector,false);
+  // Neither the old report-only binding nor managing test accounts grants inspection.
+  for(const value of [undefined,'',outsider.id+','+organizer.id,[outsider.id],organizer.id]){
+    const settings={...config,MODERATION_ADMIN_ID:value};
+    const flags=await call(outsider,'list',{},200,{settings});
+    assert(flags.reviewer&&!flags.inspector&&!flags.moderation);
+    await call(outsider,'shared',search,403,{settings});
+    await call(outsider,'inspect',{mapId},403,{settings});
+  }
+  await call(organizer,'inspect',{mapId},403,{settings:env});
+  await call(outsider,'inspect',{mapId},403,{settings:{...inspection,TEST_ACCOUNT_ADMIN_ID:organizer.id}});
+  await call(alice,'inspect',{mapId,actorId:outsider.id},409,inspectOnly);
+  await call(outsider,'inspect',{mapId,inspector:true},400,inspectOnly);
+  for(const command of ['queue','resolve','acknowledge']){
+    await call(outsider,command,command==='queue'?{}:{id:items[0].id},403,inspectOnly);
+  }
+  assert.equal((await call(alice,'preview',conversation,200,inspectOnly)).enabled,false);
+  await call(alice,'report',approved,403,inspectOnly);
+  assert.equal(await countReports(),1);
   await call(organizer,'shared',search,403);
   await call({...outsider,testAccount:true},'inspect',{mapId},403);
   await call(outsider,'shared',{...search,offset:-1},400);
   const privateMap=own((await accountWorkspace(store,organizer)).workspace,organizer);
-  await call(outsider,'inspect',{mapId:privateMap.id},404);
+  await call(outsider,'inspect',{mapId:privateMap.id},404,inspectOnly);
   for(const [from,to] of [[alice,outsider],[bob,outsider],[outsider,bob],[outsider,alice]]){
     await call(from,'block',{targetId:to.id,blocked:true});
     const peer=from===outsider?to:from;
     const shared=peer===bob?otherMap:mapId;
     assert(!(await accountWorkspace(store,outsider)).workspace.maps.some(m=>m.id===shared));
-    const list=await call(outsider,'shared',{query:peer.name,offset:0});
+    await call(peer,'inspect',{mapId:shared},403,inspectOnly);
+    const list=await call(outsider,'shared',{query:peer.name,offset:0},200,inspectOnly);
     assert.deepEqual(list.items.map(m=>m.id),[shared]);
-    const reading=await call(outsider,'inspect',{mapId:shared});
+    const reading=await call(outsider,'inspect',{mapId:shared},200,inspectOnly);
     assert.deepEqual(Object.keys(reading).sort(),['id','name','nodes','owner']);
     assert(!JSON.stringify(reading).includes('Unrelated private message'));
     if(peer===alice)assert(reading.nodes.some(n=>n.title==='Edited wording'));
+    assert(!(await accountWorkspace(store,outsider)).workspace.maps.some(m=>m.id===shared));
     const canSend=!(from===outsider&&to===alice);
     assert.equal((await call(alice,'preview',conversation)).enabled,canSend);
     await call(alice,'report',approved,canSend?200:403);
@@ -128,8 +154,8 @@ try{
     await call(from,'block',{targetId:to.id,blocked:false});
   }
   await save(alice,ws=>{own(ws,alice).visibility='private';});
-  await call(outsider,'inspect',{mapId},404);
-  assert.deepEqual((await call(outsider,'shared',search)).items,[]);
+  await call(outsider,'inspect',{mapId},404,inspectOnly);
+  assert.deepEqual((await call(outsider,'shared',search,200,inspectOnly)).items,[]);
   await save(alice,ws=>{own(ws,alice).visibility='shared';});
   // A facilitator cannot handle complaints involving a contribution
   // they entered or approved for someone else.

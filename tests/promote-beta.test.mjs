@@ -9,17 +9,21 @@ assert(!config.vars, 'Keep account identifiers and live bindings in the dashboar
 
 // No provider credentials, git history or live network are needed for these checks.
 const bytes = Buffer.from('verified fixture');
+const strictBytes = Buffer.from('verified strict fixture');
+const owner = randomUUID();
 const checkout = {head: 'a'.repeat(40), migrations: '716ae060e5778bb1fedd9c13622e2717681fa1e9'};
 const env = {
   GITHUB_REPOSITORY: 'tlrdevere/harmonious', GITHUB_REF: 'refs/heads/main', GITHUB_SHA: checkout.head,
   GITHUB_ACTOR: 'tlrdevere', GITHUB_TRIGGERING_ACTOR: 'tlrdevere', GITHUB_EVENT_NAME: 'workflow_dispatch',
   RELEASE_OPERATION: 'deploy', VERIFIED_REVISION: checkout.head, GH_TOKEN: 'fixture-read', CLOUDFLARE_ACCOUNT_ID: 'b'.repeat(32),
-  CLOUDFLARE_API_TOKEN: 'fixture-worker', VERIFIED_WORKER_SHA256: createHash('sha256').update(bytes).digest('hex')
+  CLOUDFLARE_API_TOKEN: 'fixture-worker', VERIFIED_WORKER_SHA256: createHash('sha256').update(bytes).digest('hex'),
+  MODERATION_ADMIN_ID: owner, VERIFIED_FALLBACK_SHA256: createHash('sha256').update(strictBytes).digest('hex')
 };
 const bindings = ['SIGNUP_MODE', 'SUPABASE_CAPTCHA_ENABLED', 'SUPABASE_PUBLISHABLE_KEY',
   'SUPABASE_SECRET_KEY', 'SUPABASE_URL', 'TURNSTILE_SECRET_KEY', 'TURNSTILE_SITE_KEY'].map(name => ({name, type: 'secret_text'}));
 bindings.unshift({name: 'APP_ORIGIN', type: 'plain_text', text: 'https://projectharmonious.app'});
-bindings.push({name: 'TEST_ACCOUNT_ADMIN_ID', type: 'plain_text', text: randomUUID()});
+bindings.push({name: 'TEST_ACCOUNT_ADMIN_ID', type: 'plain_text', text: owner});
+const inspection = {name: 'MODERATION_ADMIN_ID', type: 'plain_text', text: owner};
 function fixture() {
   const live = {id: 'b5d9f156-4830-46e3-a472-2398f85ba194', number: 73, resources: {
     script_runtime: {compatibility_date: '2026-09-08', usage_model: 'standard'}, bindings: structuredClone(bindings)}};
@@ -39,14 +43,17 @@ function fixture() {
       state.writes.push(path);
       if (path === '/versions?bindings_inherit=strict') {
         const metadata = JSON.parse(await options.body.get('metadata').text());
-        assert.deepEqual(metadata.bindings, bindings.map(({name}) => ({name, type: 'inherit'}))
-          .sort((a, b) => a.name < b.name ? -1 : 1));
+        assert.deepEqual(metadata.bindings, [...bindings.map(({name}) => ({name, type: 'inherit'}))
+          .sort((a, b) => a.name < b.name ? -1 : 1), inspection]);
         assert.equal(metadata.compatibility_date, '2026-09-08');
         assert.deepEqual(metadata.compatibility_flags, []);
         assert.equal(metadata.usage_model, 'standard');
         assert.equal(metadata.annotations['workers/commit_sha'], checkout.head);
-        assert.equal(await options.body.get(metadata.main_module).text(), bytes.toString());
-        state.latest = {...structuredClone(state.live), id: randomUUID(), number: 74, annotations: metadata.annotations};
+        const expected = state.strict ? strictBytes : bytes;
+        assert.equal(await options.body.get(metadata.main_module).text(), expected.toString());
+        assert.equal(metadata.annotations['workers/message'],'Verified Worker SHA-256 ' + createHash('sha256').update(expected).digest('hex'));
+        state.latest = {...structuredClone(state.live), id: randomUUID(), number: state.live.number+1, annotations: metadata.annotations};
+        state.latest.resources.bindings = structuredClone([...bindings, inspection]);
         state.afterUpload?.(state);
         return ok(state.latest);
       }
@@ -63,8 +70,10 @@ function fixture() {
     assert.equal(path, '/versions/' + state.latest.id);
     return ok(state.latest);
   }
-  state.run = (options = {}, revision = checkout, bundle = bytes) =>
-    promoteBeta({...env, ...options}, revision, bundle, request);
+  state.run = (options = {}, revision = checkout, primary = bytes, fallback = strictBytes) => {
+    state.strict = options.RELEASE_OPERATION === 'fallback';
+    return promoteBeta({...env, ...options}, revision, {primary, fallback}, request);
+  };
   return state;
 }
 
@@ -72,7 +81,7 @@ const check = {RELEASE_OPERATION: 'check'};
 const empty = {CLOUDFLARE_ACCOUNT_ID: '', CLOUDFLARE_API_TOKEN: ''};
 const initial = fixture();
 assert.match(await initial.run({...check, ...empty}), /Cloudflare was not checked/);
-assert.match(await initial.run(check), /nine bindings/);
+assert.match(await initial.run(check), /designated moderator/);
 await assert.rejects(initial.run(empty), /both Cloudflare/);
 await assert.rejects(initial.run({GITHUB_REF: 'refs/heads/topic'}), /owner/);
 await assert.rejects(initial.run({GITHUB_TRIGGERING_ACTOR: 'other'}), /owner/);
@@ -80,6 +89,13 @@ await assert.rejects(initial.run({GITHUB_EVENT_NAME: 'push'}), /owner/);
 await assert.rejects(initial.run({VERIFIED_REVISION: 'wrong'}), /revision/);
 await assert.rejects(initial.run({}, {...checkout, migrations: 'different'}), /migrations changed/);
 await assert.rejects(initial.run({}, checkout, Buffer.from('replaced')), /artifact/);
+await assert.rejects(initial.run({}, checkout, bytes, bytes), /artifact/);
+await assert.rejects(initial.run({VERIFIED_FALLBACK_SHA256:env.VERIFIED_WORKER_SHA256}, checkout, bytes, bytes), /artifact/);
+for (const id of ['', randomUUID(), owner+','+owner]) {
+  await assert.rejects(initial.run({MODERATION_ADMIN_ID:id}), /moderation/);
+}
+const fallback = {RELEASE_OPERATION:'fallback'};
+await assert.rejects(initial.run(fallback), /matching verified release/);
 initial.main = 'new';
 await assert.rejects(initial.run(), /Main moved/);
 assert.deepEqual(initial.writes, []);
@@ -119,8 +135,19 @@ await assert.rejects(race.run(), /Another release/);
 assert.deepEqual(race.writes, [upload]);
 const changed = fixture();
 changed.afterUpload = state => { state.latest.resources.bindings.at(-1).text = randomUUID(); };
-await assert.rejects(changed.run(), /Unexpected staged/);
+await assert.rejects(changed.run(), /moderation/);
 assert.deepEqual(changed.writes, [upload]);
+for (const mutate of [
+  items => items.pop(),
+  items => items.push({...inspection,name:'REPORT_ADMIN_ID'}),
+  items => items.at(-1).type='secret_text',
+  items => items.push(inspection)
+]) {
+  const wrong = fixture();
+  wrong.afterUpload = state => mutate(state.latest.resources.bindings);
+  await assert.rejects(wrong.run(), /bindings/);
+  assert.deepEqual(wrong.writes, [upload]);
+}
 const unexpected = fixture();
 unexpected.latest = {...unexpected.live, id: randomUUID()};
 await assert.rejects(unexpected.run(), /Unexpected staged/);
@@ -137,4 +164,17 @@ const normal = fixture();
 assert.match(await normal.run(), /100%/);
 assert.match(await normal.run(), /already live/);
 assert.deepEqual(normal.writes, [upload, '/deployments']);
+// Exercise both directions. A fallback belongs only to the same tested revision.
+const previous = normal.live.annotations['workers/commit_sha'];
+normal.live.annotations['workers/commit_sha'] = 'd'.repeat(40);
+await assert.rejects(normal.run(fallback), /matching verified release/);
+normal.live.annotations['workers/commit_sha'] = previous;
+await assert.rejects(normal.run(fallback,checkout,bytes,Buffer.from('wrong')), /artifact/);
+assert.deepEqual(normal.writes, [upload, '/deployments']);
+assert.match(await normal.run(fallback), /100%/);
+assert.match(await normal.run(fallback), /already live/);
+assert.match(await normal.run(), /100%/);
+assert.deepEqual(normal.writes, [upload, '/deployments', upload, '/deployments', upload, '/deployments']);
+normal.live.resources.bindings.pop();
+await assert.rejects(normal.run(fallback), /bindings/);
 console.log('Beta release guards, read-only checks, strict inheritance, promotion and recovery passed.');

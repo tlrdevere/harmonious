@@ -45,6 +45,10 @@ export function recoveryStore(db,{legacy=false}={}){
   // Exercise the Worker's existing fallbacks against the Worker 73 schema.
   if(legacy)return store;
   return {...store,
+    block:(actor,target,blocked)=>call(
+      'harmonious_block((params->>0)::uuid,(params->>1)::uuid,(params->>2)::boolean)',actor,target,blocked),
+    report:(actor,command,input={})=>call(
+      'harmonious_report((params->>0)::uuid,params->>1,params->2)',actor,command,input),
     accountSnapshot:(actor,changes=[])=>readAccountSnapshot(
       ({p_actor,p_changes,p_after,p_limit})=>call(
         'harmonious_account_snapshot((params->>0)::uuid,params->1,(params->>2)::jsonb,(params->>3)::int)',

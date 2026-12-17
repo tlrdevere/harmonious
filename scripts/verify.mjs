@@ -32,7 +32,8 @@ const stages=[
   {group:'portable',file:'scripts/export-standalone.py'},
   ...[...new Set([...registeredBrowsers,...discoveredBrowsers])].map(file=>({group:'browser',file})),
   {group:'build',file:'scripts/build-cloudflare.mjs'},
-  {group:'build',file:'tests/account-build.test.mjs'}
+  {group:'build',file:'tests/account-build.test.mjs'},
+  {group:'build',file:'scripts/verify-release-pair.mjs'}
 ];
 if(args[0]==='--list'){
   for(const [index,stage]of stages.entries())console.log(`${String(index+1).padStart(2,'0')} ${stage.group.padEnd(11)} ${stage.file}`);

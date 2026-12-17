@@ -4,13 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Check readiness or deploy the verified main revision
+        description: Check readiness, deploy main or switch the same verified release to strict saves
         type: choice
         required: true
         default: check
         options:
           - check
           - deploy
+          - fallback
 
 permissions:
   contents: read
@@ -37,7 +38,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: production
-      deployment: ${{ inputs.operation == 'deploy' }}
+      deployment: ${{ inputs.operation != 'check' }}
     steps:
       - name: Check out the exact tested revision and its history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,12 +61,16 @@ jobs:
           RELEASE_OPERATION: ${{ inputs.operation }}
           VERIFIED_REVISION: ${{ needs.verify.outputs.revision }}
           VERIFIED_WORKER_SHA256: ${{ needs.verify.outputs.worker_sha256 }}
+          VERIFIED_FALLBACK_SHA256: ${{ needs.verify.outputs.fallback_sha256 }}
+          MODERATION_ADMIN_ID: ${{ secrets.MODERATION_ADMIN_ID }}
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node scripts/promote-beta.mjs
       - name: Check live assets, sign-in and account access
-        if: inputs.operation == 'deploy'
+        if: inputs.operation != 'check'
+        env:
+          RELEASE_OPERATION: ${{ inputs.operation }}
         run: |
           for delay in 0 10 30; do
             sleep "$delay"

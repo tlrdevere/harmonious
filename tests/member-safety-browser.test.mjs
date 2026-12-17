@@ -9,7 +9,7 @@ import {makeDiscussion} from '../dist/discussion.mjs';
 const {chromium}=await import(process.env.HARMONIOUS_PLAYWRIGHT?pathToFileURL(process.env.HARMONIOUS_PLAYWRIGHT):'playwright');
 const browser=await chromium.launch({headless:true,channel:process.env.HARMONIOUS_BROWSER||(process.platform==='win32'?'msedge':'chromium')});
 const {db,env,store,changes,auth}=await fixture();
-env.REPORT_ADMIN_ID=env.TEST_ACCOUNT_ADMIN_ID=outsider.id;
+env.MODERATION_ADMIN_ID=env.REPORT_ADMIN_ID=env.TEST_ACCOUNT_ADMIN_ID=outsider.id;
 const assets=await clientAssets(),errors=[],calls=[];
 const claim='Keep the study room open later',question='Which closing time do you mean?';
 const other='A separate question about weekend shifts',note='Only the reviewer should see this note.';
@@ -152,6 +152,7 @@ try{
   await enter(reader,nodeAction);
   await reader.locator('#safety-block').click();
   await reader.locator('#safety-confirm-block').waitFor();
+  assert.match(await reader.locator('#safety-exceptions').innerText(),/shared maps.*submitted reports/);
   await escape(reader,nodeAction);
   assert.equal(count('report'),0);assert.equal(count('block'),0);
 
@@ -212,6 +213,7 @@ try{
   const reviewer=await signedIn(outsider,1280);
   await reopen(reviewer,source('outline'),claim);
   await settings(reviewer);
+  assert(await reviewer.locator('#safety-inspect').isVisible());
   await reviewer.locator('#safety-queue').click();
   await dialog(reviewer).getByText(note,{exact:false}).first().waitFor();
   const visible=await dialog(reviewer).innerText();
@@ -231,9 +233,13 @@ try{
   await dialog(reviewer).getByText('No reports awaiting review.').waitFor();
   assert.equal(count('resolve'),1);
 
-  // Admin inspection is separate from contact, copying and editing.
+  // Reopening Safety refreshes permissions even if this tab previously
+  // had both. Inspection remains separate from the closed report inbox.
+  delete env.REPORT_ADMIN_ID;
   await dialog(reviewer).getByRole('button',{name:'Back'}).click();
-  await reviewer.locator('#safety-inspect').click();
+  await reviewer.locator('#safety-inspect').waitFor();
+  assert.equal(await reviewer.locator('#safety-queue').count(),0);
+  await reviewer.locator('#safety-inspect').press('Enter');
   const results=reviewer.locator('article.safety-shared-map');
   await results.filter({hasText:'Bob library plan'}).waitFor();
   const search=reviewer.locator('#safety-inspect-search');
@@ -306,6 +312,7 @@ try{
 
   await owner.reload();
   await settings(owner);
+  assert.equal(await owner.locator('#safety-inspect').count(),0,'Inbox access alone must not grant inspection.');
   await owner.locator('#safety-queue').click();
   await dialog(owner).getByText(/About you/).waitFor();
   assert((await dialog(owner).innerText()).includes(claim));
@@ -321,10 +328,15 @@ try{
   // No approved reviewer means preview-only. It must never look like a
   // report was submitted, or send the evidence to an unstaffed queue.
   delete env.REPORT_ADMIN_ID;
+  env.MODERATION_ADMIN_ID=alice.id;
   await reader.reload();
   await enter(reader,nodeAction);
   assert.match(await dialog(reader).innerText(),/harassment/);
   assert.match(await dialog(reader).innerText(),/no one will receive it/);
+  await reader.locator('#safety-block').click();
+  const exceptions=await reader.locator('#safety-exceptions').innerText();
+  assert(exceptions.includes('shared maps')&&!exceptions.includes('submitted reports'));
+  await dialog(reader).getByRole('button',{name:'Cancel'}).click();
   assert.equal(await reader.locator('#safety-report').innerText(),'Prepare report');
   assert((await preview(reader)).includes(claim));
   assert.match(await dialog(reader).innerText(),/admin can’t receive this report/i);

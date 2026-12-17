@@ -3,7 +3,8 @@ import {execFileSync} from 'node:child_process';
 import {build} from 'esbuild';
 import {clientAssets} from './client-assets.mjs';
 // Staging reuses the same application without reading or replacing the beta artifact.
-export async function cloudflareBundle(){
+export async function cloudflareBundle({strictSaves=false}={}){
+  if(typeof strictSaves!=='boolean')throw Error('Choose a boolean save mode.');
   const assets=await clientAssets();
   const entry=`import {handleAccountAPI} from './worker/account-api.mjs';\nconst betaAssets=${JSON.stringify(assets)};
 export default {async fetch(request,env){
@@ -18,7 +19,10 @@ export default {async fetch(request,env){
   if(url.protocol==='https:')headers.set('strict-transport-security','max-age=31536000');
   return new Response(response.body,{status:response.status,headers});
 }};\n`;
-  const result=await build({stdin:{contents:entry,resolveDir:process.cwd(),sourcefile:'cloudflare-entry.mjs'},bundle:true,format:'esm',platform:'browser',target:'es2022',write:false});
+  // Strict builds use the original transactional commit for every edit.
+  // Never let a request or deployment binding select a database function.
+  const define={'import.meta.harmoniousIndependentRPC':JSON.stringify(strictSaves?'harmonious_commit':null)};
+  const result=await build({stdin:{contents:entry,resolveDir:process.cwd(),sourcefile:'cloudflare-entry.mjs'},define,bundle:true,format:'esm',platform:'browser',target:'es2022',write:false});
   const output=result.outputFiles[0].text;
   execFileSync('node',['--check','--input-type=module'],{input:output});
   return output;

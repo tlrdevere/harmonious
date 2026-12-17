@@ -109,9 +109,12 @@ export function installMemberSafety(account,menu){
         },true);
       },blocked?'safety-confirm-block':'safety-confirm-unblock');
       confirm.setAttribute('aria-describedby','safety-title safety-effect safety-exceptions');
+      const exceptions=['Copies and downloads stay available. Any facilitation between you will end.'];
+      if(settings.moderation)exceptions.push('The admin can still read shared maps for moderation.');
+      if(settings.reporting)exceptions.push('The admin can still review submitted reports.');
       page(label+' '+person.name+'?',
         el('p',blocked?'You’ll stop seeing each other’s maps, conversations and alerts. Neither of you can start a comparison, reply or co-sign with the other.':'You may see each other’s shared maps and earlier conversations again. If either person still has a block in place, it remains in effect.','safety-effect'),
-        el('p',blocked?'Copies and downloads stay available. The admin can still inspect shared maps and submitted reports. Any facilitation between you will end.':'Earlier alerts won’t return as unread. Facilitator access needs fresh permission.','safety-exceptions'),
+        el('p',blocked?exceptions.join(' '):'Earlier alerts won’t return as unread. Facilitator access needs fresh permission.','safety-exceptions'),
         el('p',blocked&&settings.reporting&&!submitted?'If you want to report an item, do that before blocking. Your map library will reopen.':'Your map library will reopen.'),actions(button('Cancel',back),confirm));
     }
     function compose(previous={}){
@@ -214,8 +217,10 @@ export function installMemberSafety(account,menu){
           b.setAttribute('aria-label','Unblock '+person.name);content.append(actions(el('strong',person.name),b));
         }
         content.append(memberSearch(),el('p','Choose Report or block on a shared node or a conversation entry. To silence alerts for just one comparison, use Mute in Activity.'));
-        if(data.reviewer)content.append(el('h3','Admin'),actions(button('Review reports',()=>queue(),'safety-queue'),
-          moderationButton({el,button,actions,run,request,page,content,status,manage})));
+        const admin=[];
+        if(data.reviewer)admin.push(button('Review reports',()=>queue(),'safety-queue'));
+        if(data.inspector)admin.push(moderationButton({el,button,actions,run,request,page,content,status,manage}));
+        if(admin.length)content.append(el('h3','Admin'),actions(...admin));
       });
     }
     function queue(after=null,returnId=null){

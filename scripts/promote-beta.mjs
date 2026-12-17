@@ -9,7 +9,7 @@ const release73 = 'e0c9edb060f97d4c084350148f6ab625a194429c';
 const worker73 = 'b5d9f156-4830-46e3-a472-2398f85ba194';
 // Change only after separate database review, migration and verification.
 const reviewedMigrations = '716ae060e5778bb1fedd9c13622e2717681fa1e9';
-const names = [
+const inherited = [
   'APP_ORIGIN', 'SIGNUP_MODE', 'SUPABASE_CAPTCHA_ENABLED', 'SUPABASE_PUBLISHABLE_KEY',
   'SUPABASE_SECRET_KEY', 'SUPABASE_URL', 'TEST_ACCOUNT_ADMIN_ID', 'TURNSTILE_SECRET_KEY', 'TURNSTILE_SITE_KEY'
 ];
@@ -19,18 +19,19 @@ function requireState(ok, message) {
   if (!ok) throw new Error(message);
 }
 
-function checkSettings({script_runtime: settings, bindings} = {}) {
+function checkSettings({script_runtime: settings, bindings} = {}, admin, firstUpload = false) {
   requireState(settings?.compatibility_date === runtime.compatibility_date &&
     (settings.compatibility_flags ?? []).length === 0 && settings.usage_model === runtime.usage_model,
   'Unexpected Worker runtime. Review the production settings.');
-  requireState(bindings?.length === names.length && names.every(name =>
-    bindings.some(b => b.name === name && b.type === (['APP_ORIGIN', 'TEST_ACCOUNT_ADMIN_ID'].includes(name) ? 'plain_text' : 'secret_text'))),
-  'Unexpected Worker bindings. Review all nine names and types.');
+  const names = firstUpload ? inherited : [...inherited, 'MODERATION_ADMIN_ID'];
+  requireState(Array.isArray(bindings) && bindings.length === names.length && names.every(name =>
+    bindings.some(b => b.name === name && b.type === (['APP_ORIGIN', 'TEST_ACCOUNT_ADMIN_ID', 'MODERATION_ADMIN_ID'].includes(name) ? 'plain_text' : 'secret_text'))),
+  'Unexpected Worker bindings. Review names and types. Report intake must remain disabled.');
   requireState(bindings.find(b => b.name === 'APP_ORIGIN').text === betaOrigin,
     'Unexpected beta origin. Check the production APP_ORIGIN setting.');
-  const admin = bindings.find(b => b.name === 'TEST_ACCOUNT_ADMIN_ID').text;
-  requireState(validId(admin), 'Invalid test account administrator binding.');
-  return admin;
+  requireState(validId(admin) && bindings.find(b => b.name === 'TEST_ACCOUNT_ADMIN_ID').text === admin &&
+    (firstUpload || bindings.find(b => b.name === 'MODERATION_ADMIN_ID').text === admin),
+    'Review the designated moderation administrator in the protected environment and Worker.');
 }
 
 // Production checkout is pinned to the tested commit, with full history.
@@ -42,19 +43,23 @@ export function checkoutState() {
   return {head: git('rev-parse', 'HEAD'), migrations: git('rev-parse', 'HEAD:supabase/migrations')};
 }
 
-export async function promoteBeta(env, checkout, bytes, request = fetch) {
-  const {RELEASE_OPERATION: operation, GITHUB_SHA: sha, VERIFIED_WORKER_SHA256: digest,
+export async function promoteBeta(env, checkout, {primary, fallback}, request = fetch) {
+  const {RELEASE_OPERATION: operation, GITHUB_SHA: sha, MODERATION_ADMIN_ID: admin,
+    VERIFIED_WORKER_SHA256: primaryDigest, VERIFIED_FALLBACK_SHA256: fallbackDigest,
     CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token} = env;
   requireState(env.GITHUB_REPOSITORY === repository && env.GITHUB_REF === 'refs/heads/main' &&
     env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.GITHUB_ACTOR === 'tlrdevere' &&
-    env.GITHUB_TRIGGERING_ACTOR === 'tlrdevere' && ['check', 'deploy'].includes(operation),
+    env.GITHUB_TRIGGERING_ACTOR === 'tlrdevere' && ['check', 'deploy', 'fallback'].includes(operation),
   'Only a manual owner run from main can promote this beta.');
   requireState(/^[a-f0-9]{40}$/.test(sha) && checkout.head === sha && env.VERIFIED_REVISION === sha,
     'Unexpected checkout revision. Verification and promotion must use the same source.');
   requireState(checkout.migrations === reviewedMigrations,
     'Database migrations changed. Review, apply and verify them separately before updating the release guard.');
-  requireState(bytes.length && createHash('sha256').update(bytes).digest('hex') === digest,
-    'Worker artifact does not match the verified build.');
+  const matches = (bytes, hash) => bytes?.length && createHash('sha256').update(bytes).digest('hex') === hash;
+  requireState(matches(primary, primaryDigest) && matches(fallback, fallbackDigest) && primaryDigest !== fallbackDigest,
+    'Worker artifact pair does not match the verified builds.');
+  const strict = operation === 'fallback';
+  const bytes = strict ? fallback : primary, digest = strict ? fallbackDigest : primaryDigest;
   requireState(env.GH_TOKEN, 'GitHub read token required to check main.');
 
   // Never echo provider response bodies, authorization headers or binding values.
@@ -98,17 +103,23 @@ export async function promoteBeta(env, checkout, bytes, request = fetch) {
   requireState(live.id === before.version && (live.id === worker73 ||
     (live.number > 73 && live.annotations?.['workers/tag'] === 'harmonious-main')),
   'Unrecognized live Worker. Review its provenance and settings before deploying.');
-  const admin = checkSettings(live.resources);
-  const message = 'Verified Worker SHA-256 ' + digest;
-  const annotations = {'workers/tag': 'harmonious-main', 'workers/commit_sha': sha, 'workers/message': message};
-  const sameBuild = v => Object.entries(annotations).every(([key, value]) => v.annotations?.[key] === value);
+  // Only the original baseline lacks the explicit inspection permission.
+  // Never infer a moderation grant from the organizer binding alone.
+  checkSettings(live.resources, admin, live.id === worker73);
+  const labels = hash => ({'workers/tag': 'harmonious-main', 'workers/commit_sha': sha,
+    'workers/message': 'Verified Worker SHA-256 ' + hash});
+  const annotations = labels(digest);
+  const sameBuild = (v, expected = annotations) => Object.entries(expected).every(([key, value]) => v.annotations?.[key] === value);
+  requireState(!strict || (live.id !== worker73 && (sameBuild(live, labels(primaryDigest)) || sameBuild(live))),
+    'Fallback requires the matching verified release to be live. Review the active version.');
   let candidate = await latest();
   if (candidate === live.id && sameBuild(live)) return 'Verified Worker already live at 100%. Version ' + live.id;
   if (candidate === live.id) {
-    if (operation === 'check') return 'Release checks passed. Cloudflare runtime and nine bindings match. No upload or deployment.';
+    if (operation === 'check') return 'Release checks passed. Cloudflare runtime, bindings and designated moderator match. No upload or deployment.';
     const data = new FormData();
     const metadata = {main_module: 'worker.mjs', ...runtime, annotations,
-      bindings: names.map(name => ({name, type: 'inherit'}))};
+      bindings: [...inherited.map(name => ({name, type: 'inherit'})),
+        {name: 'MODERATION_ADMIN_ID', type: 'plain_text', text: admin}]};
     data.set('metadata', new Blob([JSON.stringify(metadata)], {type: 'application/json'}));
     data.set('worker.mjs', new Blob([bytes], {type: 'application/javascript+module'}), 'worker.mjs');
     const uploaded = await cloudflare('/versions?bindings_inherit=strict', {method: 'POST', body: data});
@@ -117,8 +128,9 @@ export async function promoteBeta(env, checkout, bytes, request = fetch) {
   }
   // Resume a prior interrupted upload only for the same revision and verified bytes.
   const staged = await cloudflare('/versions/' + candidate);
-  requireState(staged.id === candidate && sameBuild(staged) && checkSettings(staged.resources) === admin,
+  requireState(staged.id === candidate && sameBuild(staged),
     'Unexpected staged Worker. Review uploads and bindings before continuing.');
+  checkSettings(staged.resources, admin);
   if (operation === 'check') return 'A matching verified Worker is staged. No changes made.';
   await checkMain();
   requireState(await latest() === candidate && (await current()).deployment === before.deployment,
@@ -133,8 +145,11 @@ export async function promoteBeta(env, checkout, bytes, request = fetch) {
 }
 
 if (import.meta.main) {
-  const result = await promoteBeta(process.env, checkoutState(), readFileSync('build/cloudflare/worker.mjs'));
+  const result = await promoteBeta(process.env, checkoutState(), {
+    primary: readFileSync('build/cloudflare/worker.mjs'), fallback: readFileSync('build/cloudflare/fallback.mjs')
+  });
   console.log(result);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-    result + '\n\nCommit `' + process.env.GITHUB_SHA + '`  \nWorker SHA-256 `' + process.env.VERIFIED_WORKER_SHA256 + '`\n');
+    result + '\n\nCommit `' + process.env.GITHUB_SHA + '`  \nPrimary SHA-256 `' + process.env.VERIFIED_WORKER_SHA256 +
+    '`  \nFallback SHA-256 `' + process.env.VERIFIED_FALLBACK_SHA256 + '`\n');
 }

@@ -9,15 +9,17 @@ const shape=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&
 function requireSafety(condition,message='Invalid safety request.',status=400){
   if(!condition)throw new AccountError(message,status);
 }
-function reportAdmin(env){
-  // Pin the inbox to the owner's verified admin account. The organizer
-  // binding alone never enables reporting or transfers an existing inbox.
-  const id=env.REPORT_ADMIN_ID;
+// Each permission requires its own server binding pinned to the owner.
+// Enabling inspection alone must never open an inbox or accept reports.
+function pinnedAdmin(env,id){
   return uuid(id)&&id===env.TEST_ACCOUNT_ADMIN_ID?id:null;
 }
 export function safetySettings(env,actor){
-  const admin=reportAdmin(env);
-  return {reporting:!!admin,reviewer:!!admin&&!actor.testAccount&&admin===actor.id};
+  const reports=pinnedAdmin(env,env.REPORT_ADMIN_ID);
+  const moderation=pinnedAdmin(env,env.MODERATION_ADMIN_ID);
+  const authorized=id=>!!id&&!actor.testAccount&&id===actor.id;
+  return {reporting:!!reports,reviewer:authorized(reports),
+    moderation:!!moderation,inspector:authorized(moderation)};
 }
 
 const reasons=['Harassment','Threats','Private information','Spam','Other'];
@@ -102,9 +104,12 @@ export async function handleSafety(store,env,actor,command,input){
     requireSafety(result?.blocked===input.blocked,'Could not confirm the change. Check Safety before trying again.',503);
     return {blocked:input.blocked};
   }
-  if(['shared','inspect','queue','resolve','acknowledge'].includes(command)){
+  if(command==='shared'||command==='inspect'){
+    requireSafety(settings.inspector,'This review is unavailable.',403);
+    return inspectShared(store,actor,command,input);
+  }
+  if(['queue','resolve','acknowledge'].includes(command)){
     requireSafety(settings.reviewer,'This review is unavailable.',403);
-    if(command==='shared'||command==='inspect')return inspectShared(store,actor,command,input);
     if(command!=='queue'){
       requireSafety(shape(input,['actorId','id'])&&uuid(input.id));
       const result=await store.report(actor.id,command,{id:input.id});
@@ -127,7 +132,7 @@ export async function handleSafety(store,env,actor,command,input){
     const snapshot=await store.accountSnapshot(actor.id);
     const {workspace}=projectAccountWorkspace(snapshot,actor.id);
     const evidence=evidenceFor(workspace,actor.id,input);
-    const adminId=reportAdmin(env);
+    const adminId=pinnedAdmin(env,env.REPORT_ADMIN_ID);
     const canSend=!!adminId&&adminId!==actor.id;
     const direct=adminId===evidence.author.id;
     // Bind consent to this exact recipient as well as the approved content.

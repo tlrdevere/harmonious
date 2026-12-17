@@ -18,6 +18,8 @@ on:
     outputs:
       worker_sha256:
         value: ${{ jobs.verify.outputs.worker_sha256 }}
+      fallback_sha256:
+        value: ${{ jobs.verify.outputs.fallback_sha256 }}
       revision:
         value: ${{ jobs.verify.outputs.revision }}
 
@@ -30,6 +32,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       worker_sha256: ${{ steps.bundle.outputs.worker_sha256 }}
+      fallback_sha256: ${{ steps.bundle.outputs.fallback_sha256 }}
       revision: ${{ steps.checkout.outputs.commit }}
     env:
       HARMONIOUS_BROWSER: chromium
@@ -73,16 +76,20 @@ jobs:
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: build/preview
-      - name: Record the verified Worker digest
+      - name: Record both verified Worker digests
         id: bundle
         if: inputs.upload_worker
-        run: echo "worker_sha256=$(sha256sum build/cloudflare/worker.mjs | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
-      - name: Save the exact tested Worker
+        run: |
+          echo "worker_sha256=$(sha256sum build/cloudflare/worker.mjs | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "fallback_sha256=$(sha256sum build/cloudflare/fallback.mjs | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Save the exact tested pair
         if: inputs.upload_worker
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: verified-worker-${{ github.sha }}
-          path: build/cloudflare/worker.mjs
+          path: |
+            build/cloudflare/worker.mjs
+            build/cloudflare/fallback.mjs
           retention-days: 1
           if-no-files-found: error
           overwrite: true

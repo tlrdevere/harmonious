@@ -13,5 +13,6 @@ for(const path of ['/api/activity/open','/api/activity/read','/api/activity/mute
  const response=await fetch(origin+path,{method:'POST',redirect:'error',headers:{Origin:origin,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(20000)});
  assert.equal(response.status,path==='/api/auth/code'?400:401,path);
 }
-const bundle=await readFile('build/cloudflare/worker.mjs');console.log('Local Worker SHA-256: '+createHash('sha256').update(bundle).digest('hex'));
+const selected=process.env.RELEASE_OPERATION==='fallback'?'fallback':'worker';
+const bundle=await readFile('build/cloudflare/'+selected+'.mjs');console.log('Local Worker SHA-256: '+createHash('sha256').update(bundle).digest('hex'));
 console.log('Live release verified: exact frontend assets, homepage, configured sign-in, account gate, private configuration path and security headers.');
