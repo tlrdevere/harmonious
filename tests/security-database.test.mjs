@@ -16,6 +16,37 @@ const db=new PGlite();
 const rows=async sql=>(await db.query(sql)).rows;
 const objects=`relnamespace='public'::regnamespace and starts_with(relname,'harmonious_')`;
 const browserRoles="(values ('anon'::name),('authenticated'::name)) roles(who)";
+
+// Only the nine reviewed upgrades between Worker 73 and Phase 4 are
+// schema-only. Catch even an accidental write that matches zero rows.
+// These triggers exist in the disposable test database during DDL only.
+const protectedTables=[...originalTables,'auth.users','auth.identities'];
+async function checkSchemaOnlyUpgrade(migration,first){
+  await db.exec('begin');
+  try{
+    await db.exec(`create function public.fixture_reject_write() returns trigger language plpgsql as $$
+      begin raise exception 'Unexpected write during upgrade to %',tg_table_name; end $$;
+      ${protectedTables.map(table=>`create trigger fixture_no_write
+        before insert or update or delete or truncate on ${table}
+        for each statement execute function public.fixture_reject_write();`).join('\n')}`);
+    if(first){
+      for(const table of ['public.harmonious_records','auth.users']){
+        await db.exec('savepoint probe');
+        await assert.rejects(db.exec('delete from '+table+' where false'),/Unexpected write during upgrade/);
+        await db.exec('rollback to probe; release savepoint probe');
+      }
+    }
+    await db.exec(migration.sql);
+    const [guards]=await rows("select count(*)::int as n from pg_trigger where tgname='fixture_no_write' and tgenabled='O'");
+    assert.equal(guards.n,protectedTables.length,migration.name);
+    await db.exec(protectedTables.map(table=>'drop trigger fixture_no_write on '+table+';').join('\n')+
+      'drop function public.fixture_reject_write(); commit');
+  }catch(error){
+    await db.exec('rollback');
+    throw error;
+  }
+}
+
 async function checkPermissions(stage){
   const tables=await rows(`
     select relname, relrowsecurity,
@@ -77,7 +108,8 @@ try{
   assert.equal(start,21);
   let functions;
   assert(schema.some(m=>m.name==='sequence_permissions'));
-  assert(schema.some(m=>m.name==='service_table_permissions'));
+  const end=schema.findIndex(m=>m.name==='service_table_permissions');
+  assert.equal(end-start,9);
   for(const [index,m] of schema.entries()){
     if(m.name==='member_blocks'){
       // New safety tables should also be private when a host grants wide
@@ -97,7 +129,8 @@ try{
           'recipient_id','UPDATE') as change_recipient`);
       assert(before.truncate_records&&before.change_recipient);
     }
-    await db.exec(m.sql);
+    if(index>start && index<=end)await checkSchemaOnlyUpgrade(m,index===start+1);
+    else await db.exec(m.sql);
     if(m.name==='member_blocks')tableRights.blocks='DELETE INSERT SELECT';
     if(m.name==='member_reports')tableRights.reports='DELETE INSERT SELECT';
     if(index>=start)functions=await checkPermissions(m.name);
