@@ -1,6 +1,6 @@
 # Release the beta from GitHub
 
-The owner can run [Deploy beta](https://github.com/tlrdevere/harmonious/actions/workflows/deploy-beta.yml) from any device. After a merge into `main`, the live site stays on its current version until the owner selects **deploy**.
+The owner can run [Deploy beta](https://github.com/tlrdevere/harmonious/actions/workflows/deploy-beta.yml) from any device. This workflow only releases on a manual **deploy**. Before merging to `main`, verify that no separate Cloudflare build trigger can deploy automatically. Read the [Phase 4 release assessment](phase-4-release-readiness.md) before attempting an upgrade.
 
 ## One-time setup
 
@@ -30,4 +30,4 @@ Changes made in the dashboard can create a new Worker version. Review the active
 - **Main moved** — Review the new tip and start a fresh run. A previous run cannot release a superseded revision.
 - **Migration change** — The initial guard covers the entire `supabase/migrations` tree at Worker 73 (`e0c9edb`). Review and test the database change, arrange recovery, apply it separately and verify production before updating `reviewedMigrations` in [the helper](../scripts/promote-beta.mjs) and [its test fixture](../tests/promote-beta.test.mjs) to the output of `git rev-parse HEAD:supabase/migrations` for that reviewed commit. The workflow never applies SQL or checks the remote schema.
 - **Unexpected upload or settings** — Inspect **Workers & Pages → harmonious-beta → Deployments**. A newer upload can affect binding inheritance even if it serves no traffic. Reconcile unexpected versions or binding changes before proceeding. A retry can reuse an interrupted upload tagged for the exact same commit and digest.
-- **Live checks failed** — Check which version is actually serving traffic before retrying. If needed, restore the previous known-good Worker in Cloudflare after checking compatibility with the current database and secrets. The workflow never rolls back data or automatically changes traffic after a failed live check.
+- **Live checks failed** — Check which version is actually serving traffic before retrying. Only use a fallback verified against the current database, bindings, scale and access rules. Worker 73 and `97e4ebd` ignore member blocks. Once blocks are possible, keep the app closed if a compatible version is unavailable. The workflow never rolls back data or automatically changes traffic after a failed live check.

@@ -22,7 +22,7 @@ Phase 1F checks session handling, permissions on the Worker 73 schema and each p
 
 **Owner decision, December 15 — defer backup activation.** Keep the current pilot on Supabase Free. No manual backup routine, scheduler or paid upgrade is planned for now. Revisit recovery before a live database change or wider rollout, especially once participants rely on work they cannot easily recreate. No live recovery point has been verified.
 
-The [production readiness review](production-readiness.md) on `feature/phase-1-scalability` at `724a2a8` rehearsed all six pending migrations and a fallback compatible with larger libraries. A local permission correction addresses excess privileges on two hosted ID counters. The beta and promotion guard remain unchanged. Keep Worker 73 live until the owner authorizes a release. The next product priority remains mobile Outline and conversation improvements.
+The [Phase 1 review](production-readiness.md) on `feature/phase-1-scalability` at `724a2a8` rehearsed the first six pending migrations and a fallback compatible with larger libraries. A local permission correction addresses excess privileges on two hosted ID counters. See [Phase 4F](phase-4-release-readiness.md) for the updated migration count, rollback risks and next release decision.
 
 1. Address the installation-wide 100-map limit, load only the records each view needs, and review permissions, recovery and security.
 2. Improve mobile map building in Outline. Keep questions, requests and conversations connected to a specific worldview claim. People can respond with an existing node or create one in their own map. See the [Phase 2A assessment](phase-2a-usability.md).
@@ -107,9 +107,13 @@ All 117 local release checks passed during development, along with six preview c
 
 **4E · Domain update, December 16.** The owner connected `projectharmonious.app` to the existing beta and confirmed that the signed-out session endpoint accepts the new address with public signup. Local commit `27ac219` keeps Cloudflare variables in the dashboard, checks the exact origin for releases and updates the staging plan. All 24 application checks, focused staging and Worker checks, Wrangler dry run and 98 simulated post-deployment requests passed. No new software was deployed.
 
-**Continue 4E.** Verify the Supabase Auth Site URL, existing sign-in, email delivery, opening and saving a private map, and the handling of old links and `www`. Review the dashboard version before a future release. Separate test services for app upgrades still need cost review and approval. Keep the beta audience unchanged. Phase 4F covers operations and the release decision.
+**4E follow-up.** The owner reported updating the Auth Site URL, a successful sign-in and saved-map walkthrough, and a working `www` homepage redirect after the initial error. Check old bookmarks, specific deep links and the active Cloudflare version before an upgrade. Hosted testing still needs a cost review and approval.
 
-Eight migrations remain pending. Before enabling reports, confirm the proposed 30-day limit, scheduled cleanup, response commitments and appeals. Backups remain deferred by owner choice. Signup, monitoring and the live database remain unchanged. The [earlier release prerequisites](production-readiness.md) still apply.
+**4F · [Release assessment](phase-4-release-readiness.md), December 16.** Reviewed `feature/phase-4-public-readiness` at `49ac685` against the last recorded release at `e0c9edb`. Eight migrations remain pending. Local rehearsals preserved all 226 fictional records. Two older fallback versions exposed blocked content. The deployment settings also omit the separate admin permission needed to inspect shared maps across blocks. Keep the application upgrade on hold.
+
+All 117 local release checks and six Chromium previews passed. The additional comparison of historical versions exposed the rollback issue. The local Worker test reached 100,000 fictional maps with simulated database responses. Live capacity, hosting configuration, monitoring, recovery and physical devices still require verification.
+
+**Next decision.** Prepare a fallback that enforces blocks and correct admin inspection locally with submission still off. Before enabling reports, agree on retention, scheduled cleanup, handling of lost pending reports, response commitments and appeals. Backups remain deferred. No release, purchase, signup change or hosted testing was authorized by the assessment.
 
 ### Consensus pods as a view
 

@@ -1,6 +1,6 @@
 # Harmonious: independent account beta
 
-Status: public signup is deployed at https://projectharmonious.app with Resend email delivery. The owner confirmed the signed-out account endpoint on the new domain. Verify email delivery and reopening saved maps there. Turnstile and Supabase CAPTCHA are disabled at the owner's request. See [deployment-status.md](deployment-status.md) for the live release and verification evidence.
+Public signup is deployed at https://projectharmonious.app with Resend email delivery. The owner reported a successful account walkthrough on the new domain. Turnstile and Supabase CAPTCHA are disabled at the owner's request. See [deployment-status.md](deployment-status.md) for release and verification evidence.
 
 ## What this build does
 
@@ -46,6 +46,8 @@ For CLI deployment, configure secrets with `wrangler secret put NAME`, entering 
 The Auth flow uses Supabase's OTP, verify, user and refresh endpoints. Access and refresh tokens are kept in Secure, HttpOnly, SameSite cookies, with host-only names in HTTPS deployments. Application scripts cannot read them. Writes require the exact same-origin header and JSON content type. The Worker checks the authenticated identity and permissions before calling the database. The database denies direct anonymous/authenticated table and RPC access; only the server service role may execute these functions. The RPCs run with the caller’s existing privileges (`SECURITY INVOKER`), with explicit grants for the two application tables and the account-ID existence check. Do not replace that boundary with a browser-side service key.
 
 ## Connect Cloudflare directly to GitHub
+
+**Historical setup only.** For the existing beta use the [owner-run release workflow](cloud-deployment.md). Check for a direct production trigger before merging to `main`. Automatic deployment would bypass the [database and safety checks](phase-4-release-readiness.md).
 
 The ChatGPT Cloudflare plugin is optional. Cloudflare's own GitHub integration can deploy this repository and publish subsequent changes pushed to `main`.
 

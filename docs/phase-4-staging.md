@@ -2,11 +2,13 @@
 
 December 16, 2026 · The owner kept registration with Porkbun, set the assigned Cloudflare nameservers, removed the two conflicting root address records and connected the production custom domain to the existing beta. After updating `APP_ORIGIN`, the owner confirmed that the signed-out session endpoint accepts the new address and reports public signup.
 
-## Remaining checks on the live beta
+## Follow-up on the live beta
 
-1. Confirm the **Harmonious beta** project's Supabase **Authentication → URL Configuration → Site URL** is `https://projectharmonious.app`. Review allowed redirects separately. Preserve unrelated settings. The beta uses an emailed code entered in the app.
-2. Open [Harmonious](https://projectharmonious.app/) and select **Sign in** with an existing account. Verify the code arrives, the expected maps appear and a harmless change to a private test map survives a refresh. Keep emails, codes and map contents out of screenshots and logs.
-3. Check the former address and `www` independently. Preserve any wanted records, including future email settings. Review the active Cloudflare version before the next release. See the [deployment record](deployment-status.md).
+The owner reported updating the Auth Site URL and completing the email sign-in and saved-map walkthrough. After an initial 525 error, the owner confirmed that the `www` homepage redirects to [Harmonious](https://projectharmonious.app/). No custom mailbox setup is needed for this step.
+
+1. Before an upgrade, verify the exact Site URL, allowed redirects, active Cloudflare version and latest upload. Preserve unrelated settings.
+2. Test harmless links at the former address and `www`, including paths, fragments and query handling. Verify that only the canonical address serves account operations. Never send real credentials through a redirect.
+3. Repeat the email-code, existing account and private-save checks after any approved release. Keep codes, emails and map contents out of logs. See the [release assessment](phase-4-release-readiness.md).
 
 ## What runs where
 
@@ -16,7 +18,7 @@ December 16, 2026 · The owner kept registration with Porkbun, set the assigned 
 | `harmonious-beta.tlrdevere.workers.dev` | Former beta address. Verify the handling of old bookmarks. |
 | `harmonious-staging.tlrdevere.workers.dev` | Proposed first address for the separate, invitation-only test Worker. |
 | `staging.projectharmonious.app` | Proposed second address for the **same test installation**. Use fictional records only. |
-| `www.projectharmonious.app` | Optional alias. Routing remains unverified. |
+| `www.projectharmonious.app` | Homepage redirect confirmed by the owner. Check bookmarked links separately. |
 
 The organization is on Supabase Free with one active project and two inactive projects at this review. [Supabase's billing FAQ](https://supabase.com/docs/guides/platform/billing-faq) describes a two-active-project allowance shared across eligible owners and administrators. Confirm the actual quote and eligibility before creation. Keep the inactive projects untouched. Check mail provider limits separately.
 

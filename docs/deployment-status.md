@@ -4,11 +4,17 @@ Updated December 16, 2026 (America/New_York).
 
 ## December 16 · Custom domain
 
-The owner connected [projectharmonious.app](https://projectharmonious.app/) to the existing `harmonious-beta` Worker and updated `APP_ORIGIN` in Cloudflare. The owner observed a successful signed-out session response with public signup. Email delivery, existing account access, saving, the previous address and `www` still need verification. No new application code or database migration was deployed in this step.
+The owner connected [projectharmonious.app](https://projectharmonious.app/) to the existing `harmonious-beta` Worker and updated `APP_ORIGIN` in Cloudflare. The signed-out session showed public signup. The owner reported updating the Supabase Site URL and a successful account walkthrough, including email sign-in and saved maps. After an initial Cloudflare 525 error, the owner confirmed that the `www` homepage now opens at the root address. Old bookmarks and specific deep links still need verification. These are owner observations. No new application code or database migration was deployed in this step.
 
 A setting change may create a new Cloudflare version. Confirm the active version and review the [release procedure](cloud-deployment.md#custom-domain) before the next upload. The IDs below describe the last recorded software release.
 
-## Current release — Worker 73
+## December 16 · Upgrade on hold
+
+The [Phase 4 release assessment](phase-4-release-readiness.md) covers the development build at `49ac685`. Read-only checks found 22 hosted migrations and eight pending additions. The two historical fallback versions tested locally both ignored member blocks. Resolve that issue and the admin configuration before considering a release. The assessment changed no hosted service.
+
+<a id="current-release--worker-73"></a>
+
+## Last recorded application release — Worker 73
 
 The [questionnaire pilot and political compass](questionnaire-pilot.md) went live on December 9, 2026 at 18:45 UTC from [e0c9edb](https://github.com/tlrdevere/harmonious/commit/e0c9edb060f97d4c084350148f6ab625a194429c) on `feature/questionnaire-compass`. All 79 local checks and [79 hosted checks](https://github.com/tlrdevere/harmonious/actions/runs/48365528583) passed. Verification confirmed the deployment and preservation of all 226 existing records during the consent migration.
 

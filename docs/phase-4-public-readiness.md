@@ -8,7 +8,7 @@ December 16, 2026 · `feature/phase-4-public-readiness` · local development fro
 
 In the development app, open the account menu and choose **Review sharing**. This lists your shared maps, including reference maps. It shows counts of questionnaire answers and notes and whether each map appears on the Compass. You can inspect the source or make one map private. Reviewing, cancelling or pressing Escape leaves the settings unchanged. To share again, open the map’s settings or its questionnaire results.
 
-The [beta record](independent-beta.md) describes public signup. The live setting has not been checked in this review. Public signup lets anyone with a verified email join. Guests still cannot browse real maps. Both signup modes use the same shared library for people admitted to that installation.
+The owner confirmed public signup on the [new domain](deployment-status.md). Public signup lets anyone with a verified email join. Guests still cannot browse real maps. Both signup modes use the same shared library for people admitted to that installation.
 
 | A member joins tomorrow | What the member can see |
 | --- | --- |
@@ -49,18 +49,10 @@ The [device walkthrough](user-testing-checklist.md#phase-4d--accessibility-walkt
 
 ## 4E · Separate testing and the domain
 
-The owner connected [projectharmonious.app](https://projectharmonious.app/) to the existing beta. The [setup guide](phase-4-staging.md) covers the successful signed-out check, remaining account checks and a separate invitation-only test build for future changes. The local test build rejects the live, former and `www` addresses.
+The owner connected [projectharmonious.app](https://projectharmonious.app/) to the existing beta and reported successful account and `www` homepage checks. The [setup guide](phase-4-staging.md) covers old bookmarks, deep links and a separate invitation-only test build for future changes. The local test build rejects the live, former and `www` addresses.
 
-**Next step.** Check the Auth Site URL, sign in again, confirm saved maps and verify a private edit after a refresh. Record the active Worker version and check old bookmarks. Confirm cost and approval separately for hosted testing.
+## 4F · Operations and release decision
 
-## Proposed work after 4E
+**Hold the upgrade.** The [release assessment](phase-4-release-readiness.md) compares the last recorded Worker 73 release with `49ac685`. The eight migrations passed a fictional rehearsal. Both older fallbacks reopened blocked content. The current deployment settings also leave the admin unable to inspect shared maps across a block.
 
-The ordering below follows the [roadmap](next-work-plan.md). No external services have been provisioned.
-
-| Step | Recommendation | Evidence needed before wider use |
-| --- | --- | --- |
-| **4F · Operations and release decision** | Run the [availability rehearsal](phase-4-monitoring.md), assign an operator and agree on alert delivery. Revisit recovery before a migration or expansion. | Confirm live monitoring, missed-check alerts, capacity, recovery and the [existing release prerequisites](production-readiness.md). A live release still needs owner authorization. |
-
-### Operational boundary
-
-The [deployment record](deployment-status.md) still lists Worker 73. Phases 4A and 4B add no migration. The two local Phase 4C migrations bring the pending total to eight. The domain change kept the existing signup policy and hosted database. Monitoring and backups remain separate. The owner deferred backup activation. Recovery, reconciliation of the deployed build, a rollback that preserves blocking and the release review remain open.
+Resolve both issues locally first. Review costs and obtain approval separately for hosted rehearsals, [monitoring](phase-4-monitoring.md), recovery and the release itself. The owner has deferred backup activation. Keep the current audience and hosted services unchanged.
