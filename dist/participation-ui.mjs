@@ -1,4 +1,5 @@
 import {DELETED_SOURCE_NAME} from './account-model.mjs';
+import {communityMapAudience} from './community-sharing-ui.mjs';
 import {ComparisonCanvas} from './compare-canvas.mjs';
 import {referenceLocation} from './interaction-nodes-ui.mjs';
 import {NODE_KINDS,frameOf} from './model.mjs';
@@ -52,6 +53,10 @@ export class ParticipationUI{
     this.renderCatalog();const map=this.source();if(!map)return;
     if(!map.nodes.some(n=>n.id===this.nodeId))this.nodeId=null;
     adUI('reference-title').textContent=map.name;adUI('reference-credit').textContent=`${map.mapType==='reference'?'Reference map by':'Personal worldview of'} ${this.personName(map.ownerId)}`;
+    if(this.controller.account?.community){
+      adUI('reference-credit').textContent+=' · '+communityMapAudience(this.controller.account.community,map);
+      adUI('cosign-node').textContent='Co-sign node…';
+    }
     adUI('reference-edit').hidden=!this.controller.canEditMap(map);
     this.canvas.setMaps({a:{map,nodeId:this.nodeId,frame:'all'},b:{map:null,nodeId:null,frame:'all'}},[],null,{fit});this.renderDetail();
   }
@@ -69,7 +74,7 @@ export class ParticipationUI{
   renderDetail(){
     const map=this.source(),node=map?.nodes.find(n=>n.id===this.nodeId),host=adUI('reference-detail'),supporters=adUI('reference-supporters');host.replaceChildren();supporters.replaceChildren();adUI('reference-actions').hidden=!node;
     if(!node){host.append(adEl('h2','Find a node to build from'),adEl('p','Expand a frame, then choose a node to read its wording and see who co-signs it.'));supporters.textContent='Choose a content node to see its members.';return;}
-    this.wording(host,node);const root=node.parent===null;adUI('cosign-node').hidden=root;adUI('view-node-pod').hidden=root;adUI('endorse-section').disabled=!scopeNodeIds(map,'section',node.id).length;adUI('copy-section').disabled=adUI('endorse-section').disabled;
+    this.wording(host,node);const root=node.parent===null;adUI('cosign-node').hidden=root;adUI('view-node-pod').hidden=root||!!this.controller.account?.community;adUI('endorse-section').disabled=!scopeNodeIds(map,'section',node.id).length;adUI('copy-section').disabled=adUI('endorse-section').disabled;
     if(!this.controller.library.backToConversation.hidden){
       host.querySelector('h2').after(adEl('p',referenceLocation(this.controller.discussion,map,node),'citation-location'));
     }
@@ -78,7 +83,7 @@ export class ParticipationUI{
     if(!root){
       const philosophy=adEl('button','Philosophy');philosophy.type='button';philosophy.onclick=()=>this.controller.library.definitions.read({type:'node',mapId:map.id,nodeId:node.id});host.append(philosophy);
     }
-    if(map.ownerId!==this.actorId)this.controller.account?.safety?.add(host,{kind:'node',mapId:map.id,nodeId:node.id},map);
+    if(map.ownerId!==this.actorId&&!this.controller.account?.community)this.controller.account?.safety?.add(host,{kind:'node',mapId:map.id,nodeId:node.id},map);
     if(root){supporters.textContent='A frame organizes the map. Select content nodes to record a co-sign.';return;}
     const idea=this.workspace.ideas.find(i=>i.id===node.ideaId),latest=idea.versions.at(-1),counts=nodeEndorsements(this.index,node);host.append(adEl('p',`Wording version ${node.ideaVersion}`,'wording-version'));
     if(latest.version!==node.ideaVersion){host.append(adEl('p',`A newer version (${latest.version}) is available. Existing co-signs stay with their recorded wording.`,'review-warning'));}
@@ -92,15 +97,30 @@ export class ParticipationUI{
   }
   editSource(){const map=this.source();if(map)this.controller.library.openMap(map.id,this.nodeId);}
   openAction(mode,scope='node',record=null){
-    const map=this.source();if(!map)return;this.pending={mode,sourceMapId:map.id,actorId:this.actorId,anchorId:this.nodeId,replaceId:record?.id||null,record};
+    const map=this.source(),space=this.controller.account?.community;
+    if(!map||map.unavailable||map.deletedAt)return;
+    if(space&&mode==='copy'&&scope==='map')return this.controller.showMapDialog(false,{fromMapId:map.id});
+    this.pending={mode,sourceMapId:map.id,actorId:this.actorId,anchorId:this.nodeId,replaceId:record?.id||null,record};
     adUI('adoption-title').textContent=mode==='copy'?'Copy content to adapt':record?`Review co-sign for ${this.personName(this.actorId)}`:`Co-sign as ${this.personName(this.actorId)}`;
     adUI('adoption-source').textContent=`From ${map.name} · ${this.personName(map.ownerId)}`;adUI('adoption-scope').value=scope;adUI('adoption-scope').options[0].disabled=!this.nodeId||roots.includes(this.nodeId);adUI('adoption-scope').options[1].disabled=!this.nodeId;
     adUI('adoption-add').checked=mode!=='copy';adUI('adoption-add-label').hidden=mode==='copy';adUI('adoption-error').textContent='';
     const prior=adUI('adoption-prior');prior.replaceChildren();prior.hidden=!record;
     if(record){const d=adEl('details'),s=adEl('summary','Previously co-signed wording');d.append(s);for(const e of record.entries){const old=ideaVersion(this.workspace,e.ideaId,e.version);if(old)d.append(adEl('strong',old.content.title),adEl('p',old.content.summary));}prior.append(d);}
-    const targets=this.workspace.maps.filter(m=>m.ownerId===this.actorId&&m.id!==map.id&&(mode==='copy'||m.mapType==='personal'));
-    const target=adUI('adoption-target');target.replaceChildren(...targets.map(m=>adOption(m.id,m.name)));
+    const targets=this.workspace.maps.filter(m=>m.ownerId===this.actorId&&m.id!==map.id&&!m.unavailable&&!m.deletedAt&&(mode==='copy'||m.mapType==='personal'));
+    const target=adUI('adoption-target');
+    if(space){
+      adUI('adoption-source').textContent+=' · '+communityMapAudience(space,map);
+      adUI('adoption-add-label').replaceChildren(adUI('adoption-add'),' Add linked wording to my map here');
+      targets.sort((a,b)=>Number(a.visibility==='shared')-Number(b.visibility==='shared'));
+    }
+    target.replaceChildren(...targets.map(m=>adOption(m.id,space?m.name+' · '+communityMapAudience(space,m):m.name)));
     const oldTarget=record?.entries.find(e=>e.targetMapId)?.targetMapId;if(targets.some(m=>m.id===oldTarget))target.value=oldTarget;
+    // Placing wording on an existing shared map makes it visible immediately.
+    // Require an explicit destination when there is no private default.
+    if(space&&targets.find(m=>m.id===target.value)?.visibility==='shared'){
+      target.prepend(adOption('','Choose a destination'));
+      target.value='';adUI('adoption-add').checked=false;
+    }
     adUI('adoption-add').disabled=!targets.length;if(!targets.length)adUI('adoption-add').checked=false;
     this.renderActionNodes();adUI('adoption-dialog').showModal();
   }
@@ -121,11 +141,27 @@ export class ParticipationUI{
     const parent=adUI('adoption-parent'),previous=parent.value;parent.replaceChildren(adOption('','Matching frame(s)'));
     if(frames.size===1&&target)for(const n of target.nodes)if(frames.has(frameOf(target.nodes,n.id)))parent.append(adOption(n.id,n.title));
     if([...parent.options].some(o=>o.value===previous))parent.value=previous;
-    adUI('adoption-parent-group').hidden=frames.size!==1;adUI('adoption-placement-note').textContent=target?'Only selected nodes are added. Their internal connections are preserved; other branches stay outside the selection.':'Create a destination map for this participant under Maps, or co-sign without adding nodes.';
+    adUI('adoption-parent-group').hidden=frames.size!==1;
+    adUI('adoption-confirm').disabled=!ids.length||(add&&!target);
+    const space=this.controller.account?.community;
+    if(space){
+      const placement=target?.visibility==='shared'?'Current and future members of '+space.name+' can see this addition.':
+        target?'Only you can see this addition to your map.':adUI('adoption-target').options.length?'Choose a map in this community.':'Create a map in this community first.';
+      adUI('adoption-placement-note').textContent=placement;
+      adUI('adoption-meaning').textContent=copy?'Edit your independent copy without changing the source or recording a co-sign.':
+        'People who can read this source can see your co-sign. It applies only to the selected wording. Later edits need your review.'+
+        (add?' Linked wording keeps its connection to the source while it is available.':'')+
+        (this.pending.replaceId?' Confirming replaces your earlier co-sign.':'');
+      adUI('adoption-confirm').textContent=copy?(ids.length===1?'Copy 1 node':'Copy '+ids.length+' nodes'):
+        (ids.length===1?'Record 1 co-sign':'Record '+ids.length+' co-signs')+(add?' & add to map':'');
+      return;
+    }
+    adUI('adoption-placement-note').textContent=target?'Only selected nodes are added. Their internal connections are preserved; other branches stay outside the selection.':'Create a destination map for this participant under Maps, or co-sign without adding nodes.';
     adUI('adoption-meaning').textContent=copy?'This creates independent nodes with source attribution. Editing them will not change the originals. Copying records no endorsement.':`This records ${this.personName(this.pending.actorId)}’s co-sign for the checked wording and selected structure, at the displayed versions. Later additions or edits require review.${this.pending.replaceId?' Confirming replaces the earlier record; its history is retained.':''}`;
-    adUI('adoption-confirm').textContent=copy?`Copy ${ids.length} nodes`:`Record ${ids.length} co-signs${add?' & add to map':''}`;adUI('adoption-confirm').disabled=!ids.length||(add&&!target);
+    adUI('adoption-confirm').textContent=copy?`Copy ${ids.length} nodes`:`Record ${ids.length} co-signs${add?' & add to map':''}`;
   }
   submitAction(){
+    if(adUI('adoption-confirm').disabled)return;
     try{
       const p=this.pending,ids=this.actionIds(),scope=adUI('adoption-scope').value,source=this.workspace.maps.find(m=>m.id===p.sourceMapId),all=scopeNodeIds(source,scope,p.anchorId),targetMapId=adUI('adoption-target').value||null;
       if(p.mode==='copy')transferNodes(this.workspace,{sourceMapId:p.sourceMapId,targetMapId,nodeIds:ids,mode:'copy',parentId:adUI('adoption-parent-group').hidden?null:adUI('adoption-parent').value||null});

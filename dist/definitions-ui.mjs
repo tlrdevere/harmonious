@@ -2,6 +2,7 @@ import {PHILOSOPHY_TYPES,philosophyTypeLabel} from './definitions.mjs';
 import {makeDefinition,definitionReference,definitionReferenceText} from './definitions.mjs';
 import {makeDiscussion,discussionSource} from './discussion.mjs';
 import {DELETED_SOURCE_NAME,stableJSON} from './account-model.mjs';
+import {communityMapAudience} from './community-sharing-ui.mjs';
 const defEl=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e;};
 const defButton=(label,fn)=>{const b=defEl('button',label);b.type='button';b.onclick=fn;return b;};
 
@@ -10,24 +11,28 @@ export class DefinitionsUI{
     this.c=c;this.dirty=false;this.dialog=defEl('dialog','','definitions-dialog');document.body.append(this.dialog);
     this.dialog.addEventListener('input',()=>{this.dirty=true;});
     this.dialog.addEventListener('cancel',e=>{e.preventDefault();this.close();});
-    window.addEventListener('beforeunload',e=>{if(this.dirty){e.preventDefault();e.returnValue='';}});
+    window.addEventListener('beforeunload',e=>{if(this.dirty&&!this.c.account?.spaces?.leaving){e.preventDefault();e.returnValue='';}});
   }
   actor(){return this.c.account?.actor?.id||this.c.participation.actorId||this.c.workspace.participants[0]?.id;}
   own(){return (this.c.workspace.definitions||[]).filter(d=>d.authorId===this.actor());}
   close(){if(this.dirty&&!confirm('Discard this unsaved philosophy draft?'))return;this.dirty=false;this.dialog.close();}
-  shell(title){
+  shell(title,map=null){
     const header=defEl('header'),heading=defEl('h2',title);
     heading.id='philosophy-dialog-title';heading.tabIndex=-1;
     this.dialog.setAttribute('aria-labelledby',heading.id);
     header.append(heading,defButton('Close',()=>this.close()));
     this.dialog.replaceChildren(header);
+    const space=this.c.account?.community;
+    if(space)this.dialog.append(defEl('p',map?communityMapAudience(space,map):'Philosophy bank · '+space.name,'field-help'));
     if(!this.dialog.open)this.dialog.showModal();
     this.dialog.scrollTop=0;heading.focus({preventScroll:true});this.dirty=false;
   }
   error(e){let p=this.dialog.querySelector('[role=alert]');if(!p){p=defEl('p');p.setAttribute('role','alert');this.dialog.append(p);}p.textContent=e.message;}
   changed(){this.dirty=false;this.c.markDirty();this.c.library.render();if(this.c.mode==='compare')this.c.renderComparison();}
   render(host,query=''){
-    const lead=defEl('article','','library-card');lead.append(defEl('h2','Philosophy bank'),defEl('p','Your definitions, standards, principles, beliefs and other foundations. Create an idea here or from a node’s Philosophy menu, then reuse it wherever needed. Unused ideas stay private.'),defButton('Create idea',()=>this.edit()));lead.querySelector('button').dataset.returnKey='create-idea';if(this.c.account?.facilitator?.context){const b=lead.querySelector('button');b.disabled=true;b.title='Philosophy authoring is unavailable during facilitation.';}host.append(lead);
+    const note=this.c.account?.community?'Your definitions, standards, principles and beliefs stay in this community. An entry stays private until you use it on a shared map.':
+      'Your definitions, standards, principles, beliefs and other foundations. Create an idea here or from a node’s Philosophy menu, then reuse it wherever needed. Unused ideas stay private.';
+    const lead=defEl('article','','library-card');lead.append(defEl('h2','Philosophy bank'),defEl('p',note),defButton('Create idea',()=>this.edit()));lead.querySelector('button').dataset.returnKey='create-idea';if(this.c.account?.facilitator?.context){const b=lead.querySelector('button');b.disabled=true;b.title='Philosophy authoring is unavailable during facilitation.';}host.append(lead);
     for(const d of this.own()){
       const v=d.versions.at(-1);if(query&&!`${v.title} ${v.body}`.toLowerCase().includes(query))continue;
       const card=defEl('article','','library-card');card.append(defEl('h2',v.title),defEl('p',`${philosophyTypeLabel(d.type)} · Version ${v.version}${d.status==='archived'?' · Archived':''}`),defEl('p',v.body),defButton('View entry',()=>this.view(d.id)));card.querySelector('button').dataset.returnKey='definition:'+d.id;host.append(card);
@@ -56,7 +61,7 @@ export class DefinitionsUI{
   choose(target){
     if(!this.c.editor.beforeLeave())return;this.c.captureActive();const source=discussionSource(this.c.workspace,target);if(!source||source.map.ownerId!==this.actor())return;
     const previous=(this.c.workspace.discussions||[]).find(r=>r.kind==='context'&&r.definitionRefs&&stableJSON(r.target)===stableJSON(target));
-    this.shell(`Philosophy for ${source.label}`);this.dialog.append(defEl('p','Select the philosophical foundations this source uses. Only the selected wording is shared with readers of this map.'));
+    this.shell(`Philosophy for ${source.label}`,source.map);this.dialog.append(defEl('p','Select the philosophical foundations this source uses. Only the selected wording is shared with readers of this map.'));
     const form=defEl('form'),choices=[];
     for(const d of this.own()){
       const used=previous?.status==='active'&&previous.definitionRefs.find(r=>r.definitionId===d.id);if(d.status==='archived'&&!used)continue;
@@ -81,12 +86,12 @@ export class DefinitionsUI{
   }
   read(target){
     const source=discussionSource(this.c.workspace,target);if(!source)return;
-    this.shell(`Philosophy for ${source.label}`);
+    this.shell(`Philosophy for ${source.label}`,source.map);
     const uses=(this.c.workspace.discussions||[]).filter(r=>r.kind==='context'&&r.status==='active'&&stableJSON(r.target)===stableJSON(target));
     for(const use of uses){
       for(const ref of use.definitionRefs||[])this.dialog.append(defEl('h3',ref.title),defEl('p',`${philosophyTypeLabel(ref.type)} · ${this.c.workspace.participants.find(p=>p.id===ref.authorId)?.name||'Author'} · Version ${ref.version}`,'field-help'),defEl('p',ref.body,'definition-wording'));
       if(!use.definitionRefs?.length)this.dialog.append(defEl('p',use.body,'definition-wording'));
-      if(use.authorId!==this.actor())this.c.account?.safety?.add(this.dialog,{kind:'discussion',id:use.id},use);
+      if(use.authorId!==this.actor()&&!this.c.account?.community)this.c.account?.safety?.add(this.dialog,{kind:'discussion',id:use.id},use);
     }
     if(!uses.length)this.dialog.append(defEl('p','No philosophical foundations have been attached to this node.'));
   }

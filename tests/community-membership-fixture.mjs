@@ -11,7 +11,7 @@ export async function membershipFixture(){
   const {store,calls,inputs}=communityTransport(f.db,f.env);
   // Keep the beta fixture's actual snapshot and commit functions available
   // to the same Worker, including for the signed-in browser walkthrough.
-  for(const name of ['communityMembership','communityMaps','commitCommunityMaps'])
+  for(const name of ['communityMembership','communityMaps','commitCommunityMaps','communitySnapshot','saveCommunityWorkspace'])
     f.store[name]=store[name].bind(store);
   return {...f,...people,calls,inputs};
 }

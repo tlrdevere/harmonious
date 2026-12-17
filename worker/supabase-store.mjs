@@ -33,6 +33,15 @@ export class SupabaseStore{
     const response=await this.fetcher(`${this.env.SUPABASE_URL}/rest/v1/rpc/${name}`,{method:'POST',headers:{apikey:this.env.SUPABASE_SECRET_KEY,'content-type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(15000)});
     const result=await response.json();
     if(!response.ok){
+      if(name==='harmonious_community_workspace'||name==='harmonious_community_save'){
+        const status=Number(result?.code?.match?.(/^PT(400|403|404|409)$/)?.[1]);
+        if(!status||status!==response.status)throw new AccountError('Community maps are temporarily unavailable.',503);
+        const error=new AccountError(status===404?'This community is unavailable.':
+          status===409?'The community changed. Please check your saved work before trying again.':
+          status===403?'This change is unavailable in your community.':'Check your community map request.',status);
+        error.snapshotChanged=status===409&&result.message==='snapshot_changed';
+        throw error;
+      }
       if(name==='harmonious_community_membership')
         throw new AccountError('Community access is temporarily unavailable.',503);
       if(name==='harmonious_community_maps'||name==='harmonious_community_commit'){
@@ -51,6 +60,15 @@ export class SupabaseStore{
   }
   communityMembership(actorId,command,input){
     return this.rpc('harmonious_community_membership',{p_actor:actorId,p_command:command,p_input:input});
+  }
+  communitySnapshot(actorId,{communityId,membershipId,permissionRevision},changes=[],limit=1000){
+    return readAccountSnapshot(page=>this.rpc('harmonious_community_workspace',{
+      ...page,p_community:communityId,p_membership:membershipId,p_permission_revision:permissionRevision
+    }),actorId,changes,limit);
+  }
+  saveCommunityWorkspace(actorId,{communityId,membershipId,permissionRevision},revision,changes){
+    return this.rpc('harmonious_community_save',{p_actor:actorId,p_community:communityId,
+      p_membership:membershipId,p_permission_revision:permissionRevision,p_revision:revision,p_changes:changes});
   }
   communityMaps(actorId,communityId,cursor){
     return this.rpc('harmonious_community_maps',{p_actor:actorId,p_community:communityId,p_after:cursor?.after??null,

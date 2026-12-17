@@ -2,6 +2,7 @@ import {accountKey} from './account-model.mjs';
 import {betaSignupNotice} from './home-ui.mjs';
 import {libraryMapOrder} from './library-summary.mjs';
 import {questionnaireAnswers,scoreQuestionnaire} from './questionnaire-model.mjs';
+import {communitySharingReview} from './community-sharing-ui.mjs';
 
 // Show the saved audience, independent of the current editor or Library search.
 // A review reads the account but never flushes a draft or grants new access.
@@ -16,6 +17,7 @@ export function installSharingReview(account,menu){
 
   function open(){
     if(!account.actor||!c.ready||account.facilitator?.context)return;
+    if(account.community)return communitySharingReview(account);
     const actorId=account.actor.id,epoch=account.facilitator?.epoch;
     const dialog=element('dialog');dialog.id='sharing-review';
     dialog.setAttribute('aria-labelledby','sharing-title');

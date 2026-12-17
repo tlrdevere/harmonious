@@ -106,6 +106,7 @@ export function installCommunities(account,menu){
     // another tab. Re-read the new permission revision after every change.
     async function load(id){
       const data=await account.request('/api/communities');
+      account.spaces?.update(data);
       if(data.actorId!==actorId)throw Object.assign(Error('Your account changed. Reopen Harmonious.'),{status:401});
       const match=data.communities.find(item=>item.id===id);
       if(!match)return ()=>list(data);

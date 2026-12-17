@@ -32,10 +32,10 @@ export class ActivityUI{
   this.lifecycle=new MutationObserver(()=>this.sync());this.lifecycle.observe(document.body,{attributes:true,attributeFilter:['class']});this.sync();
  }
  identity(){return JSON.stringify([this.a.facilitator?.operator?.id||this.a.actor?.id||null,this.a.actor?.id||null,this.a.facilitator?.context?.participantId||null,this.a.facilitator?.epoch||0]);}
- eligible(){return !!this.a.actor&&!!this.c.ready&&!this.a.facilitator?.context&&!document.body.classList.contains('account-locked');}
+ eligible(){return !this.a.community&&!!this.a.actor&&!!this.c.ready&&!this.a.facilitator?.context&&!document.body.classList.contains('account-locked');}
  valid(epoch,identity){return epoch===this.epoch&&identity===this.identity()&&this.eligible();}
  sync(){
-  const identity=this.identity(),signedIn=!!this.a.actor&&!!this.c.ready&&!document.body.classList.contains('account-locked');
+  const identity=this.identity(),signedIn=!this.a.community&&!!this.a.actor&&!!this.c.ready&&!document.body.classList.contains('account-locked');
   if(identity!==this.lastIdentity||!signedIn&&this.wasSignedIn){this.lastIdentity=identity;this.epoch++;this.items=[];this.snapshots.clear();this.muted.clear();this.expanded.clear();this.seenGroups.clear();this.unreadCount=0;this.nextCursor=null;this.loadedPages=1;this.loaded=false;this.filter='all';this.error='';this.inflight=null;this.mutating=false;this.expired=false;this.list.replaceChildren();clearTimeout(this.poll);this.poll=null;if(this.dialog.open)this.close({restore:false});}
   this.wasSignedIn=signedIn;this.button.hidden=!signedIn;this.updateBadge();
   if(this.eligible()&&!this.inflight&&!this.poll&&!this.expired)this.queuePoll(this.loaded?30000:0);

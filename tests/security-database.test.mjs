@@ -17,7 +17,7 @@ const rows=async sql=>(await db.query(sql)).rows;
 const objects=`relnamespace='public'::regnamespace and starts_with(relname,'harmonious_')`;
 const browserRoles="(values ('anon'::name),('authenticated'::name)) roles(who)";
 
-// The nine Phase 4 upgrades and both community migrations are schema-only.
+// The nine Phase 4 upgrades and community migrations are schema-only.
 // Catch even an accidental write that matches zero rows.
 // These triggers exist in the disposable test database during DDL only.
 async function checkSchemaOnlyUpgrade(migration,first){
@@ -30,7 +30,7 @@ async function checkSchemaOnlyUpgrade(migration,first){
       ${protectedTables.map(table=>`create trigger fixture_no_write
         before insert or update or delete or truncate on ${table}
         for each statement execute function public.fixture_reject_write();`).join('\n')}`);
-    if(first||migration.name==='community_maps'||migration.name==='community_membership'){
+    if(first||migration.name.startsWith('community_')){
       for(const table of protectedTables){
         await db.exec('savepoint probe');
         await assert.rejects(db.exec('delete from '+table+' where false'),/Unexpected write during upgrade/);
@@ -38,11 +38,11 @@ async function checkSchemaOnlyUpgrade(migration,first){
       }
     }
     // Compare the original columns of both populated 5A communities across
-    // the addition of purpose and creation keys.
+    // each subsequent community migration.
     const priorData=`select c.id,c.name,c.status,c.revision,to_jsonb(m) as member,to_jsonb(a) as map
       from harmonious_communities c join harmonious_community_memberships m on m.community_id=c.id
       left join harmonious_community_maps a on a.membership_id=m.id order by c.id,m.id,a.id`;
-    const before=migration.name==='community_membership'?await rows(priorData):null;
+    const before=tableRights.community_maps?await rows(priorData):null;
     await db.exec(migration.sql);
     if(before)assert.deepEqual(await rows(priorData),before,migration.name);
     const [guards]=await rows("select count(*)::int as n from pg_trigger where tgname='fixture_no_write' and tgenabled='O'");
@@ -94,6 +94,7 @@ async function checkPermissions(stage){
       communities:['revision','status'],community_memberships:['ended_at','permission_revision','role'],
       community_invitations:['status'],community_audit:null,community_transfers:null
     });
+    if(tableRights.community_records)updates.community_records=['content','revision'];
     assert.deepEqual(communityFields,Object.keys(updates).sort().map(name=>({
       relname:'harmonious_'+name,updates:updates[name],inserts:tableRights[name].includes('INSERT'),refs:false
     })),stage);
@@ -142,6 +143,8 @@ try{
   assert.equal(community,end+1);
   const membership=schema.findIndex(m=>m.name==='community_membership');
   assert.equal(membership,community+1);
+  const workspace=schema.findIndex(m=>m.name==='community_workspace');
+  assert.equal(workspace,membership+1);
   for(const [index,m] of schema.entries()){
     if(m.name==='member_blocks'){
       // New safety tables should also be private when a host grants wide
@@ -161,7 +164,7 @@ try{
           'recipient_id','UPDATE') as change_recipient`);
       assert(before.truncate_records&&before.change_recipient);
     }
-    if(index>start && index<=membership)await checkSchemaOnlyUpgrade(m,index===start+1);
+    if(index>start && index<=workspace)await checkSchemaOnlyUpgrade(m,index===start+1);
     else await db.exec(m.sql);
     if(m.name==='member_blocks')tableRights.blocks='DELETE INSERT SELECT';
     if(m.name==='member_reports')tableRights.reports='DELETE INSERT SELECT';
@@ -172,8 +175,9 @@ try{
       communities:'INSERT SELECT',community_memberships:'INSERT SELECT',community_invitations:'INSERT SELECT',
       community_transfers:'DELETE INSERT SELECT',community_audit:'INSERT SELECT'
     });
+    if(index===workspace)tableRights.community_records='INSERT SELECT';
     if(index>=start)functions=await checkPermissions(m.name);
-    if(index===start||m.name==='member_blocks'||m.name==='member_reports'||index===community||index===membership){
+    if(index===start||m.name==='member_blocks'||m.name==='member_reports'||index>=community){
       // Exercise the restore checker on each supported table layout without
       // opening a database connection or creating an actual backup.
       const sandbox={async sql(sql){
@@ -215,11 +219,13 @@ try{
         await assert.rejects(checkedSnapshotStats(crossed,applied),/Orphaned reference/);
         await checkedSnapshotStats(sandbox,applied); // The corruption rolled back.
       }
-      if(index===membership){
+      if(index>=membership){
         // Even excluded tables must be present and protected. The sandbox
         // rolls back each simulated restore problem independently.
         const changed=statement=>({sql:sql=>sandbox.sql(statement+';'+sql)});
-        for(const name of ['community_invitations','community_transfers','community_audit']){
+        const protectedNames=['community_invitations','community_transfers','community_audit'];
+        if(index>=workspace)protectedNames.push('community_records');
+        for(const name of protectedNames){
           const table='public.harmonious_'+name;
           for(const statement of [`alter table ${table} disable row level security`,
             `grant select(community_id) on ${table} to authenticated`]){
@@ -235,13 +241,31 @@ try{
           insert into harmonious_community_transfers(community_id,from_id,to_id)
             select s.community_id,m.id,s.id from successor s join harmonious_community_memberships m using(community_id)`;
         await assert.rejects(checkedSnapshotStats(changed(transfer),applied),/community_transfers is not empty/);
+        if(index===workspace){
+          // Restoring with triggers suppressed still has to validate the two
+          // columns together. The same account owns a different membership
+          // in each group, so checking just the account would miss this.
+          const id='map-'+crypto.randomUUID();
+          const record=`insert into harmonious_community_records(community_id,membership_id,kind,id,revision,content)
+            select m.community_id,m.id,'map','${id}',1,jsonb_build_object(
+              'id','${id}','name','Private','ownerId',m.id,'person','Reader','revision',1,
+              'mapType','personal','visibility','private','nodes','[]'::jsonb,'relations','[]'::jsonb)
+            from harmonious_community_memberships m join harmonious_communities c on m.community_id=c.id
+            where c.name='Oak'`;
+          const populated=await checkedSnapshotStats(changed(record),applied);
+          assert.equal(populated.tables['public.harmonious_community_records'].rows,1);
+          const crossed=changed(`${record}; set local session_replication_role=replica;
+            update harmonious_community_records set community_id=(select id from harmonious_communities where name='River');
+            set local session_replication_role=origin`);
+          await assert.rejects(checkedSnapshotStats(crossed,applied),/Orphaned reference/);
+        }
         assert.deepEqual(await checkedSnapshotStats(sandbox,applied),snapshot);
       }
     }
   }
   for(const name of ['snapshot','commit','activity','facilitate','account_snapshot','activity_snapshot',
     'facilitation_snapshot','profile_names','commit_independent','block','block_state','report','can_review','purge_reports',
-    'community_maps','community_commit','community_membership']){
+    'community_maps','community_commit','community_membership','community_workspace','community_save']){
     assert(functions.has('harmonious_'+name),name);
   }
 }finally{await db.close();}

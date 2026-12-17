@@ -1,5 +1,7 @@
 import {HomeUI,betaSignupNotice} from './home-ui.mjs';
 import {installCommunities} from './communities-ui.mjs';
+import {WorkspaceSpaces} from './workspace-spaces.mjs';
+import {communityMapDialog} from './community-sharing-ui.mjs';
 import {installMemberSafety} from './member-safety-ui.mjs';
 import {installAccountAccess} from './account-access-ui.mjs';
 import {installSharingReview} from './sharing-review-ui.mjs';
@@ -20,6 +22,7 @@ export class AccountWorkspace{
   constructor(controller){
     this.controller=controller;this.actor=null;this.baseline=new Map();this.revisions={};this.ownedKeys=[];this.timer=null;this.draftTimer=null;this.saving=false;this.blocked=false;this.loading=false;
     this.authIntent='signin';this.authEpoch=0;this.pendingCode=null;this.codeCooldowns=new Map();this.verifyCooldowns=new Map();this.sending=false;this.verifying=false;
+    this.community=null;this.spaces=new WorkspaceSpaces(this);
     this.mount();this.install();this.facilitator=new FacilitatorUI(this);this.activity=new ActivityUI(this);
   }
   mount(){
@@ -122,7 +125,7 @@ export class AccountWorkspace{
     accountUI('edit-form').addEventListener('input',()=>this.scheduleDraft());accountUI('edit-form').addEventListener('change',()=>this.scheduleDraft());
     accountUI('comparison-form').addEventListener('input',()=>this.status());accountUI('comparison-form').addEventListener('change',()=>this.status());
     window.addEventListener('online',()=>{if(this.controller.workspaceDirty&&!this.blocked)this.schedule();});
-    this.poll=setInterval(()=>{if(!document.hidden)this.refresh();},30000);
+    this.poll=setInterval(()=>{if(!document.hidden&&!this.community)this.refresh();},30000);
   }
   install(){
     const c=this.controller;
@@ -162,7 +165,7 @@ export class AccountWorkspace{
         event.preventDefault();sharing.focus();
       }
     });
-    const show=c.showMapDialog.bind(c);c.showMapDialog=(rename=false,options={})=>{if(this.facilitator?.context&&this.facilitator.pending()){c.message('Review this facilitator contribution before changing maps.');return;}show(rename,options);accountUI('map-owner-input').replaceChildren(accountOption(this.actor.id,this.actor.name));accountUI('map-owner-input').disabled=true;accountUI('map-person-input').value=this.actor.name;accountUI('map-person-input').required=false;accountUI('map-person-group').hidden=true;accountUI('map-owner-input').hidden=true;document.querySelector('label[for="map-owner-input"]').hidden=true;sharing.value=rename?(c.activeMap().visibility||'private'):'private';setSharingOptions();};
+    const show=c.showMapDialog.bind(c);c.showMapDialog=(rename=false,options={})=>{if(this.facilitator?.context&&this.facilitator.pending()){c.message('Review this facilitator contribution before changing maps.');return;}if(this.community)return communityMapDialog(this,rename,options);show(rename,options);accountUI('map-owner-input').replaceChildren(accountOption(this.actor.id,this.actor.name));accountUI('map-owner-input').disabled=true;accountUI('map-person-input').value=this.actor.name;accountUI('map-person-input').required=false;accountUI('map-person-group').hidden=true;accountUI('map-owner-input').hidden=true;document.querySelector('label[for="map-owner-input"]').hidden=true;sharing.value=rename?(c.activeMap().visibility||'private'):'private';setSharingOptions();};
     const mapForm=accountUI('map-dialog-form'),submit=mapForm.onsubmit;
     mapForm.onsubmit=e=>{
       if(confirmMap.type==='button'){e.preventDefault();sharing.focus();return;}
@@ -185,13 +188,15 @@ export class AccountWorkspace{
         c.loadMap(c.activeMapId);c.markDirty();
       }
     };
-    const action=c.participation.refreshAction.bind(c.participation);c.participation.refreshAction=()=>{action();if(c.participation.pending?.mode!=='copy')accountUI('adoption-meaning').textContent+=' Your display name and co-sign are visible to beta participants who can view this source. A private destination map stays private.';};
+    const action=c.participation.refreshAction.bind(c.participation);c.participation.refreshAction=()=>{action();if(c.participation.pending?.mode!=='copy')accountUI('adoption-meaning').textContent+=this.community?' Your display name and co-sign are visible to members of '+this.community.name+' who can view this source. A private destination map stays private.':' Your display name and co-sign are visible to beta participants who can view this source. A private destination map stays private.';};
     const record=c.record.bind(c);c.record=async()=>{await record();if(accountUI('comparison-error').dataset.state==='success')accountUI('comparison-error').textContent='Judgment recorded. Saving to your account…';};
   }
   async request(path,body,method='POST'){
+    if(this.community&&!path.startsWith('/api/communities')&&!path.startsWith('/api/auth/')&&path!=='/api/session')
+      return this.spaces.request(path,body,method);
     const epoch=this.facilitator?.epoch,context=this.facilitator?.context,delegated=context&&(path==='/api/workspace'||path==='/api/comparisons');
     if(context&&path==='/api/workspace'&&body!==undefined)throw Error('Review this contribution before publishing it for the participant.');
-    const communityCapability=path.startsWith('/api/communities')?', community-membership-v1':'';
+    const communityCapability=path.startsWith('/api/communities')?', community-membership-v1, community-workspace-v1':'';
     const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1, questionnaire-v1, '+LARGE_LIBRARY_CAPABILITY+', '+LARGE_ROSTER_CAPABILITY+', '+SCOPED_RECORDS_CAPABILITY+communityCapability,...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)}).catch(cause=>{
       if(path!=='/api/workspace'||!(cause instanceof TypeError))throw cause;
       const error=Error('Could not reach Harmonious. Check your connection and try again.',{cause});
@@ -208,7 +213,9 @@ export class AccountWorkspace{
     }
     return data;
   }
+  setCommunityVisibility(mapId,visibility,expectedRevision){return this.spaces.share(mapId,visibility,expectedRevision);}
   async startComparison(aMapId,bMapId){
+    if(this.community)return;
     await this.save();
     if(this.loading||this.saving||this.blocked||this.controller.workspaceDirty)throw Error('Your maps need to finish saving or refreshing before starting the comparison.');
     this.loading=true;
@@ -244,7 +251,7 @@ export class AccountWorkspace{
   }
   renderAccountName(){
     if(!this.actor)return;const c=this.controller,person=c.workspace.participants.find(p=>p.id===this.actor.id);if(person)this.actor={...this.actor,name:person.name};accountUI('account-display').textContent=this.actor.name;
-    const map=c.activeMap();if(map)accountUI('map-person').textContent=`${c.workspace.participants.find(p=>p.id===map.ownerId)?.name||map.person} · ${map.mapType==='reference'?'Reference map':'Personal worldview'} · ${map.visibility==='shared'?'Shared with beta participants':'Only you'}`;
+    const map=c.activeMap();if(map)accountUI('map-person').textContent=`${c.workspace.participants.find(p=>p.id===map.ownerId)?.name||map.person} · ${map.mapType==='reference'?'Reference map':'Personal worldview'} · ${this.community?(map.visibility==='shared'?'Shared with '+this.community.name:'Only me'):map.visibility==='shared'?'Shared with beta participants':'Only you'}`;
   }
   async saveDisplayName(){
     const c=this.controller,name=accountUI('display-name-value').value.trim(),error=accountUI('display-name-error');
@@ -408,6 +415,7 @@ export class AccountWorkspace{
       const session=await this.request('/api/session');this.signup=session.signup;this.testAccount=!!session.testAccount;this.safety.session(session);this.communities?.session(session);this.testAccounts.session(session);this.facilitator?.session(session);
       this.renderAuth();
       if(!session.actor){
+        this.spaces?.clearPositions();
         document.body.classList.add('account-locked');
         if(signingIn){
           this.home.show('auth');
@@ -415,11 +423,16 @@ export class AccountWorkspace{
         }else this.home.signedOut();
         this.status('Sign in to open your maps');return;
       }
-      const data=await this.request('/api/workspace'),restoreDestination=this.home.hasDestination();c.message();if(this.accept(data,true)===false){c.ready=previousReady;return;}this.blocked=false;
+      if(this.spaces&&!await this.spaces.start(session))return;
+      const data=await this.request('/api/workspace'),restoreDestination=this.home.hasDestination();
+      if(this.spaces?.leaving)return;
+      c.message();if(this.accept(data,true)===false){c.ready=previousReady;return;}this.blocked=false;
       this.authEpoch++;this.pendingCode=null;accountUI('account-code').value='';accountUI('account-name').value='';clearTimeout(this.codeCooldownTimer);
       document.body.classList.remove('account-locked');accountUI('account-display').textContent=this.actor.name;accountUI('account-feedback').textContent='';this.facilitator?.render();this.status();
       this.home.signedIn(restoreDestination);
+      this.spaces?.afterLoad();
     }catch(error){
+      if(this.spaces?.leaving)return;
       const message=error instanceof TypeError?'Could not reach Harmonious. Check your connection and try again.':error.message;
       this.home.unavailable(message);
       if(!accountUI('home-retry').hidden)accountUI('home-retry').focus();
@@ -428,8 +441,10 @@ export class AccountWorkspace{
     finally{this.loading=false;this.activity?.sync();}
   }
   accept(data,reset=false){
+    if(this.spaces?.leaving)return false;
+    if(this.community&&this.community.membershipId!==data.actor.id)return this.spaces.unavailable();
     const actorChanged=!!this.actor&&this.actor.id!==data.actor.id;
-    if(actorChanged)this.communities?.sync(data.actor.id);
+    if(actorChanged){this.communities?.sync(data.actor.id);this.spaces?.forgetGroups();}
     if(actorChanged&&(this.controller.workspaceDirty||this.controller.comparisonDirty||this.controller.discussion?.dirty||this.controller.argument?.dirty||this.controller.editor.hasDraft())){this.blocked=true;this.controller.message('Another account is signed in. Download your unsaved work before reopening Harmonious. The current account and drafts have been kept on this page.');this.status('Account changed · Download your unsaved work');return false;}
     reset=reset||actorChanged;
     const c=this.controller,workspace=validateWorkspace(data.workspace),oldMap=c.activeMap(),oldContent=oldMap?stableJSON(oldMap):'';
@@ -453,6 +468,7 @@ export class AccountWorkspace{
     resumeLibrary?.();if(reset)c.openComparisonRoute();return true;
   }
   status(message=null){
+    if(this.spaces?.leaving)return;
     const c=this.controller;accountText('save-workspace',this.blocked?'Retry save':'Save now');
     accountUI('storage-status').dataset.state=c.workspaceDirty?'dirty':'saved';
     const text=message||(!this.actor?'Sign in to open your maps':this.saving?'Saving…':this.blocked?'Save needs attention':c.workspaceDirty?'Changes waiting to save':c.editor.hasChildDraft?.()?'Child node draft · Add child node to save':c.editor.hasDraft()?'Node changes waiting to save':c.discussion?.dirty?'Conversation draft · Add to map to save':c.argument?.dirty?'Argument draft - Save the form':c.comparisonDirty?'Comparison draft · Record to save':'All changes saved');
@@ -462,10 +478,19 @@ export class AccountWorkspace{
   scheduleDraft(){this.status();clearTimeout(this.draftTimer);this.draftTimer=setTimeout(()=>{if(this.controller.ready&&!this.controller.editor.hasChildDraft?.()&&accountUI('edit-form').checkValidity()&&accountUI('connection-form').hidden){this.controller.editor.flushDraft();this.controller.captureActive();this.status();}},1100);}
   async save(flush=true){
     if(this.facilitator?.context)return this.facilitator.save(flush);
-    const c=this.controller;if(!this.actor||!c.ready||this.loading)return;if(this.saving){this.schedule();return;}
+    const c=this.controller;if(!this.actor||!c.ready||this.loading||this.spaces?.leaving)return;if(this.saving){this.schedule();return;}
     clearTimeout(this.timer);if(flush&&!c.editor.flushDraft())return;c.captureActive();
     const records=ownedAccountRecords(c.workspace,this.actor.id,this.ownedKeys),changes=accountChanges(records,this.baseline,this.revisions);
     if(!changes.length){c.workspaceDirty=false;this.status();return;}
+    // A Philosophy attachment changes what readers see on a map. Bind
+    // both records to the exact audience reviewed in this tab, even when
+    // none of the map's own node text changed.
+    if(this.community){
+      const targets=new Set(changes.filter(r=>r.kind==='discussion'&&r.value.kind==='context').map(r=>r.value.target.mapId));
+      for(const r of changes)if(r.kind==='map')targets.delete(r.id);
+      for(const r of records)if(r.kind==='map'&&targets.has(r.id))
+        changes.push({...r,expectedRevision:this.revisions[accountKey('map',r.id)]||0});
+    }
     this.saving=true;accountUI('save-workspace').disabled=true;this.status();
     try{
       validateWorkspace(c.workspace);
@@ -473,8 +498,8 @@ export class AccountWorkspace{
       const result=await this.saveRequest;this.revisions={...this.revisions,...result.revisions};if(result.facilitationHistory)c.workspace.facilitationHistory=result.facilitationHistory;
       for(const r of changes){const key=accountKey(r.kind,r.id);this.baseline.set(key,accountClone(r.value));if(!this.ownedKeys.includes(key))this.ownedKeys.push(key);}
       this.blocked=false;c.workspaceDirty=accountChanges(ownedAccountRecords(c.workspace,this.actor.id,this.ownedKeys),this.baseline,this.revisions).length>0;c.message();this.activity?.refresh({force:true});
-    }catch(error){this.blocked=true;c.workspaceDirty=true;c.message(`${error.message} Download a backup to keep your current work.${error.status===401?' Sign in again in a new tab, then retry this save.':''}`);}
-    finally{this.saveRequest=null;this.saving=false;accountUI('save-workspace').disabled=false;this.status();if(c.workspaceDirty&&!this.blocked)this.schedule();}
+    }catch(error){if(this.spaces?.leaving)return;this.blocked=true;c.workspaceDirty=true;c.message(this.community?'Your changes are still in this space. '+error.message:`${error.message} Download a backup to keep your current work.${error.status===401?' Sign in again in a new tab, then retry this save.':''}`);}
+    finally{this.saveRequest=null;this.saving=false;if(this.spaces?.leaving)return;accountUI('save-workspace').disabled=false;this.status();if(c.workspaceDirty&&!this.blocked)this.schedule();}
   }
   // A reviewed choice stays staged until the whole account batch is acknowledged. The
   // callback can reuse its exact batch after a lost response; it first sees the
@@ -527,13 +552,14 @@ export class AccountWorkspace{
   async refresh(){
     const c=this.controller,editing=()=>c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft()||document.querySelector('dialog[open]:not(#questionnaire-dialog[data-read-only="true"])');
     if(!this.actor||this.saving||this.loading||this.blocked||editing())return;
-    this.loading=true;try{const data=await this.request('/api/workspace');if(!editing()){const accepted=this.accept(data);this.status();return accepted;}}catch(error){if(error.status===401)c.message('Your session ended. Sign in again in a new tab to continue saving.');}finally{this.loading=false;if(c.workspaceDirty&&!this.blocked)this.schedule();}
+    this.loading=true;try{const data=await this.request('/api/workspace');if(!editing()){const accepted=this.accept(data);this.status();return accepted;}}catch(error){if(!this.spaces?.leaving&&error.status===401)c.message('Your session ended. Sign in again in a new tab to continue saving.');}finally{this.loading=false;if(c.workspaceDirty&&!this.blocked)this.schedule();}
   }
   async signOut(){
     const c=this.controller;await this.save();if((c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft())&&!confirm('Some work has not been saved. Sign out and discard it?'))return;
-    try{await this.request('/api/auth/logout',{});c.ready=false;this.actor=null;this.communities?.session({});this.activity?.sync();c.workspaceDirty=false;c.comparisonDirty=false;c.editor.discardDraft();history.replaceState(null,'',location.pathname+location.search);location.reload();}catch(error){c.message(error.message);}
+    try{await this.request('/api/auth/logout',{});this.spaces?.clearPositions();c.ready=false;this.actor=null;this.communities?.session({});this.activity?.sync();c.workspaceDirty=false;c.comparisonDirty=false;c.editor.discardDraft();history.replaceState(null,'',location.pathname+location.search);location.reload();}catch(error){c.message(error.message);}
   }
   async importFile(file){
+    if(this.community)return;
     const c=this.controller;if(this.facilitator?.context){c.message('Exit facilitation before importing maps.');return;}if(!file)return;
     try{
       if(file.size>2_000_000)throw Error('This file exceeds the 2 MB import limit.');const source=validateWorkspace(JSON.parse(await file.text()));

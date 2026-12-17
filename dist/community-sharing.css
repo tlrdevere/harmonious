@@ -1,0 +1,62 @@
+/* Account-only community choices. Keep beta and standalone layouts untouched. */
+.community-panel-dialog {
+  width:min(33rem,calc(100vw - 24px));
+  max-height:calc(100dvh - 24px);
+  overflow:auto;
+  overscroll-behavior:contain;
+  scroll-padding-block:.65rem;
+  padding:0;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+  --panel-padding:clamp(1rem,4vw,1.4rem);
+}
+.community-panel-dialog header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:.75rem;
+  padding:.8rem var(--panel-padding);
+  border-bottom:1px solid var(--line);
+  background:var(--paper);
+}
+.community-panel-dialog header button {flex:none}
+.community-panel-dialog h2 {font:550 clamp(1.4rem,5.5vw,1.8rem)/1.13 var(--serif);letter-spacing:-.025em;margin:0}
+.community-panel-dialog h3 {font-size:1.08rem;line-height:1.35;margin:0}
+.community-panel-dialog .sharing-body {padding:var(--panel-padding)}
+.community-panel-dialog p {color:var(--muted);font-size:.94rem;text-wrap:pretty;margin:0 0 .85rem}
+.community-panel-dialog .community-audience {
+  padding:.85rem 1rem;
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  margin-bottom:1rem;
+}
+.community-panel-dialog .community-audience p {margin:.35rem 0 0}
+.community-panel-dialog .community-audience button {margin-top:.7rem}
+.community-panel-dialog label {margin:1rem 0 .35rem}
+.community-panel-dialog :is(input,select) {width:100%;min-width:0;font-size:1rem}
+.community-panel-dialog .primary {width:auto;margin:.25rem 0 0}
+.community-panel-dialog form .primary {margin-top:1.25rem}
+.community-panel-dialog :is(button,input,select) {min-height:44px;max-width:100%}
+.community-panel-dialog button {white-space:normal;overflow-wrap:anywhere}
+.community-panel-dialog [role=status]:empty {display:none}
+.community-panel-dialog [role=status]:not(:empty) {background:var(--accent-soft);color:var(--ink);padding:.75rem;border-radius:.65rem}
+.is-community .library-card .community-withdrawal {font-size:.85rem;padding:0}
+.is-community .library-visibility {white-space:normal;overflow-wrap:anywhere}
+body[data-community] :is(.adoption-dialog,.definitions-dialog,#reference-credit) {overflow-wrap:anywhere}
+body[data-community] :is(.adoption-dialog,.definitions-dialog) :is(input,select,textarea,button) {max-width:100%}
+body[data-community] :is(.adoption-dialog,.definitions-dialog) :is(.field-help,#adoption-source,.adoption-meaning) {
+  color:var(--muted);font-size:.9rem;line-height:1.5;
+}
+body[data-community] :is(.adoption-dialog,.definitions-dialog) button {min-height:44px;white-space:normal}
+body[data-community] .adoption-meaning {background:var(--accent-soft)}
+body[data-community] .adoption-node-list {background:var(--paper);border-color:var(--line)}
+@media(max-width:40rem){
+  .is-community .library-sections {grid-template-columns:minmax(0,.9fr) minmax(0,1.15fr) minmax(0,1fr)}
+  .is-community .library-sections button {padding:.4rem .2rem;font-size:.88rem}
+  .is-community .library-heading .library-actions {grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+  .is-community .library-heading .library-actions button {font-size:.9rem}
+  .is-community .library-card .library-actions {gap:.3rem .6rem}
+  .is-community .library-card .library-actions .text-button {padding-inline:.2rem}
+  .community-panel-dialog .primary {width:100%}
+}

@@ -32,14 +32,16 @@ export function communityTransport(db,env){
     inputs.push(args);
     const read=rpc==='harmonious_community_maps';
     const membership=rpc==='harmonious_community_membership';
-    assert(read||membership||rpc==='harmonious_community_commit','Unexpected call to '+rpc);
+    const workspace=rpc==='harmonious_community_workspace',save=rpc==='harmonious_community_save';
+    assert(read||membership||workspace||save||rpc==='harmonious_community_commit','Unexpected call to '+rpc);
     const keys=membership?['p_actor','p_command','p_input']:
+      workspace||save?['p_actor','p_community','p_membership','p_permission_revision','p_changes',...(save?['p_revision']:['p_after','p_limit'])]:
       ['p_actor','p_community',...(read?['p_after']:[]),'p_membership','p_permission_revision',...(read?[]:['p_changes'])];
     assert.deepEqual(Object.keys(args).sort(),[...keys].sort());
     const params=keys.map((key,i)=>key+'=> $'+(i+1)).join(',');
     try{
       const result=await db.query('select public.'+rpc+'('+params+') as data',
-        keys.map(k=>k==='p_changes'||k==='p_input'?JSON.stringify(args[k]):args[k]));
+        keys.map(k=>k==='p_changes'||k==='p_input'||workspace&&k==='p_after'&&args[k]?JSON.stringify(args[k]):args[k]));
       return Response.json(result.rows[0].data);
     }catch(error){
       if(!/^PT(400|403|404|409)$/.test(error.code))throw error;

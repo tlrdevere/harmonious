@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {alice,bob,caps,fixture,organizer,outsider} from './facilitation-fixture.mjs';
 import {addNode,edit} from './accounts.test.mjs';
+import {createOwnedMap} from '../dist/adoption.mjs';
+import {makeDefinition} from '../dist/definitions.mjs';
 import {makeDiscussion} from '../dist/discussion.mjs';
 import {handleAccountAPI,startAccountComparison} from '../worker/account-api.mjs';
 
-// Exercise only the pre-community routes, RPCs and client capabilities. The
-// test can also run against the unmodified Phase 4 Worker from a checkout.
+// Exercise earlier application code against the upgraded schema. Seed
+// community content via SQL so no new Worker imports are needed.
 const f=await fixture({throughMigration:'20261217010000_service_table_permissions.sql'});
 const {store,db,env}=f;
 env.MODERATION_ADMIN_ID=organizer.id;
@@ -50,6 +52,7 @@ async function communityRows(){
       (select jsonb_agg(i order by id) from harmonious_community_invitations i) invitations,
       (select jsonb_agg(t order by id) from harmonious_community_transfers t) transfers,
       (select jsonb_agg(a order by id) from harmonious_community_audit a) audit,
+      (select jsonb_agg(r order by kind,id) from harmonious_community_records r) records,
       (select jsonb_agg(w order by id) from harmonious_community_maps w) maps`)).rows[0];
   }finally{await db.exec('set role service_role');}
 }
@@ -107,12 +110,46 @@ try{
       [outsider.id,command,JSON.stringify({...scope,...params})]);
     assert(!result.rows[0].data.error);
   }
+  assert.deepEqual(await beta(),before);
+  await db.exec('reset role');
+  await db.exec(await readFile('supabase/migrations/20261217040000_community_workspace.sql','utf8'));
+  await db.exec('set role service_role');
+
+  // Seed real map, wording and Philosophy records through the 5C RPCs.
+  // Alice's private work stays out of both her owner's and facilitator's views.
+  const workspace=async(person,id)=>(await db.query(
+    'select harmonious_community_workspace($1,$2,$3,1) as page',[person.id,community,id])).rows[0].page;
+  async function seed(person,id,publish){
+    const actor={id,name:person.name},ws={participants:[actor],maps:[],ideas:[],definitions:[]};
+    const map=createOwnedMap(ws,{name:'Oak Street library',ownerId:id});
+    map.visibility='private';
+    const node=addNode(ws,actor,'Oak Street wording by '+person.name);
+    const definition=makeDefinition(ws,{type:'principle',title:'Fairness',body:'Oak Street principle by '+person.name},id);
+    const row=(kind,value,expectedRevision=0)=>({kind,id:value.id,value,expectedRevision});
+    const save=async changes=>db.query('select harmonious_community_save($1,$2,$3,1,$4,$5)',
+      [person.id,community,id,(await workspace(person,id)).revision,JSON.stringify(changes)]);
+    await save([row('map',map),row('idea',ws.ideas[0]),row('definition',definition)]);
+    if(publish)await save([row('map',{...map,visibility:'shared'},1)]);
+    return {mapId:map.id,ideaId:node.ideaId,definitionId:definition.id};
+  }
+  const published=await seed(outsider,membership,true),privateWork=await seed(alice,aliceMembership,false);
+  const ownerIds=(await workspace(outsider,membership)).records.map(r=>r.id);
+  const memberIds=(await workspace(alice,aliceMembership)).records.map(r=>r.id);
+  for(const id of Object.values(privateWork))assert(memberIds.includes(id)&&!ownerIds.includes(id));
+  for(const id of Object.values(published))assert(ownerIds.includes(id));
+  assert(memberIds.includes(published.mapId)&&memberIds.includes(published.ideaId)&&!memberIds.includes(published.definitionId));
   const protectedRows=await communityRows();
+  assert.equal(protectedRows.records.length,6);
   assert.equal(protectedRows.invitations.length,1);
   assert.equal(protectedRows.transfers.length,1);
   assert.equal(protectedRows.audit.length,2);
   await request(outsider,'communities',{status:404});
   await request(outsider,'communities/detail',{status:404,body:{...scope,actorId:outsider.id}});
+  const access={membershipId:membership,permissionRevision:1},base='communities/'+community;
+  const disabled={status:404,headers:{'X-Harmonious-Capabilities':'community-workspace-v1'}};
+  await request(outsider,base+'/workspace?'+new URLSearchParams(access),disabled);
+  await request(outsider,base+'/workspace',{...disabled,method:'PUT',body:{...access,changes:[]}});
+  await request(outsider,base+'/sharing',{...disabled,body:{...access,mapId:published.mapId,expectedRevision:2,visibility:'private'}});
   assert.equal(protectedRows.maps.length,3);
   // Verify the test data is reachable through the community read path.
   // A comparison against maps hidden even from their owner would be weak.
@@ -125,6 +162,8 @@ try{
   // work normally, but no memberships, IDs, excerpts or counts appear.
   assert.deepEqual(await beta(),before);
   await request(organizer,'safety/inspect',{status:404,body:{actorId:organizer.id,mapId:shared}});
+  await request(organizer,'safety/inspect',{status:404,body:{actorId:organizer.id,mapId:published.mapId}});
+  await request(alice,'maps/delete',{status:403,body:{id:privateWork.mapId,expectedRevision:1}});
   await request(bob,'comparisons',{status:403,body:{aMapId:refs[bob.id].mapId,bMapId:shared}});
   await request(outsider,'maps/delete',{status:403,body:{id:privateMap,expectedRevision:1}});
   await request(organizer,'comparisons',{headers:delegation,status:403,body:{
@@ -135,15 +174,19 @@ try{
   await request(outsider,'workspace',{method:'PUT',status:409,body:{changes:[change]}});
   await asAlice([{...change,value:{...change.value,ownerId:alice.id,person:alice.name}}],409);
   await asAlice([{...change,id:alicePrivate,value:{...change.value,id:alicePrivate,ownerId:alice.id,person:alice.name}}],409);
+  await asAlice([{...change,id:privateWork.mapId,value:{...change.value,id:privateWork.mapId,ownerId:alice.id,person:alice.name}}],409);
   assert.deepEqual(await beta(),before);
   assert.deepEqual(await communityRows(),protectedRows);
 
   // Normal beta saves still succeed. Even a beta map with the exact same ID
   // has its own content, permissions and revision history.
-  await request(outsider,'workspace',{method:'PUT',body:{changes:[{...change,expectedRevision:0}]}});
+  const collisions=[shared,published.mapId].map(id=>({...change,id,value:{...change.value,id},expectedRevision:0}));
+  await request(outsider,'workspace',{method:'PUT',body:{changes:collisions}});
   const personal=await request(outsider,'workspace');
-  assert.equal(personal.workspace.maps.find(m=>m.id===shared).name,'Beta only');
-  await request(outsider,'maps/delete',{body:{id:shared,expectedRevision:1}});
+  for(const {id} of collisions){
+    assert.equal(personal.workspace.maps.find(m=>m.id===id).name,'Beta only');
+    await request(outsider,'maps/delete',{body:{id,expectedRevision:1}});
+  }
   const directed=await f.changes(alice,ws=>{
     ws.maps.find(m=>m.id===refs[alice.id].mapId).nodes[0].summary='Assisted in beta';
   });

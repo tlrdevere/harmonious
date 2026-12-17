@@ -3,13 +3,13 @@ import {accountBody} from './account-auth.mjs';
 import {TEST_ACCOUNT_DOMAIN} from './test-accounts.mjs';
 import {uuid,revision,text,fields} from './community-api.mjs';
 
-const configured=env=>env.COMMUNITY_MAPS==='enabled'&&typeof env.COMMUNITY_INVITE_KEY==='string'
+export const membershipConfigured=env=>env.COMMUNITY_MAPS==='enabled'&&typeof env.COMMUNITY_INVITE_KEY==='string'
   &&env.COMMUNITY_INVITE_KEY.trim().length>=32;
 const validEmail=value=>text(value,254)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
   &&!value.toLowerCase().endsWith('@'+TEST_ACCOUNT_DOMAIN);
 // AccountAuth already requires a confirmed email and applies beta admission.
 // Never use profile metadata, a submitted address or an invitation as login.
-export const membershipEnabled=(env,actor)=>configured(env)&&!!actor&&!actor.testAccount&&validEmail(actor.email);
+export const membershipEnabled=(env,actor)=>membershipConfigured(env)&&!!actor&&!actor.testAccount&&validEmail(actor.email);
 
 const scope=['communityId','membershipId','permissionRevision'];
 const target=[...scope,'targetId','targetRevision'];
@@ -72,7 +72,7 @@ function validResult(command,data,input){
 export async function handleMembership(request,env,actor,store,declared){
   const {pathname,search}=new URL(request.url);
   const listing=pathname==='/api/communities',command=listing?'list':pathname.split('/').at(-1);
-  if(!configured(env)||!listing&&!Object.hasOwn(commands,command))throw new AccountError('Not found.',404);
+  if(!membershipConfigured(env)||!listing&&!Object.hasOwn(commands,command))throw new AccountError('Not found.',404);
   if(!membershipEnabled(env,actor)||request.headers.has('X-Harmonious-Participant')||request.headers.has('X-Harmonious-Grant-Version'))
     throw new AccountError('Use your own verified account to open Communities.',403);
   if(!declared.includes('community-membership-v1'))throw new AccountError('Refresh Harmonious to use Communities.',409);

@@ -14,7 +14,16 @@ export function synchronizeIdeas(workspace,map){
     if(node.parent===null)continue;const content=nodeWording(map,node),idea=workspace.ideas.find(i=>i.id===node.ideaId),saved=idea?.versions.find(v=>v.version===node.ideaVersion);
     if(saved&&adoptionEqual(saved.content,content))continue;
     if(idea&&idea.originMapId===map.id&&idea.originNodeId===node.id){const version=idea.versions.length+1;idea.versions.push({version,content,createdAt:new Date().toISOString()});node.ideaVersion=version;}
-    else {const copiedFrom=saved?{ideaId:node.ideaId,version:node.ideaVersion,mapId:idea.originMapId,nodeId:idea.originNodeId}:node.copiedFrom||null,id=adoptionId('idea');workspace.ideas.push({id,originMapId:map.id,originNodeId:node.id,versions:[{version:1,content,createdAt:new Date().toISOString()}]});node.ideaId=id;node.ideaVersion=1;node.copiedFrom=copiedFrom;node.reuseMode=copiedFrom?'adapted':'original';}
+    else {
+      // A pinned placement can outlive access to its source. Fork its
+      // wording without fabricating an attribution to a blank identifier.
+      const hidden=saved&&!idea.originMapId&&!idea.originNodeId;
+      const copiedFrom=saved?{ideaId:node.ideaId,version:node.ideaVersion,mapId:idea.originMapId,nodeId:idea.originNodeId}:node.copiedFrom||null;
+      const id=adoptionId('idea');
+      workspace.ideas.push({id,originMapId:map.id,originNodeId:node.id,versions:[{version:1,content,createdAt:new Date().toISOString()}]});
+      node.ideaId=id;node.ideaVersion=1;node.reuseMode=copiedFrom?'adapted':'original';
+      if(hidden)delete node.copiedFrom;else node.copiedFrom=copiedFrom;
+    }
   }
 }
 export function upgradeWorkspace(workspace){
@@ -70,7 +79,16 @@ export function transferNodes(workspace,{sourceMapId,targetMapId,nodeIds,mode='l
   const frames=new Set(selected.map(n=>frameOf(source.nodes,n.id))),parent=parentId?target.nodes.find(n=>n.id===parentId):null;
   if(parentId&&(!parent||frames.size!==1||!frames.has(frameOf(target.nodes,parent.id))))throw Error('Choose a destination within the same frame.');
   const candidate=adoptionClone(target),mapping=new Map(),added=[],updated=[];
-  for(const n of selected){const existing=mode==='linked'?candidate.nodes.find(p=>p.ideaId===n.ideaId&&(p.ideaVersion===n.ideaVersion||(updateExisting&&p.reuseMode==='linked'&&frameOf(target.nodes,p.id)===frameOf(source.nodes,n.id)))):null;mapping.set(n.id,existing?.id||adoptionId('node'));if(existing&&existing.ideaVersion!==n.ideaVersion){const {frame,...wording}=nodeWording(source,n);Object.assign(existing,wording,{ideaVersion:n.ideaVersion});updated.push(existing.id);}}
+  for(const n of selected){
+    const existing=mode==='linked'?candidate.nodes.find(p=>p.ideaId===n.ideaId&&(p.ideaVersion===n.ideaVersion||(updateExisting&&p.reuseMode==='linked'&&frameOf(target.nodes,p.id)===frameOf(source.nodes,n.id)))):null;
+    mapping.set(n.id,existing?.id||adoptionId('node'));
+    if(existing&&existing.ideaVersion!==n.ideaVersion){
+      const {frame,...wording}=nodeWording(source,n);
+      const copiedFrom={ideaId:n.ideaId,version:n.ideaVersion,mapId:source.id,nodeId:n.id};
+      Object.assign(existing,wording,{ideaVersion:n.ideaVersion,copiedFrom});
+      updated.push(existing.id);
+    }
+  }
   for(const n of selected){
     const id=mapping.get(n.id);if(candidate.nodes.some(p=>p.id===id))continue;
     let ancestor=source.nodes.find(p=>p.id===n.parent);while(ancestor&&ancestor.parent!==null&&!mapping.has(ancestor.id))ancestor=source.nodes.find(p=>p.id===ancestor.parent);

@@ -21,6 +21,7 @@ function inventory(schema){
     'public.harmonious_communities','public.harmonious_community_memberships','public.harmonious_community_maps');
   const membership=schema.some(m=>m.name==='community_membership');
   if(membership)publicTables.push('public.harmonious_community_audit');
+  if(schema.some(m=>m.name==='community_workspace'))publicTables.push('public.harmonious_community_records');
   const tables=[...publicTables,'auth.users','auth.identities'];
   // Check these tables and their protections but never archive the rows.
   // A restore must not resurrect resolved reports or pending authorizations.

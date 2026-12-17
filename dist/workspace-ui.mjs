@@ -102,6 +102,7 @@ export class WorkspaceController{
   }
   canLeaveComparison(){return (!this.discussion||this.discussion.canLeave())&&(!this.comparisonDirty||confirm('Discard the unrecorded comparison changes?'));}
   showMode(mode){
+    if(this.account?.community&&['compare','argument','pods'].includes(mode))return false;
     if(mode==='individual'&&!this.activeMap()){this.library.section='maps';mode='library';}
     if(mode===this.mode)return true;
     if(this.discussion?.dialogue?.active&&!this.discussion.dialogue.close({route:false}))return false;
@@ -175,6 +176,7 @@ export class WorkspaceController{
     history.replaceState(null,'',`${location.pathname}${location.search}${route.size?'#'+route:''}`);
   }
   async changeRoute(event){
+    if(this.account?.spaces?.select&&await this.account.spaces.changeRoute(event))return;
     const old=new URLSearchParams(new URL(event.oldURL).hash.slice(1)),next=new URLSearchParams(location.hash.slice(1));
     this.presentation?.routeChanged();old.delete('layout');next.delete('layout');
     if(old.toString()===next.toString())return;
@@ -353,6 +355,7 @@ export class WorkspaceController{
     this.captureActive();if(this.comparisonDirty){this.message('Record the comparison before saving the workspace, or start a new comparison to discard that draft.');return false;}return true;
   }
   download(){
+    if(this.account?.community||this.account?.spaces?.leaving)return;
     if(!this.collectWork())return;validateWorkspace(this.workspace);const blob=new Blob([JSON.stringify(this.workspace,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='Harmonious-workspace.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);if(this.fileMode){this.workspaceDirty=false;this.status('Workspace file downloaded');}this.message('Keep this backup private. Anyone with the file can read the maps and conversations it contains.');
   }
   async save(){
@@ -452,6 +455,6 @@ export class WorkspaceController{
     ui('comparison-form').addEventListener('input',()=>{this.comparisonDirty=true;});ui('comparison-form').addEventListener('change',()=>{this.comparisonDirty=true;});ui('comparison-form').onsubmit=e=>{e.preventDefault();this.record();};
     ui('save-workspace').onclick=()=>this.save();ui('download-workspace').onclick=()=>this.download();ui('open-workspace').onclick=()=>ui('workspace-file').click();ui('workspace-file').onchange=()=>this.openFile(ui('workspace-file').files[0]);
     ui('reload-workspace').onclick=()=>{if((this.workspaceDirty||this.comparisonDirty||this.discussion?.dirty||this.argument?.dirty||this.editor.hasDraft())&&!confirm('Reopen the last saved workspace and discard current unsaved changes?'))return;this.initialize();};
-    window.addEventListener('beforeunload',e=>{if(this.workspaceDirty||this.comparisonDirty||this.discussion?.dirty||this.argument?.dirty||this.editor.hasDraft()){e.preventDefault();e.returnValue='';}});
+    window.addEventListener('beforeunload',e=>{if(this.account?.spaces?.leaving)return;if(this.workspaceDirty||this.comparisonDirty||this.discussion?.dirty||this.argument?.dirty||this.editor.hasDraft()){e.preventDefault();e.returnValue='';}});
   }
 }
