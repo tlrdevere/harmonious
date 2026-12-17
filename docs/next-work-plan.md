@@ -125,7 +125,7 @@ All 117 local release checks and six Chromium previews passed. The additional co
 
 All 121 local release checks and six preview checks passed, including new coverage for two fresh accounts. The [verification notes](phase-4f-first-visit.md#evidence-and-limits) record additional checks after the retry change. No live changes or spending.
 
-**Product work.** The next question for [participant testing](user-testing-checklist.md#phase-4f--first-visit) is whether a newcomer can predict who can read a saved question now and after sharing a map. Keep local development independent of live access.
+**Onboarding follow-up deferred.** Keep the completed first-visit improvements. Revisit onboarding and [testing with newcomers](user-testing-checklist.md#phase-4f--first-visit) later. When that work resumes, check whether people can predict who can read a saved question before and after they share a map.
 
 **Before publication.** Identify the deployed and most recently uploaded versions of `harmonious-beta` and check automatic builds. Establish access to observe the running site and manage an interruption before applying the nine changes. Keep the existing domain, audience and provider plans. Leave report intake off. Do not create a testing site or export participant data.
 
