@@ -131,8 +131,10 @@ export class ConversationOverviewUI{
     }
     return box;
   }
-  select(id){
+  async select(id){
     const d=this.d,options=this.options();
+    if(d.c.account?.community&&(!await d.checkCommunityPair(id)||d.overview!==this||
+      options.query!==this.search.value||options.mode!==this.filter.value))return;
     if(!d.revealInteraction(id))return;
     d.overviewTrail={actor:this.actor,comparison:this.scope,entry:id,options:{...options,selected:id}};
     const back=d.restoreOverviewLink(id);

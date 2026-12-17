@@ -1,3 +1,4 @@
+import {handleCommunityConversations,prepareCommunityEvents,requireConversations} from './community-conversations.mjs';
 import {AccountError} from './account-policy.mjs';
 import {accountBody} from './account-auth.mjs';
 import {fields,revision,uuid,text} from './community-api.mjs';
@@ -79,15 +80,16 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
   if(!membershipEnabled(env,actor)||request.headers.has('X-Harmonious-Participant')||request.headers.has('X-Harmonious-Grant-Version'))
     throw new AccountError('Use your own verified account to open a community.',403);
   if(!declared.includes('community-workspace-v1'))throw new AccountError('Refresh Harmonious to use community maps.',409);
-  const {pathname,searchParams}=new URL(request.url),[, , ,communityId,part]=pathname.split('/');
+  const {pathname,searchParams}=new URL(request.url),[, , ,communityId,part,action]=pathname.split('/');
   const reading=request.method==='GET',sharing=part==='sharing',settings=part==='questionnaire';
   const capable=declared.includes('community-questionnaire-v1');
   if(!uuid(communityId))throw unavailable();
+  if(part==='comparisons'||part==='activity')return handleCommunityConversations(request,actor,store,communityId,part,action,declared);
   if(sharing||settings?request.method!=='POST':!['GET','PUT'].includes(request.method))
     throw new AccountError('Method not allowed.',405);
   const body=reading?scopeFromURL(searchParams):await accountBody(request,sharing||settings?4096:2_000_000);
   const keys=settings?['enabled','version','expectedRevision']:sharing?['mapId','visibility','expectedRevision']:
-    ['changes',...['questionnaireRevision','copySource'].filter(k=>body?.[k]!==undefined)];
+    ['changes',...['questionnaireRevision','copySource','discussionAudience'].filter(k=>body?.[k]!==undefined)];
   if(!reading&&(searchParams.size||!fields(body,...scopeKeys,...keys)))throw invalid();
   const {membershipId,permissionRevision}=body;
   if(!uuid(membershipId)||!revision(permissionRevision))throw invalid();
@@ -114,6 +116,8 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
       snapshot.permissionRevision!==permissionRevision)throw unavailable();
     const person=snapshot.records.find(r=>r.kind==='profile'&&r.id===membershipId)?.value;
     if(!text(person?.name,100))throw unavailable();
+    if(snapshot.records.some(r=>r.kind==='comparison_thread')||body.discussionAudience!==undefined||
+      body.changes?.some(c=>c.kind==='discussion'&&c.value.comparisonId))requireConversations(declared);
     // A 5C client cannot explain the audience for answers and notes.
     // Only consider maps actually selected for this membership.
     if(!capable&&(snapshot.records.some(r=>r.kind==='map'&&r.value.questionnaire)||
@@ -160,6 +164,7 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
       throw invalid();
     }
     try{
+      prepareCommunityEvents(snapshot,membershipId,accepted,body.discussionAudience);
       const result=await store.saveCommunityWorkspace(actor.id,scope,snapshot.revision,accepted);
       const revisions={};
       for(const c of accepted){

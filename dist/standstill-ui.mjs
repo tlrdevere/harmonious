@@ -4,6 +4,7 @@ import {dialogueRecords} from './argument-dialogue.mjs';
 import {validateWorkspace} from './workspace.mjs';
 import {stableJSON} from './account-model.mjs';
 import {comparisonNodeKey,visibleComparisonEndpoint} from './comparison-layout.mjs';
+import {messageAudience,hasPrivateSource,reviewPairAudience} from './interaction-nodes-ui.mjs';
 
 const stEl=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e;};
 const stButton=(text,run,cls='')=>{const e=stEl('button',text,cls);e.type='button';e.onclick=run;return e;};
@@ -47,6 +48,12 @@ export class StandstillUI{
  }
  error(host,text){let error=host.querySelector('[role="alert"]');if(!error){error=stEl('p','','standstill-error');error.setAttribute('role','alert');host.append(error);}error.textContent=text;this.d.positionPopover();}
  saver(form,{old=null,reviewed=null,target=null,proposalId=null}={}){
+  const checkAudience=reviewPairAudience(this.d);
+  if(this.c.account?.community){
+   const submit=form.querySelector('button[type=submit]'),notice=stEl('p',messageAudience(this.d),'interaction-audience');
+   notice.id='standstill-audience';submit.before(notice);submit.setAttribute('aria-describedby',notice.id);
+   if(hasPrivateSource(this.d)&&!proposalId)submit.textContent='Save for myself';
+  }
   let staged=null,stagedInput=null;
   return async input=>{
    const d=this.d;if(d.saving)return;d.saving=true;d.dirty=true;d.host.inert=true;
@@ -55,6 +62,7 @@ export class StandstillUI{
     const serialized=stableJSON(input),prepare=workspace=>{
      const current=workspace.discussions.find(r=>r.id===input.id);
      if(staged&&current&&stableJSON(current)===stableJSON(staged)){if(serialized===stagedInput)return {workspace,record:current};throw Error('Your earlier submission was saved, but this draft has further changes. Copy this draft before reopening the saved standstill.');}
+     checkAudience(workspace);
      if(old?stableJSON(current)!==stableJSON(old):!!current)throw Error('This standstill changed in another session. Your draft is still here. Copy it before reopening the latest saved explanation.');
      if(reviewed&&stableJSON(discussionSourceSnapshot(workspace,target))!==stableJSON(reviewed))throw Error('The source changed while this form was open. Your draft has been kept. Copy it before reviewing the latest source.');
      const candidate=structuredClone(workspace),record=staged&&serialized===stagedInput?structuredClone(staged):makeDiscussion(candidate,input,d.actor(),old);
@@ -87,11 +95,11 @@ export class StandstillUI{
   if(state.state!=='unavailable')this.d.host.append(stEl('p',proposal.body,'discussion-body standstill-explanation'));else this.d.host.append(stEl('p','This point is no longer available. No current shared standstill is asserted.','review-warning'));
   const member=state.context?.participants?.includes(this.d.actor()),own=proposal.authorId===this.d.actor();
   if(state.state!=='unavailable'){
-   if(proposal.status==='active'&&!own)this.c.account?.safety?.add(this.d.host,{kind:'discussion',id:proposal.id},proposal);
+   if(proposal.status==='active'&&!own&&!this.c.account?.community)this.c.account?.safety?.add(this.d.host,{kind:'discussion',id:proposal.id},proposal);
    const suggestion=state.suggestion;
    if(suggestion){
     this.d.host.append(stEl('h3','Suggested changes'),stEl('p',this.byline(suggestion),'discussion-byline'),stEl('p',suggestion.body,'discussion-body'));
-    if(suggestion.status==='active'&&suggestion.authorId!==this.d.actor())this.c.account?.safety?.add(this.d.host,{kind:'discussion',id:suggestion.id},suggestion);
+    if(suggestion.status==='active'&&suggestion.authorId!==this.d.actor()&&!this.c.account?.community)this.c.account?.safety?.add(this.d.host,{kind:'discussion',id:suggestion.id},suggestion);
    }
   }
   if(member&&stActive(state)){

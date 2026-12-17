@@ -16,6 +16,7 @@ const baselineTables=['generation','records','facilitation_grants','facilitation
 // and a partly upgraded installation can legitimately have fewer tables.
 function inventory(schema){
   const publicTables=[...baselineTables];
+  const counters=['public.harmonious_facilitation_audit','public.harmonious_activity_events'];
   if(schema.some(m=>m.name==='member_blocks'))publicTables.push('public.harmonious_blocks');
   if(schema.some(m=>m.name==='community_maps'))publicTables.push(
     'public.harmonious_communities','public.harmonious_community_memberships','public.harmonious_community_maps');
@@ -23,16 +24,18 @@ function inventory(schema){
   if(membership)publicTables.push('public.harmonious_community_audit');
   if(schema.some(m=>m.name==='community_workspace'))publicTables.push('public.harmonious_community_records');
   if(schema.some(m=>m.name==='community_questionnaire'))publicTables.push('public.harmonious_community_questionnaires');
+  if(schema.some(m=>m.name==='community_conversations')){
+    publicTables.push('public.harmonious_community_events','public.harmonious_community_mutes');
+    counters.push('public.harmonious_community_events');
+  }
   const tables=[...publicTables,'auth.users','auth.identities'];
   // Check these tables and their protections but never archive the rows.
   // A restore must not resurrect resolved reports or pending authorizations.
   const excluded=[];
   if(schema.some(m=>m.name==='member_reports'))excluded.push('public.harmonious_reports');
   if(membership)excluded.push('public.harmonious_community_invitations','public.harmonious_community_transfers');
-  return {publicTables:[...publicTables,...excluded],tables,excluded};
+  return {publicTables:[...publicTables,...excluded],tables,excluded,counters,sequences:counters.map(table=>table+'_id_seq')};
 }
-const counters=['public.harmonious_facilitation_audit','public.harmonious_activity_events'];
-const sequences=counters.map(table=>table+'_id_seq');
 const migrationsDir=new URL('../supabase/migrations/',import.meta.url);
 export async function migrations(){
   const files=(await readdir(migrationsDir)).filter(f=>f.endsWith('.sql')).sort();
@@ -58,7 +61,7 @@ const fingerprint=table=>`(
   group by left(h,3)
  ) buckets
 )`;
-const seqStats=`jsonb_build_object(${counters.map(t=>`'${t}',(select jsonb_build_object(
+const seqStats=counters=>`jsonb_build_object(${counters.map(t=>`'${t}',(select jsonb_build_object(
  'last',last_value::text,'called',is_called,'valid',last_value+is_called::int>coalesce((select max(id) from ${t}),0))
  from ${t}_id_seq)`).join(',')})`;
 const settings="set timezone='UTC'; set datestyle='ISO, MDY'; set search_path=pg_catalog;";
@@ -68,9 +71,9 @@ const columns=tables=>`(select encode(sha256(convert_to(string_agg(jsonb_build_a
   attrelid::regclass::text,attname,format_type(atttypid,atttypmod),attgenerated,attidentity,attnotnull)::text,
   '' order by attrelid::regclass::text collate "C",attname collate "C"),'UTF8')),'hex')
   from pg_attribute where attnum>0 and not attisdropped and attrelid in (${tables.map(t=>`'${t}'::regclass`).join(',')}))`;
-const stats=tables=>`jsonb_build_object(
+const stats=({tables,counters})=>`jsonb_build_object(
  'tables',jsonb_build_object(${tables.map(t=>`'${t}',${fingerprint(t)}`).join(',')}),
- 'sequences',${seqStats},'columns',${columns(tables)},
+ 'sequences',${seqStats(counters)},'columns',${columns(tables)},
  'generation',(select revision::text from public.harmonious_generation where id))`;
 const sourceQuery=`
  begin isolation level repeatable read read only;
@@ -88,7 +91,7 @@ const sourceQuery=`
     and not exists(select 1 from auth.users where is_sso_user or is_anonymous or phone is not null)
  );`;
 
-function checkStats(data,tables){
+function checkStats(data,{tables,counters}){
   requireMatch(/^[0-9a-f]{64}$/.test(data?.columns),'Invalid column signature.');
   requireMatch(data?.tables&&isDeepStrictEqual(Object.keys(data.tables).sort(),[...tables].sort()),'Incomplete table inventory.');
   for(const table of tables){
@@ -96,6 +99,7 @@ function checkStats(data,tables){
     requireMatch(Number.isSafeInteger(rows)&&rows>=0&&/^[0-9a-f]{64}$/.test(sha256),'Invalid table fingerprint.');
   }
   requireMatch(data.tables['public.harmonious_generation'].rows===1&&/^\d+$/.test(data.generation),'Invalid generation.');
+  requireMatch(data.sequences&&isDeepStrictEqual(Object.keys(data.sequences).sort(),[...counters].sort()),'Incomplete sequence inventory.');
   for(const table of counters){
     const seq=data.sequences?.[table];
     requireMatch(seq?.valid===true&&typeof seq.called==='boolean'&&/^\d+$/.test(seq.last),'Invalid identity sequence.');
@@ -114,7 +118,7 @@ export async function validateManifest(meta,{source,label,backupFile}){
     requireMatch(m.name===local[i].name&&m.sql===local[i].sql&&/^\d{14}$/.test(m.version)
       &&(!i||m.version>meta.schema[i-1].version),'Migration history differs from this checkout.');
   }
-  checkStats(meta.stats,inventory(meta.schema).tables);
+  checkStats(meta.stats,inventory(meta.schema));
   // Embedded SQL is for recovery evidence. Execute only the reviewed checkout.
   return local.slice(0,meta.schema.length);
 }
@@ -145,11 +149,12 @@ export async function captureBackup({database,keyFile,directory,source,label,aft
     requireMatch(state.authSupported,'Review coverage for additional Auth methods before backup.');
     requireMatch(/^[0-9A-Fa-f-]+$/.test(state.snapshot),'Invalid database snapshot.');
     const local=await migrations();
-    const {publicTables,tables}=inventory(local.slice(0,state.migrationLog.length));
+    const objects=inventory(local.slice(0,state.migrationLog.length));
+    const {publicTables,tables,sequences}=objects;
     requireMatch(isDeepStrictEqual(state.objects.sort(),[...publicTables,...sequences].sort()),'Unexpected application table or sequence.');
     // Fingerprint only the matching schema and stay in the same exported
     // repeatable-read transaction until the dump completes.
-    session.stdin.write('select '+stats(tables)+';\n');
+    session.stdin.write('select '+stats(objects)+';\n');
     const data=await responses.next();
     requireMatch(data.value,'Source table verification failed.');
     const schema=state.migrationLog.map((item,i)=>({...item,sql:local[i]?.sql}));
@@ -195,7 +200,7 @@ export async function prepareDatabase(db,schema,{empty=false}={}){
 // A data-only restore suppresses triggers, including foreign keys. Check all
 // actual key pairs explicitly. A map's community and membership must match
 // the same parent row. MATCH SIMPLE skips a reference with any null column.
-const checks=({tables,publicTables,excluded})=>`
+const checks=({tables,publicTables,excluded,sequences})=>`
   do $$
   declare fk record; invalid boolean;
   begin
@@ -236,8 +241,8 @@ const checks=({tables,publicTables,excluded})=>`
 // Compare the same canonical data and protections after a migration or restore.
 export async function checkedSnapshotStats(db,schema){
   const scope=inventory(schema);
-  const actual=JSON.parse(await db.sql(settings+checks(scope)+'select '+stats(scope.tables)+';'));
-  checkStats(actual,scope.tables);
+  const actual=JSON.parse(await db.sql(settings+checks(scope)+'select '+stats(scope)+';'));
+  checkStats(actual,scope);
   return actual;
 }
 
@@ -257,6 +262,7 @@ export async function checkRestore({backupFile,keyFile,tempDir,source,label,sand
     requireMatch(actual.columns===metadata.stats.columns&&isDeepStrictEqual(actual.tables,metadata.stats.tables)
       &&actual.generation===metadata.stats.generation,
       'Restored contents differ from the recovery point.');
+    const {counters}=inventory(schema);
     for(const table of counters){
       const before=metadata.stats.sequences[table],after=actual.sequences[table];
       // Sequence changes do not roll back and concurrent writers can advance them.

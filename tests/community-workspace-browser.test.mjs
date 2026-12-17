@@ -164,7 +164,8 @@ async function create(page,group,{copy=false,name=title}={}){
 async function cleanLibrary(page){
   await page.locator('#library-workspace').waitFor();
   assert.equal(await cards(page).count(),0);
-  for(const id of ['library-questionnaire','comparison-mode','pods-mode','activity-open'])
+  for(const id of ['comparison-mode','activity-open'])assert(await page.locator('#'+id).isVisible());
+  for(const id of ['library-questionnaire','pods-mode'])
     assert(!await page.locator('#'+id).isVisible());
   await activate(menu(page));
   for(const id of ['download-workspace','open-workspace'])assert(!await page.locator('#'+id).isVisible());

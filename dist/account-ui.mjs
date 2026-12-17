@@ -196,7 +196,7 @@ export class AccountWorkspace{
       return this.spaces.request(path,body,method);
     const epoch=this.facilitator?.epoch,context=this.facilitator?.context,delegated=context&&(path==='/api/workspace'||path==='/api/comparisons');
     if(context&&path==='/api/workspace'&&body!==undefined)throw Error('Review this contribution before publishing it for the participant.');
-    const communityCapability=path.startsWith('/api/communities')?', community-membership-v1, community-workspace-v1, community-questionnaire-v1':'';
+    const communityCapability=path.startsWith('/api/communities')?', community-membership-v1, community-workspace-v1, community-questionnaire-v1, community-conversations-v1':'';
     const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1, questionnaire-v1, '+LARGE_LIBRARY_CAPABILITY+', '+LARGE_ROSTER_CAPABILITY+', '+SCOPED_RECORDS_CAPABILITY+communityCapability,...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)}).catch(cause=>{
       const workspacePath=this.community?'/api/communities/'+this.community.id+'/workspace':'/api/workspace';
       if(!(cause instanceof TypeError)||path.split('?')[0]!==workspacePath)throw cause;
@@ -216,7 +216,6 @@ export class AccountWorkspace{
   }
   setCommunityVisibility(mapId,visibility,expectedRevision){return this.spaces.share(mapId,visibility,expectedRevision);}
   async startComparison(aMapId,bMapId){
-    if(this.community)return;
     await this.save();
     if(this.loading||this.saving||this.blocked||this.controller.workspaceDirty)throw Error('Your maps need to finish saving or refreshing before starting the comparison.');
     this.loading=true;
@@ -441,6 +440,13 @@ export class AccountWorkspace{
     }
     finally{this.loading=false;this.activity?.sync();}
   }
+  discussionAccess(workspace){
+    const d=this.controller.discussion,ids=new Set(workspace.discussions.map(r=>r.id));
+    const available=target=>!target||(['entry','inference'].includes(target.type)?
+      ids.has(target.entryId):!!discussionSource(workspace,target));
+    return {ids,unavailable:!!d&&(!available(d.target)||!available(d.groupTarget)||
+      !!d.viewId&&!ids.has(d.viewId)||!!d.editingContributionId&&!ids.has(d.editingContributionId))};
+  }
   accept(data,reset=false){
     if(this.spaces?.leaving)return false;
     if(this.community&&this.community.membershipId!==data.actor.id)return this.spaces.unavailable();
@@ -451,16 +457,27 @@ export class AccountWorkspace{
     reset=reset||actorChanged;
     const c=this.controller,workspace=validateWorkspace(data.workspace),oldMap=c.activeMap(),oldContent=oldMap?stableJSON(oldMap):'';
     const resumeLibrary=!reset&&c.mode==='library'?c.library?.preserveReadingPosition():null;
-    const d=c.discussion,visibleEntries=new Set(workspace.discussions.map(r=>r.id)),available=target=>!target||(['entry','inference'].includes(target.type)?visibleEntries.has(target.entryId):!!discussionSource(workspace,target));
+    const d=c.discussion,{ids:visibleEntries,unavailable}=this.discussionAccess(workspace);
     const lostConversation=(c.workspace.discussions||[]).some(r=>!visibleEntries.has(r.id));
+    if(this.community&&!reset&&d?.dirty&&unavailable){
+      d.preserveUnsentText();d.dirty=false;
+    }
     if(reset){c.argument?.reset();c.library.resetVisit();}
-    if(d&&(reset||!d.dirty&&(lostConversation||!available(d.target)||!available(d.groupTarget)||d.viewId&&!visibleEntries.has(d.viewId)))){d.dirty=false;d.viewId=null;d.target=null;d.groupTarget=null;d.overview=null;d.overviewTrail=null;d.reasoning?.reset();if(d.host){d.host.hidden=true;d.host.replaceChildren();}}
+    if(d&&(reset||!d.dirty&&(lostConversation||unavailable))){
+      d.dirty=false;d.viewId=null;d.editingContributionId=null;d.target=null;d.groupTarget=null;
+      d.overview=null;d.overviewTrail=null;d.reasoning?.reset();
+      if(d.host){d.host.hidden=true;d.host.replaceChildren();}
+    }
     c.workspace=workspace;this.revisions=data.revisions;this.ownedKeys=data.ownedKeys;this.actor=data.actor;
     this.renderAccountName();this.facilitator?.render();this.communities?.sync(this.actor.id);
     this.baseline=new Map(ownedAccountRecords(workspace,this.actor.id,this.ownedKeys).map(r=>[accountKey(r.kind,r.id),r.value]));
     c.ready=true;c.cloudLoaded=true;c.workspaceDirty=false;document.body.classList.remove('account-locked');this.activity?.sync();
     if(reset){c.activeComparisonPair=null;c.activeMapId=null;c.editor.discardDraft();c.clearComparison();c.sides={a:{mapId:null,nodeId:null},b:{mapId:null,nodeId:null}};c.mode='library';c.updateNavigation?.();}
     else if(c.activeMapId&&!workspace.maps.some(m=>m.id===c.activeMapId&&m.ownerId===this.actor.id&&!m.unavailable)){c.activeMapId=null;if(c.mode==='individual')c.library.open('maps');}
+    if(!reset&&this.community){
+      c.clearUnavailableComparison();
+      this.activity?.pruneCommunity(workspace);
+    }
     if(c.editingRecord&&!workspace.comparisons.some(record=>record.id===c.editingRecord))c.clearComparison();
     if(c.activeMapId&&(reset||oldContent!==stableJSON(c.activeMap())))c.loadMap(c.activeMapId);
     const selected=workspace.comparisons.find(record=>record.id===c.editingRecord);
@@ -473,7 +490,7 @@ export class AccountWorkspace{
     if(this.spaces?.leaving)return;
     const c=this.controller;accountText('save-workspace',this.blocked?'Retry save':'Save now');
     accountUI('storage-status').dataset.state=c.workspaceDirty?'dirty':'saved';
-    const text=message||(!this.actor?'Sign in to open your maps':this.saving?'Saving…':this.blocked?'Save needs attention':c.workspaceDirty?'Changes waiting to save':c.editor.hasChildDraft?.()?'Child node draft · Add child node to save':c.editor.hasDraft()?'Node changes waiting to save':c.discussion?.dirty?'Conversation draft · Add to map to save':c.argument?.dirty?'Argument draft - Save the form':c.comparisonDirty?'Comparison draft · Record to save':'All changes saved');
+    const text=message||(!this.actor?'Sign in to open your maps':this.saving?'Saving…':this.blocked?'Save needs attention':c.workspaceDirty?'Changes waiting to save':c.editor.hasChildDraft?.()?'Child node draft · Add child node to save':c.editor.hasDraft()?'Node changes waiting to save':c.discussion?.dirty?(this.community?'Unsaved conversation draft':'Conversation draft · Add to map to save'):c.argument?.dirty?'Argument draft - Save the form':c.comparisonDirty?'Comparison draft · Record to save':'All changes saved');
     accountText('storage-status',text);
   }
   schedule(){if(this.facilitator?.context){this.status('Facilitator changes waiting for review');return;}clearTimeout(this.timer);if(this.actor&&!this.blocked&&!this.loading)this.timer=setTimeout(()=>this.save(false),900);}
@@ -518,6 +535,7 @@ export class AccountWorkspace{
     }
     const c=this.controller;await this.save();
     if(!this.actor||this.loading||this.saving||this.blocked||c.workspaceDirty)throw Error('Finish saving your earlier changes before saving this choice.');
+    const reviewed=this.community?this.spaces.audiences():null;
     const actor=this.actor.id,wasInert=document.body.inert;this.loading=true;this.saving=true;document.body.inert=true;this.status('Checking and saving your choice…');
     try{
       const current=await this.request('/api/workspace');
@@ -528,6 +546,7 @@ export class AccountWorkspace{
       prepared.changes=changes;
       if(!changes.length)return prepared;
       const body=this.community&&prepared.copySource?{changes,copySource:prepared.copySource}:{changes};
+      if(reviewed)this.spaces.bindAudience(body,reviewed);
       const result=await this.request('/api/workspace',body,'PUT');
       // Merge only acknowledged records into the fresh read, retaining newer
       // foreign records even when this was an exact retry of an earlier batch.
@@ -552,10 +571,22 @@ export class AccountWorkspace{
     const refreshed=await this.refresh();
     return Boolean(refreshed&&current());
   }
-  async refresh(){
+  async refresh({checkPair=false}={}){
     const c=this.controller,editing=()=>c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft()||document.querySelector('dialog[open]:not(#questionnaire-dialog[data-read-only="true"])');
-    if(!this.actor||this.saving||this.loading||this.blocked||editing())return;
-    this.loading=true;try{const data=await this.request('/api/workspace');if(!editing()){const accepted=this.accept(data);this.status();return accepted;}}catch(error){if(!this.spaces?.leaving&&error.status===401)c.message('Your session ended. Sign in again in a new tab to continue saving.');}finally{this.loading=false;if(c.workspaceDirty&&!this.blocked)this.schedule();}
+    const selected=checkPair&&this.community&&c.mode==='compare'&&c.activeComparisonPair;
+    if(!this.actor||this.saving||this.loading||this.blocked||editing()&&!selected)return;
+    this.loading=true;
+    try{
+      const data=await this.request('/api/workspace');
+      // A draft may pause ordinary refresh, but cannot hold a withdrawn
+      // source on screen. Leave the form untouched while access is intact.
+      const revoked=selected&&c.activeComparisonPair===selected&&!c.workspaceDirty&&
+        (!data.workspace.comparisonThreads.some(t=>comparisonPairKey(t)===selected)||
+          this.discussionAccess(data.workspace).unavailable);
+      if(!editing()||revoked){const accepted=this.accept(data);this.status();return accepted;}
+    }catch(error){
+      if(!this.spaces?.leaving&&error.status===401)c.message('Your session ended. Sign in again in a new tab to continue saving.');
+    }finally{this.loading=false;if(c.workspaceDirty&&!this.blocked)this.schedule();}
   }
   async signOut(){
     const c=this.controller;await this.save();if((c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft())&&!confirm('Some work has not been saved. Sign out and discard it?'))return;

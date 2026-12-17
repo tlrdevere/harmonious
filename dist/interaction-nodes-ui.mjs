@@ -96,20 +96,36 @@ function comparisonVisibility(d,ws){
   return comparisonMaps(d,ws).map(m=>m&&[m.id,m.visibility]).sort((a,b)=>String(a?.[0]).localeCompare(String(b?.[0])));
 }
 
-function pickerChoices(d){
-  const ws=d.c.workspace,thread=d.thread();
-  if(thread)return interactionReferenceChoices(ws,thread.id);
+function pickerChoices(d,ws=d.c.workspace){
+  const thread=d.thread(),maps=comparisonMaps(d,ws);
+  // A community reply can only cite one of the two maps in the pair.
+  // The grammar also requires that both members can read the cited node.
+  const eligible=d.c.account?.community?{maps:maps.filter(Boolean),comparisonThreads:ws.comparisonThreads}:ws;
+  if(thread)return interactionReferenceChoices(eligible,thread.id);
   // Before the first message a comparison may still be a local selection.
   // Use the normal participant and eligibility rules without saving a thread.
-  const [a,b]=comparisonMaps(d,ws);
+  const [a,b]=maps;
   if(!a||!b||a.id===b.id||![a.ownerId,b.ownerId].includes(d.actor()))return [];
-  const preview={maps:ws.maps,comparisonThreads:[]};
+  const preview={maps:eligible.maps,comparisonThreads:[]};
   const pair=startComparisonThread(preview,a.id,b.id,d.actor());
   return interactionReferenceChoices(preview,pair.id);
 }
 
 export function hasPrivateSource(d,maps=comparisonMaps(d,d.c.workspace)){
   return d.c.accountMode&&!d.c.fileMode&&maps.some(map=>map?.visibility!=='shared');
+}
+
+// Keep the audience the author saw, including on a retry. Checking only
+// the current maps would let a second tab turn a private save into a send.
+export function reviewPairAudience(d){
+  const space=d.c.account?.community;
+  if(!space)return ()=>{};
+  const actor=d.actor(),pair=d.thread()?.id,visibility=stableJSON(comparisonVisibility(d,d.c.workspace));
+  return ws=>{
+    if(space!==d.c.account?.community||actor!==d.actor()||pair&&d.thread()?.id!==pair||
+      !comparisonMaps(d,ws).every(Boolean)||stableJSON(comparisonVisibility(d,ws))!==visibility)
+      throw Error('Access to this comparison changed. Reopen it to review who can read your contribution.');
+  };
 }
 
 export function messageAudience(d){
@@ -119,7 +135,8 @@ export function messageAudience(d){
   if(!maps.every(Boolean)||other&&other.visibility!=='shared')return 'Access to this comparison depends on both maps.';
   if(!other)return 'Only you can read this comparison.';
   const name=d.name(other.ownerId);
-  if(hasPrivateSource(d,maps))return 'Only you can read this comparison while your map is private. If you share it later, '+name+' can read earlier messages too.';
+  if(hasPrivateSource(d,maps))return 'Only you can read this comparison while your map is private. If you share it later, '+name+' can read earlier messages too.'+
+    (d.c.account?.community?' Saving privately sends no alert.':'');
   return 'Only you and '+name+' can read messages in this comparison.';
 }
 
@@ -197,7 +214,9 @@ export class InteractionNodesUI{
   }
   buildCreation(){
     const fields=this.creation=el('div','','interaction-new-node');
-    const d=this.d,available=d.c.workspace.maps.filter(m=>!m.unavailable&&!m.deletedAt&&m.ownerId===d.actor()&&m.visibility==='shared');
+    const d=this.d,community=d.c.account?.community;
+    const maps=community?comparisonMaps(d,d.c.workspace):d.c.workspace.maps;
+    const available=maps.filter(m=>m&&!m.unavailable&&!m.deletedAt&&m.ownerId===d.actor()&&m.visibility==='shared');
     const map=this.map=el('select'),frame=this.frame=el('select'),title=this.title=el('input');title.maxLength=200;
     for(const m of available)map.append(new Option(m.name,m.id));
     const preferred=comparisonMaps(d,d.c.workspace).find(m=>m&&available.includes(m));
@@ -210,7 +229,8 @@ export class InteractionNodesUI{
     map.onchange=frame.onchange=()=>this.updateAudience();
     if(!available.length){
       this.create.disabled=true;
-      this.host.append(el('p','Creating a node here requires a shared map of your own. Your private maps stay private.','field-help'));
+      this.host.append(el('p',community?'You can link a node both of you can read. To add a new node here, your map in this comparison must be shared.':
+        'Creating a node here requires a shared map of your own. Your private maps stay private.','field-help'));
     }
   }
   choose(value,changed=true){
@@ -243,7 +263,8 @@ export class InteractionNodesUI{
     this.audience.replaceChildren(el('p',messageAudience(d)));
     if(this.value==='new'){
       const where=this.map.value?' under '+frames[this.frame.value]+' on '+this.map.selectedOptions[0].text:'';
-      this.audience.append(el('p',local?'The new node'+where+' stays in this workspace.':'Everyone in the beta can see the new shared node'+where+'.'));
+      const audience=d.c.account?.community?.name||'the beta';
+      this.audience.append(el('p',local?'The new node'+where+' stays in this workspace.':'Everyone in '+audience+' can see the new shared node'+where+'.'));
     }else if(this.reviewed)this.audience.append(el('p','This links the existing node. Neither map changes.'));
     if(d.c.account?.facilitator?.context)this.audience.append(el('p','Facilitator contributions go through review before publication.'));
   }
@@ -261,7 +282,7 @@ export class InteractionNodesUI{
     return source&&stableJSON([discussionSourceSnapshot(ws,this.value),referenceLocation(this.d,source.map,source.item)]);
   }
   checkReference(ws){
-    if(this.reviewed&&!interactionReferenceChoices(ws,this.d.thread()?.id).some(c=>sameNode(c.target,this.value))){
+    if(this.reviewed&&!pickerChoices(this.d,ws).some(c=>sameNode(c.target,this.value))){
       this.reviewed=null;this.closeSearch();
       this.preview.replaceChildren(el('p','Reference unavailable. Remove it or choose another.','interaction-reference-preview review-warning'));
       this.updateAudience();

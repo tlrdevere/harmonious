@@ -4,6 +4,7 @@ import {topicNodeKey,markTopicElement} from './topic-focus-ui.mjs';
 import {ArgumentDialogueUI} from './argument-dialogue-ui.mjs';
 import {StandstillUI} from './standstill-ui.mjs';
 import {InteractionUI} from './interaction-ui.mjs';
+import {messageAudience,hasPrivateSource,reviewPairAudience} from './interaction-nodes-ui.mjs';
 import {ConversationOverviewUI} from './conversation-overview-ui.mjs';
 import {InteractionSearchUI} from './interaction-search-ui.mjs';
 import {entryMode,interactionCategory,conversationThreads,nodeAssessment,counterpartAssessment,counterpartDisplay} from './interaction-presentation.mjs';
@@ -18,7 +19,7 @@ import {confidenceForm} from './confidence-ui.mjs';
 import {setNodeConfidence} from './confidence.mjs';
 import {isAdoptionReceipt} from './adoption-fulfillment.mjs';
 import {ReasoningUI} from './reasoning-ui.mjs';
-import {makeDiscussion,discussionLayer,discussionSource,discussionTargetLabel,discussionHealth,DISCUSSION_LABELS,isReason,isChallenge,canExplainReasoning} from './discussion.mjs';
+import {makeDiscussion,discussionLayer,discussionSource,discussionSourceSnapshot,discussionTargetLabel,discussionHealth,DISCUSSION_LABELS,isReason,isChallenge,canExplainReasoning} from './discussion.mjs';
 import {comparisonPairKey,validateWorkspace} from './workspace.mjs';
 import {comparisonNodeKey,visibleComparisonEndpoint,comparisonEndpoint,comparisonDisplayRects} from './comparison-layout.mjs';
 import {graphEdges,revealPath,STRUCTURAL_TYPES,RELATION_TYPES} from './model.mjs';
@@ -48,7 +49,11 @@ export class DiscussionUI{
       if(e.key!=='Escape'||e.defaultPrevented||e.isComposing)return;
       e.stopPropagation();e.preventDefault();if(!this.saving)this.close();
     });
-    this.host.addEventListener('input',()=>{this.dirty=true;this.c.status();});
+    this.editedFields=new WeakSet();
+    this.host.addEventListener('input',event=>{
+      if(c.account?.community)this.editedFields.add(event.target);
+      this.dirty=true;this.c.status();
+    });
     const controls=discussEl('div','','discussion-layers');controls.setAttribute('role','group');controls.setAttribute('aria-label','Visible comparison layers');
     for(const [key,label]of [['map','Map'],['inquiries','Inquiries'],['arguments','Arguments']]){const b=discussButton(label,()=>{this.layers[key]=!this.layers[key];b.setAttribute('aria-pressed',String(this.layers[key]));if(this.groupTarget)this.openGroup(this.groupTarget);this.draw();this.position();});b.dataset.layer=key;b.setAttribute('aria-pressed','true');controls.append(b);}
     const earlier=discussButton('Earlier records',()=>this.setRecordsOpen(this.recordsPanel.hidden));
@@ -102,6 +107,7 @@ export class DiscussionUI{
     else{this.controls.hidden=false;this.optionsBody.append(views);}
   }
   setRecordsOpen(open,{focus=true}={}){
+    if(open&&this.c.account?.community)return;
     if(open&&this.recordsPanel.hidden){this.recordsReturnFocus=this.viewOptions.querySelector('summary');this.viewOptions.open=false;}
     this.recordsPanel.hidden=!open;
     this.recordsToggle.setAttribute('aria-expanded',String(open));
@@ -147,6 +153,27 @@ export class DiscussionUI{
     if(['entry','inference'].includes(this.target?.type)){const source=this.c.workspace.discussions.find(r=>r.id===this.target.entryId);this.target=source&&conversationAnchor(this.c.workspace.discussions,source);}
     this.viewId=null;this.groupTarget=null;if(this.target)this.actions();else this.list();
   }
+  // The comparison can disappear during an access check or a save. Recover
+  // only text the member edited. Never copy a source, citation, question,
+  // search, map title or another person's words from the surrounding panel.
+  preserveUnsentText(){
+    if(!this.dirty||!this.c.account?.community||this.c.account.spaces.leaving)return;
+    const fields=['interaction-comment','interaction-other','interaction-new-title','discussion-body',
+      'counterpart-title','counterpart-summary','standstill-explanation','standstill-suggestion'];
+    const values=fields.map(id=>this.host.querySelector('#'+id))
+      .filter(el=>this.editedFields.has(el)&&el.value.trim()).map(el=>el.value);
+    if(!values.length)return;
+    const dialog=discussEl('dialog','','community-panel-dialog'),heading=discussEl('h2','Your draft text');
+    dialog.id='unsent-conversation';heading.id='unsent-heading';dialog.setAttribute('aria-labelledby',heading.id);
+    const header=discussEl('header'),body=discussEl('div','','sharing-body'),text=discussEl('textarea');
+    header.append(heading);
+    text.readOnly=true;text.rows=6;text.value=values.join('\n\n');text.setAttribute('aria-label','Your draft text');
+    body.append(discussEl('p','This conversation is no longer available. Copy any text you want to keep before closing this window.'),text,
+      discussButton('Select text',()=>{text.focus();text.select();},'primary'),discussButton('Discard text',()=>dialog.close()));
+    dialog.oncancel=e=>{if(!confirm('Discard this draft text?'))e.preventDefault();};
+    dialog.onclose=()=>dialog.remove();
+    dialog.append(header,body);document.body.append(dialog);dialog.showModal();
+  }
   canLeave(){if(this.dirty&&!confirm('Discard this unsaved conversation draft?'))return false;this.overview=null;this.agreementView.returnControl=null;this.canvas.sourceHighlights.select(null);this.dirty=false;this.viewId=null;this.editingContributionId=null;this.groupTarget=null;this.collapsedBranchKey=null;this.connectionReturn=null;this.confidenceReturn=null;this.assessmentReturn=null;this.host.hidden=true;this.host.replaceChildren();this.c.status();return true;}
   close({focus=true}={}){
     const overview=this.overview||(this.host.querySelector('.conversation-return')&&this.overviewTrail?.options);
@@ -171,6 +198,7 @@ export class DiscussionUI{
     (counterpartFocus||confidenceFocus||connectionFocus||marker||(this.returnFocus?.isConnected?this.returnFocus:this.canvas.surface)).focus({preventScroll:true});return true;
   }
   shell(title){
+    this.pairDraft=null;
     this.overview=null;this.viewOptions.open=false;this.viewId=null;delete this.host.dataset.standstillId;
     this.hostMode=this.mode();this.host.replaceChildren();this.host.hidden=false;
     const header=discussEl('header'),heading=discussEl('strong',title);
@@ -243,18 +271,56 @@ export class DiscussionUI{
     if(kind==='adoption'){const thread=this.thread(),other=this.c.workspace.maps.find(m=>[thread?.aMapId,thread?.bMapId].includes(m.id)&&m.id!==target.mapId);form.append(discussEl('p',`Suggestion to ${this.name(other?.ownerId)} to consider this node for their map.`,'field-help'));}
     let referenceLabel=null;form.append(label,body);if(kind==='argument'&&!reasoning){const type=discussEl('details','','challenge-type');type.append(discussEl('summary','Type of challenge (optional)'),select);form.append(type);}if(old?.referenceUrl||reasoning||argumentReply){referenceLabel=discussEl('label','Reference link (optional)');referenceLabel.htmlFor=reference.id;form.append(referenceLabel,reference);}
     const readDefinitions=kind==='argument'||argumentReply?this.reasoning.definitionChoices(form,old):null;
+    if(this.c.account?.community&&kind!=='context'){
+      this.pairDraft={checkAudience:reviewPairAudience(this),source:discussionSourceSnapshot(this.c.workspace,target)};
+      form.append(discussEl('p',messageAudience(this),'interaction-audience'));
+    }
     const submitLabels={inquiry:'Send question',argument:'Add challenge',counterpart:'Send request',adoption:'Send suggestion',relationship:'Record relationship',reply:'Post response',context:'Save definition'};
     const submit=discussEl('button',old?'Save changes':reasoning?'Add reason':['resolve','reopen','accept','maintain','no_position','not_applicable','close_request','reopen_request'].includes(action)?DISCUSSION_LABELS[action]:submitLabels[kind]||'Save','primary');submit.type='submit';form.append(submit);this.host.append(form);
+    if(this.pairDraft&&hasPrivateSource(this))submit.textContent='Save for myself';
     const premisePicker=reasoning?this.premises.attach(form,{body,label,reference,referenceLabel,definitions:form.querySelector('.reasoning-definition-choices'),submit,target,old}):null;
     form.onsubmit=e=>{e.preventDefault();if(premisePicker?.active()){premisePicker.save();return;}this.save({...old,...saveExtra,kind,action:options?(select.value==='change_mind'?'question':select.value):action,target,body:body.value,referenceUrl:reference.value,...(readDefinitions?{definitionRefs:readDefinitions()}: {})},old);};this.draw();this.positionPopover();body.focus({preventScroll:true});
+  }
+  // Counterpart requests, decisions and withdrawals use the same checked
+  // write as an inquiry. Keep the exact submission across lost responses.
+  async savePairContribution(input,old){
+    const draft=this.pairDraft??={checkAudience:reviewPairAudience(this),source:discussionSourceSnapshot(this.c.workspace,input.target)};
+    const intent=stableJSON(input);
+    this.dirty=true;
+    const result=await this.c.account.commitCandidate(workspace=>{
+      const saved=workspace.discussions.find(r=>r.id===(draft.record?.id||old?.id));
+      if(saved&&draft.record&&stableJSON(saved)===stableJSON(draft.record)){
+        if(draft.intent!==intent)throw Error('The earlier contribution was saved. Copy your new changes before reopening it.');
+        return {workspace,record:saved};
+      }
+      draft.checkAudience(workspace);
+      if(old?stableJSON(saved)!==stableJSON(old):!!saved)throw Error('This contribution changed. Reopen it to review the latest version.');
+      if(stableJSON(discussionSourceSnapshot(workspace,input.target))!==stableJSON(draft.source))
+        throw Error('The source changed. Your draft is still here. Review the source before continuing.');
+      // If the first request is still in flight, a retry must target the
+      // same record even when the author has continued to type.
+      const record=draft.intent===intent?draft.record:makeDiscussion(workspace,input,this.actor(),old);
+      if(draft.record)record.id=draft.record.id;
+      const candidate={...workspace,discussions:[...workspace.discussions.filter(r=>r.id!==record.id),record]};
+      validateWorkspace(candidate);draft.intent=intent;draft.record=record;
+      return {workspace:candidate,record};
+    });
+    return result.record;
   }
   async save(input,old=null){
     if(this.saving)return;this.saving=true;this.host.inert=true;
     const affectsPair=['correspondence','relationship'].includes(input.kind),anchor=affectsPair?this.canvas.captureAnchor(this.counterparts.returnControl||input.target):null;
     try{
       const thread=input.kind==='context'?null:await this.c.ensureComparison();
-      const value=makeDiscussion(this.c.workspace,{...input,comparisonId:thread?.id||null},this.actor(),old);
-      const candidate={...this.c.workspace,discussions:[...(this.c.workspace.discussions||[]).filter(r=>r.id!==value.id),value]};validateWorkspace(candidate);this.c.workspace=candidate;this.dirty=false;this.c.markDirty();
+      const change={...input,comparisonId:thread?.id||null};
+      let value;
+      if(thread&&this.c.account?.community){
+        value=await this.savePairContribution(change,old);
+        this.dirty=false;
+      }else{
+        value=makeDiscussion(this.c.workspace,change,this.actor(),old);
+        const candidate={...this.c.workspace,discussions:[...(this.c.workspace.discussions||[]).filter(r=>r.id!==value.id),value]};validateWorkspace(candidate);this.c.workspace=candidate;this.dirty=false;this.c.markDirty();
+      }
       if(thread){this.c.activeComparisonPair=comparisonPairKey(thread);this.c.setComparisonRoute(thread.id);}
       if(value.kind!=='interaction'&&discussionLayer(value)==='arguments'&&value.status==='active')this.reasoning.focusEntry(value);
       this.c.renderComparison();this.canvas.restoreAnchor(anchor);this.c.library.render();this.saving=false;if(value.status==='active')this.open(value.id);else this.close();
@@ -267,7 +333,7 @@ export class DiscussionUI{
     if(!this.canLeave())return;const r=this.c.workspace.discussions?.find(e=>e.id===id);if(!r)return;const recordMode=this.entryMode(r);if(mode)this.activateMode(mode);else if(recordMode==='argument'||!context&&this.mode()!=='argument')this.activateMode(recordMode);this.target={type:'entry',entryId:id};this.returnFocus=document.activeElement;this.shell(contributionLabel(r));this.viewId=id;this.groupTarget=null;
     if(r.kind==='counterpart_unlink'){
       this.host.append(discussEl('p',`Unlinked by ${this.name(r.authorId)} · ${new Date(r.createdAt).toLocaleString()}`,'discussion-byline'),discussEl('p','Both nodes and their assessments remain. This history records which earlier links were ended.','discussion-body'));
-      if(r.status==='active'&&r.authorId!==this.actor())this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
+      if(r.status==='active'&&r.authorId!==this.actor()&&!this.c.account?.community)this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
       for(const recordId of r.unlinkedRecordIds||[]){const original=this.allEntries().find(e=>e.id===recordId);if(original)this.host.append(discussButton(`${original.kind==='correspondence'?'Earlier counterpart link':contributionLabel(original)} · ${this.name(original.authorId)}`,()=>this.open(original.id),'discussion-list-item'));}
       this.draw();this.positionPopover();return;
     }
@@ -283,7 +349,7 @@ export class DiscussionUI{
     if(r.premise)this.premises.render(r);
     if(r.referenceUrl){const link=discussEl('a','Open evidence / reference');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';this.host.append(link);}
     if(this.reasoning.hasDefinitions(r))this.host.append(discussButton('View philosophy',()=>this.reasoning.showDefinitions(r)));
-    if(r.status==='active'&&r.authorId!==this.actor())this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
+    if(r.status==='active'&&r.authorId!==this.actor()&&!this.c.account?.community)this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
     if(discussionLayer(r)==='arguments'){this.host.append(discussButton('Follow argument',()=>this.reasoning.follow({type:'entry',entryId:r.id})),discussButton('Back to source',()=>{this.reasoning.anchor=anchor;this.reasoning.back();}));}
     const health=discussionHealth(this.c.workspace,r);
     if(['changed','unavailable'].includes(health.state))this.host.append(discussEl('p',health.label,'review-warning'));
@@ -322,7 +388,7 @@ export class DiscussionUI{
     for(const r of records){
       if(r.definitionRefs)for(const ref of r.definitionRefs){this.host.append(discussEl('h3',ref.title),discussEl('p',`${philosophyTypeLabel(ref.type)} · ${this.name(ref.authorId)} · Version ${ref.version}`,'discussion-byline'),discussEl('p',ref.body,'discussion-body'));}
         else {this.host.append(discussEl('p',r.body,'discussion-body'));if(r.authorId===this.actor())this.host.append(discussButton('Edit earlier definition',()=>this.compose(r.kind,r.action,r)));}
-      if(r.status==='active'&&r.authorId!==this.actor())this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
+      if(r.status==='active'&&r.authorId!==this.actor()&&!this.c.account?.community)this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
     }
     if(discussionSource(this.c.workspace,target)?.map.ownerId===this.actor())this.host.append(discussButton('Choose library references',()=>this.c.library.definitions.choose(target)));
     this.positionPopover();
@@ -360,12 +426,29 @@ export class DiscussionUI{
     if(conversations){
       // Mount the current pair’s Outline before the overview moves focus.
       c.presentation?.refresh();
-      this.list();
+      // The Library read above just rechecked the pair and its two maps.
+      new ConversationOverviewUI(this).open();
       if(!c.presentation?.outline)this.host.querySelector('header button')?.scrollIntoView({block:'nearest'});
     }
     return true;
   }
-  list(options){new ConversationOverviewUI(this).open(options);}
+  async checkCommunityPair(entry=null){
+    const c=this.c,thread=this.thread()?.id,actor=this.actor(),url=location.href,mode=this.mode();
+    if(!thread||this.saving||c.mode!=='compare')return false;
+    if(this.dirty){c.message('Save or close your conversation draft first.');return false;}
+    const refreshed=await c.account.refreshForNavigation();
+    if(!c.ready||this.saving||this.dirty||c.mode!=='compare'||location.href!==url||
+      this.actor()!==actor||this.mode()!==mode)return false;
+    if(!refreshed){c.library.navigationError();return false;}
+    if(this.thread()?.id!==thread||entry&&!this.allEntries().some(r=>r.id===entry)){
+      c.message('This conversation is unavailable.');return false;
+    }
+    return true;
+  }
+  async list(options){
+    if(this.c.account?.community&&!await this.checkCommunityPair())return;
+    new ConversationOverviewUI(this).open(options);
+  }
   restoreOverviewLink(id){
     // Keep the search and selection in memory only, including a round trip
     // through a citation. Never transfer a query to a different comparison.
@@ -534,7 +617,8 @@ export class DiscussionUI{
     canvas.linkStatus.textContent=`${conversationThreads(this.allEntries()).length} conversations in this comparison`;
     document.querySelector('.comparison-heading').hidden=!!this.thread();
     discussUI('comparison-form').hidden=!this.c.editingRecord;
-    discussUI('argument-mode').hidden=!this.c.workspace.comparisons.some(r=>r.comparisonId===this.thread()?.id);
+    this.recordsToggle.hidden=!!this.c.account?.community;
+    discussUI('argument-mode').hidden=!!this.c.account?.community||!this.c.workspace.comparisons.some(r=>r.comparisonId===this.thread()?.id);
     const threadKey=this.thread()?.id||null;if(this.viewThreadKey!==threadKey){this.viewOptions.open=false;this.viewThreadKey=threadKey;}
     discussUI('comparison-view-modes').hidden=discussUI('argument-mode').hidden;
     this.agreementView.draw();

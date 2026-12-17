@@ -25,7 +25,7 @@
 #workspace-switch-dialog button,#workspace-unavailable button {min-height:44px}
 #workspace-unavailable {max-width:min(34rem,100%);padding:24px;margin:auto;overflow:auto;color:var(--ink)}
 #workspace-unavailable button {margin:8px 8px 0 0}
-body[data-community] :is(#comparison-mode,#pods-mode,#open-workspace,#download-workspace,#reload-workspace,#activity-open),
+body[data-community] :is(#pods-mode,#open-workspace,#download-workspace,#reload-workspace),
 body[data-community] .account-menu-content>button:not(#account-signout,#review-sharing) {display:none!important}
 @media(max-width:650px){
   #workspace-spaces {padding:4px 12px;gap:6px;flex-wrap:wrap}

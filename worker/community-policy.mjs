@@ -1,8 +1,10 @@
-import {AccountError,projectAccountWorkspace,validateAccountChanges} from './account-policy.mjs';
+import {AccountError,projectAccountWorkspace,validateAccountChanges,visibleDiscussions} from './account-policy.mjs';
 import {fields,revision,text,uuid} from './community-api.mjs';
 import {accountClone,accountKey,stableJSON} from '../dist/account-model.mjs';
 import {selectionContext} from '../dist/adoption.mjs';
-import {discussionSource} from '../dist/discussion.mjs';
+import {discussionSource,discussionTargetLabel} from '../dist/discussion.mjs';
+import {counterpartResponseActions} from '../dist/counterparts.mjs';
+import {graphEdges} from '../dist/model.mjs';
 import {roots} from '../dist/data.mjs';
 
 // All identities in this module are scoped to a period of membership.
@@ -46,8 +48,37 @@ function validateMap(map){
     &&typeof edge.type==='string'&&(edge.note===undefined||typeof edge.note==='string'));
 }
 
+// Pair records use the current interaction grammar. Historical judgment
+// proposals and the retired reasoning graph are not community write formats.
+function eligiblePair(thread,actor,maps){
+  const sources=[maps.get(thread.aMapId),maps.get(thread.bMapId)];
+  if(sources.some(m=>!m||m.deletedAt||m.unavailable||m.questionnaire?.status==='draft'||
+    m.ownerId!==actor&&m.visibility!=='shared'))return false;
+  const owners=sources.map(m=>m.ownerId).sort();
+  return thread.status==='active'&&owners[0]!==owners[1]&&owners.includes(actor)&&
+    owners.includes(thread.createdBy)&&same(owners,thread.participants);
+}
+
+function validatePairRecord(v,actor){
+  permitted(v.authorId===actor&&typedId(v.comparisonId,'comparison-thread'));
+  const extra={interaction:['interaction'],counterpart:[],correspondence:[],reply:[],
+    counterpart_unlink:['unlinkedRecordIds'],standstill:['standstill']};
+  check(typeof v.kind==='string'&&Object.hasOwn(extra,v.kind)&&fields(v,'id','authorId','comparisonId','kind','action',
+    'target','other','body','targetLabel','layer','status','createdAt','updatedAt','version','history',
+    ...extra[v.kind],...(v.kind==='counterpart_unlink'?[]:['sourceSnapshots']),
+    ...(v.reviewedSources===undefined?[]:['reviewedSources']))&&date(v.createdAt)&&date(v.updatedAt));
+  check(v.layer===(v.kind==='standstill'?'arguments':v.kind==='reply'?'inquiries':null));
+  const link=['correspondence','counterpart_unlink'].includes(v.kind);
+  check(link?v.target?.type==='node'&&v.other?.type==='node':v.other===null);
+  if(v.kind==='reply')check(counterpartResponseActions.includes(v.action)&&v.target?.type==='entry');
+  for(const target of [v.target,v.other].filter(Boolean)){
+    check(target.type==='entry'?fields(target,'type','entryId'):
+      ['node','edge'].includes(target.type)&&fields(target,'type','mapId',target.type==='node'?'nodeId':'edgeId'));
+  }
+}
+
 function validateRecord({kind,id,value:v,expectedRevision},actor){
-  check(typedId(id,kind)&&v?.id===id&&Number.isSafeInteger(expectedRevision)&&expectedRevision>=0);
+  check(typedId(id,kind==='comparison_thread'?'comparison-thread':kind)&&v?.id===id&&Number.isSafeInteger(expectedRevision)&&expectedRevision>=0);
   if(kind==='map'){
     permitted(v.ownerId===actor);
     validateMap(v);
@@ -60,9 +91,13 @@ function validateRecord({kind,id,value:v,expectedRevision},actor){
     permitted(v.authorId===actor&&!Object.hasOwn(v,'copiedFrom'));
     check(fields(v,'id','type','authorId','status','versions')&&Array.isArray(v.versions));
     for(const item of v.versions)check(fields(item,'version','title','body','createdAt')&&date(item.createdAt));
+  }else if(kind==='comparison_thread'){
+    permitted(v.createdBy===actor&&expectedRevision===0);
+    check(fields(v,'id','aMapId','bMapId','participants','createdBy','createdAt','status')&&date(v.createdAt));
+  }else if(kind==='discussion'&&v.kind!=='context'){
+    validatePairRecord(v,actor);
   }else if(kind==='discussion'){
-    // Context is the existing attachment format for selected Philosophy
-    // versions. Conversation messages and cross-map targets are out of scope.
+    // Only a pinned Philosophy attachment can be visible to map readers.
     permitted(v.kind==='context'&&v.action==='context'&&v.authorId===actor&&v.comparisonId===null
       &&v.other===null&&v.layer===null&&['node','edge'].includes(v.target?.type));
     check(fields(v,'id','authorId','comparisonId','kind','action','target','other','body','targetLabel','layer',
@@ -85,10 +120,40 @@ function matchesSource(nodes,ref){
   return n&&n.ideaId===ref.ideaId&&n.ideaVersion===ref.version;
 }
 
+// A map may remain shared after one claim, connection, or cited node is
+// removed. Never use a cached excerpt as proof of continued access.
+function missingSources(discussions,maps,nodes){
+  const edges=new Map(),hidden=[];
+  const missing=target=>{
+    if(target?.type==='node')return !nodes.get(target.mapId)?.has(target.nodeId);
+    if(target?.type!=='edge')return false;
+    const map=maps.get(target.mapId);
+    if(!map)return true;
+    if(!edges.has(map.id))edges.set(map.id,new Set(graphEdges(map.nodes,map.relations).map(e=>e.id)));
+    return !edges.get(map.id).has(target.edgeId);
+  };
+  for(const r of discussions){
+    if(r.kind==='context')continue;
+    if(!missing(r.target)&&!missing(r.other)&&![r,...r.history].some(v=>missing(v.interaction?.reference?.target)))continue;
+    if(r.kind==='correspondence'||r.kind==='counterpart_unlink'){
+      // Keep the endpoint IDs so either participant can unlink a dangling
+      // counterpart. Redact its wording only in this cloned read model.
+      r.body='';r.targetLabel='Unavailable source';r.history=[];r.version=1;
+      delete r.sourceSnapshots;delete r.reviewedSources;
+    }else hidden.push(r.id);
+  }
+  return hidden;
+}
+
 function authorized(snapshot,actor){
   const records=accountClone(snapshot.records);
-  const maps=records.filter(r=>r.kind==='map'&&(r.ownerId===actor||
+  const maps=records.filter(r=>r.kind==='map'&&r.ownerId===r.value.ownerId&&(r.ownerId===actor||
     r.value.visibility==='shared'&&r.value.questionnaire?.status!=='draft')).map(r=>r.value);
+  const byMap=new Map(maps.map(m=>[m.id,m]));
+  // Both maps must still be readable here, even by the original thread
+  // creator. Drop the thread before generating owned keys and revisions.
+  const threads=new Map(records.filter(r=>r.kind==='comparison_thread'&&r.ownerId===r.value.createdBy&&
+    eligiblePair(r.value,actor,byMap)).map(r=>[r.id,r.value]));
   const nodes=new Map(maps.map(m=>[m.id,new Map(m.nodes.map(n=>[n.id,n]))]));
   const people=new Set([actor,...maps.map(m=>m.ownerId)]);
   const visible=[];
@@ -105,8 +170,13 @@ function authorized(snapshot,actor){
       }
     }else if(r.kind==='definition'){
       if(r.ownerId!==actor)continue;
+    }else if(r.kind==='comparison_thread'){
+      if(!threads.has(r.id))continue;
+    }else if(r.kind==='discussion'&&v.kind!=='context'){
+      const thread=threads.get(v.comparisonId);
+      if(r.ownerId!==v.authorId||!thread?.participants.includes(v.authorId))continue;
     }else if(r.kind==='discussion'){
-      if(v.kind!=='context'||!nodes.has(v.target.mapId))continue;
+      if(v.comparisonId!==null||!nodes.has(v.target.mapId)||r.ownerId!==v.authorId)continue;
       if(r.ownerId!==actor){
         const source=discussionSource({maps},v.target);
         if(!source||v.status!=='active'||source.map.ownerId!==r.ownerId)continue;
@@ -130,12 +200,26 @@ function authorized(snapshot,actor){
     }else continue;
     visible.push(r);
   }
-  return {nodes,scope:{...snapshot,records:[...visible,...records.filter(r=>r.kind==='profile'&&people.has(r.id))]}};
+  // A citation that became private can also hide replies and standstill
+  // decisions. Exclude the whole dependency chain from write targets and
+  // metadata, just as it is excluded from the visible conversation.
+  let selected=visible;
+  if(threads.size){
+    const comparisonThreads=[...threads.values()];
+    const discussions=visible.filter(r=>r.kind==='discussion').map(r=>r.value);
+    const hidden=missingSources(discussions,byMap,nodes);
+    const readable=new Set(visibleDiscussions({maps,comparisonThreads,discussions},actor,comparisonThreads,nodes,new Set(),hidden));
+    selected=visible.filter(r=>r.kind!=='discussion'||readable.has(r.value));
+  }
+  return {nodes,scope:{...snapshot,records:[...selected,...records.filter(r=>r.kind==='profile'&&people.has(r.id))]}};
+}
+
+export function communityScope(snapshot,actor){
+  return authorized(snapshot,actor).scope;
 }
 
 export function projectCommunityWorkspace(snapshot,actor){
-  const {scope}=authorized(snapshot,actor);
-  return projectAccountWorkspace(scope,actor);
+  return projectAccountWorkspace(communityScope(snapshot,actor),actor);
 }
 
 // Validate all provenance against the pre-save view. A guessed ID, stale
@@ -158,8 +242,47 @@ function validatePlacement(map,node,old,idea,nodes,stored){
   permitted(ref.mapId!==map.id&&matchesSource(nodes,ref));
 }
 
-export function validateCommunityChanges(snapshot,actor,changes,{sharing=false}={}){
+function validateConversation(input,actor,before,scope){
+  const maps=new Map(),entries=new Map();
+  for(const {kind,id,value} of [...scope.records,...input]){
+    if(kind==='map')maps.set(id,value);
+    else if(kind==='discussion')entries.set(id,value);
+  }
+  const view={maps:[...maps.values()],discussions:[...entries.values()]};
+  for(const {kind,id,value:v} of input){
+    if(kind==='comparison_thread'){
+      permitted(eligiblePair(v,actor,maps));
+      continue;
+    }
+    if(kind!=='discussion'||v.kind==='context')continue;
+    const thread=before.get(accountKey('comparison_thread',v.comparisonId));
+    permitted(thread&&eligiblePair(thread,actor,maps));
+    const old=before.get(accountKey(kind,id));
+    // The only supported change to a redacted link is a new unlink receipt.
+    if(old?.kind==='correspondence')permitted(old.sourceSnapshots);
+    // Validate exactly one edit. This prevents introducing unreviewed
+    // revisions between the previous history and the current contribution.
+    check(v.version===(old?.version||0)+1&&v.targetLabel===(old?.targetLabel||discussionTargetLabel(view,v.target)));
+    if(!old)check(v.status==='active'&&v.reviewedSources===undefined);
+    const inThread=entryId=>entries.get(entryId)?.comparisonId===thread.id;
+    for(const target of [v.target,v.other,v.interaction?.reference?.target].filter(Boolean)){
+      permitted(target.type==='entry'?inThread(target.entryId):
+        target.mapId===thread.aMapId||target.mapId===thread.bMapId);
+    }
+    // Even another readable conversation with this same person has its
+    // own audience and source maps. Never follow a link to a different pair.
+    for(const entryId of [v.interaction?.replyTo?.entryId,v.standstill?.anchor?.entryId,
+      v.standstill?.disputeId,v.standstill?.previous?.entryId,...(v.unlinkedRecordIds||[])])
+      if(entryId!==undefined)permitted(inThread(entryId));
+    if(v.interaction)permitted(v.interaction.recipientId===thread.participants.find(p=>p!==actor));
+    if(v.kind==='counterpart'&&!old)permitted(discussionSource(view,v.target)?.item.parent!=null);
+  }
+}
+
+export function validateCommunityChanges(snapshot,actor,changes,{sharing=false,startThread=false}={}){
   check(Array.isArray(changes)&&changes.length>0&&changes.length<=500);
+  if(startThread)permitted(changes.length===1&&changes[0].kind==='comparison_thread');
+  else permitted(changes.every(c=>c.kind!=='comparison_thread'));
   const {scope,nodes}=authorized(snapshot,actor);
   const saved=indexRecords(snapshot.records),before=indexRecords(scope.records),candidate=new Map(before);
   const input=accountClone(changes);
@@ -180,6 +303,8 @@ export function validateCommunityChanges(snapshot,actor,changes,{sharing=false}=
     }
     candidate.set(key,c.value);
   }
+  if(startThread||input.some(c=>c.kind==='discussion'&&c.value.kind!=='context'))
+    validateConversation(input,actor,before,scope);
   for(const {kind,id,value:v} of input){
     const old=before.get(accountKey(kind,id));
     if(kind==='map'){
@@ -191,7 +316,7 @@ export function validateCommunityChanges(snapshot,actor,changes,{sharing=false}=
     }else if(kind==='idea'){
       const map=candidate.get(accountKey('map',v.originMapId));
       permitted(map?.ownerId===actor&&map.nodes.some(n=>n.id===v.originNodeId&&n.ideaId===v.id&&n.ideaVersion===v.versions.length));
-    }else if(kind==='discussion'){
+    }else if(kind==='discussion'&&v.kind==='context'){
       // A Philosophy attachment changes what this map publishes. Require the
       // exact reviewed map revision even when no map wording has changed.
       permitted(mapChanges.has(v.target.mapId));

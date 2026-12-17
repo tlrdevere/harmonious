@@ -151,7 +151,7 @@ export function projectAccountWorkspace(snapshot,actorId,{facilitated=false}={})
   }
   return {workspace,ownedKeys:metadata.map(r=>accountKey(r.kind,r.id)),revisions:Object.fromEntries([...metadata,...accessibleRevisions].map(r=>[accountKey(r.kind,r.id),r.revision]))};
 }
-export function visibleDiscussions(full,actorId,comparisonThreads,visibleIds,hiddenQuestionnaires){
+export function visibleDiscussions(full,actorId,comparisonThreads,visibleIds,hiddenQuestionnaires,hiddenEntries=[]){
   const sharedThreads=new Set(comparisonThreads.filter(t=>t.participants.includes(actorId)&&[t.aMapId,t.bMapId].every(id=>visibleIds.has(id))).map(t=>t.id));
   let discussions=full.discussions.filter(r=>r.kind==='context'?visibleIds.has(r.target.mapId):sharedThreads.has(r.comparisonId));
   // References may point beyond the comparison. If a cited map stops being
@@ -162,7 +162,8 @@ export function visibleDiscussions(full,actorId,comparisonThreads,visibleIds,hid
     if(value.interaction?.reference){const map=full.maps.find(m=>m.id===value.interaction.reference.target.mapId);if(!map||map.deletedAt||hiddenQuestionnaires.has(map.id)||!participants.every(id=>map.ownerId===id||map.visibility==='shared'))return false;}
     return Object.values(value).every(child=>referenceVisible(child,participants));
   };
-  const hidden=new Set(discussions.filter(r=>!referenceVisible(r,full.comparisonThreads.find(t=>t.id===r.comparisonId)?.participants||[actorId])).map(r=>r.id));
+  const hidden=new Set(hiddenEntries);
+  for(const r of discussions)if(!referenceVisible(r,full.comparisonThreads.find(t=>t.id===r.comparisonId)?.participants||[actorId]))hidden.add(r.id);
   // Removing a private reference must not make an older personal assessment
   // appear current. Suppress that stance's earlier records in this projection
   // as well, while retaining every original record in account storage.

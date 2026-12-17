@@ -104,7 +104,7 @@ export function renderCompassDiscovery(host,library,maps){
     const open=button('Open worldview map',()=>library.readSharedMap(id),'compass-view:'+id);
     open.className='primary';
     const actions=element('div','','library-actions');actions.append(open);
-    if(!community&&map.ownerId!==library.comparisonActor()){
+    if(map.ownerId!==library.comparisonActor()){
       const compare=button('Compare with my map',()=>library.compareWithMine(id),'compass-compare:'+id);
       actions.append(compare);
     }

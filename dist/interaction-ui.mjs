@@ -53,7 +53,7 @@ export class InteractionUI{
     const attached=conversationThreads(d.allEntries(),{mode:d.mode()}).filter(r=>stableJSON(conversationAnchor(ws.discussions,r))===stableJSON(target));
     const remaining=attached.filter(r=>!(d.mode()==='argument'&&target.type==='node'&&r.kind==='interaction'&&r.action==='dispute'));
     if(remaining.length)d.host.append(interactionButton(`View ${remaining.length} attached ${remaining.length===1?'interaction':'interactions'}`,()=>this.list(target),'discussion-text-action'));
-    if(!own&&target.type==='node')this.c.account?.safety?.add(d.host,{kind:'node',mapId:source.map.id,nodeId:source.item.id},source.map);
+    if(!own&&target.type==='node'&&!this.c.account?.community)this.c.account?.safety?.add(d.host,{kind:'node',mapId:source.map.id,nodeId:source.item.id},source.map);
     d.positionPopover();
   }
   responses(id){return this.d.allEntries().filter(r=>r.kind==='interaction'&&r.action==='respond'&&r.target.entryId===id).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id));}
@@ -129,7 +129,7 @@ export class InteractionUI{
     const health=discussionHealth(ws,r);if(['changed','unavailable'].includes(health.state))host.append(interactionEl('p',health.label,'review-warning'));
     // The opened contribution and each entry in the argument log use this
     // same renderer. A reply must target its own author, never the root.
-    if(r.status==='active'&&r.authorId!==d.actor())this.c.account?.safety?.add(host,{kind:'discussion',id:r.id},r);
+    if(r.status==='active'&&r.authorId!==d.actor()&&!this.c.account?.community)this.c.account?.safety?.add(host,{kind:'discussion',id:r.id},r);
     if(r.history.length){const history=interactionEl('details','','interaction-history');history.append(interactionEl('summary','Earlier versions'));for(const revision of r.history){const section=interactionEl('section'),presentation=interactionPresentation(ws,revision);section.append(interactionEl('strong',`Version ${revision.version}`));for(const label of presentation.choices)section.append(interactionEl('p',label,'interaction-selected'));for(const text of [revision.interaction.otherText,revision.body].filter(Boolean))section.append(interactionEl('p',text,'discussion-body'));history.append(section);}host.append(history);}
   }
   compose(action,old=null,{replyTo=null,placement=undefined}={}){
@@ -170,13 +170,14 @@ export class InteractionUI{
     const context=[...box.querySelectorAll(':scope > small,:scope > strong,.interaction-addressed > small,.interaction-addressed > p,.interaction-addressed summary')];
     const first=form.querySelector('fieldset')||comment;
     if(context.length)first.setAttribute('aria-describedby',context.map((el,i)=>el.id='interaction-context-'+i).join(' '));
-    const label=old?'Save changes':mode==='compare'?'Record position':
+    const label=this.c.account?.community&&hasPrivateSource(d)?'Save for myself':old?'Save changes':mode==='compare'?'Record position':
       hasPrivateSource(d)?'Save for myself':continuation?'Send reply':action==='respond'?'Send response':
       'Send '+(action==='dispute'?'dispute':action==='offer_reason'?'offer':action==='propose_alternative'?'proposal':'request');
     const submit=interactionButton(label,null,'primary');
     const nodes=new InteractionNodesUI(d,form,old?.interaction.reference?.target,creating=>{
       submit.textContent=creating?label+(this.c.accountMode?' and add shared node':' and add node'):label;
     });
+    submit.setAttribute('aria-describedby',nodes.audience.id);
     form.append(submit);d.host.append(form);
     // Only activating the button can write. A soft keyboard can submit a
     // form without dispatching an Enter key event on the title field.
@@ -210,7 +211,7 @@ export class InteractionUI{
           const candidate=structuredClone(workspace);
           if(newNode){
             const map=candidate.maps.find(m=>m.id===newNode.mapId&&m.ownerId===d.actor()&&m.visibility==='shared'&&!m.unavailable&&!m.deletedAt);
-            if(!map)throw Error('Choose one of your shared maps.');
+            if(!map||this.c.account?.community&&![thread.aMapId,thread.bMapId].includes(map.id))throw Error('Choose your shared map in this comparison.');
             if(!map.nodes.some(n=>n.id===newNode.frame&&n.parent===null))throw Error('Choose a frame on your map.');
             map.nodes.push({id:nodeId,parent:newNode.frame,title:newNode.title.trim(),summary:'',details:'',kind:'position',structuralType:'nesting',timeScope:'present',sourceTitle:'',sourceUrl:'',confidence:null});
             map.revision++;map.updatedAt=new Date().toISOString();synchronizeIdeas(candidate,map);input.interaction.reference={type:'node',mapId:map.id,nodeId};
@@ -285,12 +286,15 @@ export class InteractionUI{
     const replies=this.responses(id);
     if(replies.length){d.host.append(interactionEl('h3','Responses'));for(const reply of replies){const row=this.row(reply);if(reply.id===selectedResponse){row.setAttribute('aria-current','true');row.dataset.selectedResponse=reply.id;}d.host.append(row);}}
     if(parent)d.host.append(interactionButton('Back to '+interactionPresentation(this.c.workspace,parent).label,()=>this.follow(parent.id),'discussion-text-action'));
-    this.application.actions(r);
+    // The separate beta map-application receipt is not a community record.
+    // Replies can still link or add a node directly in the response form.
+    if(!this.c.account?.community)this.application.actions(r);
     if(r.status==='active'&&r.authorId===d.actor())d.actionGroup('Manage',[interactionButton('Edit',()=>this.compose(r.action,r)),interactionButton('Withdraw',()=>{if(confirm('Withdraw this interaction?'))d.save({...r,status:'withdrawn'},r);})]);
     d.draw();d.positionPopover();if(selectedResponse)d.host.querySelector('[data-selected-response]')?.focus({preventScroll:true});
   }
-  follow(id){
+  async follow(id){
     const d=this.d,trail=d.host.querySelector('.conversation-return')&&d.overviewTrail;
+    if(this.c.account?.community&&!await d.checkCommunityPair(id))return;
     if(!d.revealInteraction(id))return;
     if(trail){
       trail.entry=id;
@@ -300,8 +304,10 @@ export class InteractionUI{
     this.showPanel(true);
   }
   row(r){const d=this.d,p=interactionPresentation(this.c.workspace,r,{authorName:id=>d.name(id)}),button=interactionButton('',()=>this.follow(r.id),'discussion-list-item');button.dataset.entry=r.id;button.append(interactionEl('strong',`${p.label} · ${d.name(r.authorId)}${r.status==='withdrawn'?' · Withdrawn':''}`),interactionEl('small',r.targetLabel),interactionEl('p',p.preview));return button;}
-  list(target=null,records=null,{category=null,history=false}={}){
-    const d=this.d;if(!d.canLeave())return;d.target=target;d.shell({compare:'Compare interactions',inquiry:'Inquiry interactions',argument:'Argument interactions'}[d.mode()]);
+  async list(target=null,records=null,{category=null,history=false}={}){
+    const d=this.d;
+    if(this.c.account?.community&&!await d.checkCommunityPair())return;
+    if(!d.canLeave())return;d.target=target;d.shell({compare:'Compare interactions',inquiry:'Inquiry interactions',argument:'Argument interactions'}[d.mode()]);
     d.groupTarget=target;d.groupCategory=category;
     const allowed=records&&new Set(records.map(r=>r.id)),matches=r=>(!allowed||allowed.has(r.id))&&(!target||records||stableJSON(conversationAnchor(d.allEntries(),r))===stableJSON(target))&&(!category||d.attachmentCategory(r)===category);
     const entries=conversationThreads(d.allEntries(),{mode:d.mode(),history}).filter(matches);

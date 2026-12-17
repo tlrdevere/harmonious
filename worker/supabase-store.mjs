@@ -33,7 +33,7 @@ export class SupabaseStore{
     const response=await this.fetcher(`${this.env.SUPABASE_URL}/rest/v1/rpc/${name}`,{method:'POST',headers:{apikey:this.env.SUPABASE_SECRET_KEY,'content-type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(15000)});
     const result=await response.json();
     if(!response.ok){
-      if(['harmonious_community_workspace','harmonious_community_save','harmonious_community_questionnaire'].includes(name)){
+      if(['harmonious_community_workspace','harmonious_community_save','harmonious_community_questionnaire','harmonious_community_activity'].includes(name)){
         const status=Number(result?.code?.match?.(/^PT(400|403|404|409)$/)?.[1]);
         if(!status||status!==response.status)throw new AccountError('Community maps are temporarily unavailable.',503);
         const error=new AccountError(status===404?'This community is unavailable.':
@@ -65,6 +65,10 @@ export class SupabaseStore{
     return this.rpc('harmonious_community_questionnaire',{p_actor:actorId,p_community:communityId,
       p_membership:membershipId,p_permission_revision:permissionRevision,p_version:version,
       p_enabled:enabled,p_expected_revision:expectedRevision});
+  }
+  communityActivity(actorId,{communityId,membershipId,permissionRevision},command,input={}){
+    return this.rpc('harmonious_community_activity',{p_actor:actorId,p_community:communityId,
+      p_membership:membershipId,p_permission_revision:permissionRevision,p_command:command,p_input:input});
   }
   communitySnapshot(actorId,{communityId,membershipId,permissionRevision},changes=[],limit=1000){
     return readAccountSnapshot(page=>this.rpc('harmonious_community_workspace',{

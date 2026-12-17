@@ -6,6 +6,7 @@ import {createOwnedMap,synchronizeIdeas} from '../dist/adoption.mjs';
 import {PILOT_VERSION,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire} from '../dist/questionnaire-model.mjs';
 import {makeDefinition} from '../dist/definitions.mjs';
 import {makeDiscussion} from '../dist/discussion.mjs';
+import {startComparisonThread} from '../dist/workspace.mjs';
 import {handleAccountAPI,startAccountComparison} from '../worker/account-api.mjs';
 
 // Exercise earlier application code against the upgraded schema. Seed
@@ -55,6 +56,9 @@ async function communityRows(){
       (select jsonb_agg(a order by id) from harmonious_community_audit a) audit,
       (select jsonb_agg(r order by kind,id) from harmonious_community_records r) records,
       (select jsonb_agg(q order by community_id) from harmonious_community_questionnaires q) settings,
+      (select jsonb_agg(to_jsonb(e)||jsonb_build_object('event_no',e.event_no::text) order by id)
+        from harmonious_community_events e) events,
+      (select jsonb_agg(u order by recipient_id,comparison_id) from harmonious_community_mutes u) mutes,
       (select jsonb_agg(w order by id) from harmonious_community_maps w) maps`)).rows[0];
   }finally{await db.exec('set role service_role');}
 }
@@ -167,8 +171,42 @@ try{
   assert(!JSON.stringify(readByOwner).includes(draft.id));
   assert(!JSON.stringify(readByOwner).includes('Private Oak Street draft'));
   assert((await workspace(alice,aliceMembership)).records.some(r=>r.id===draft.id));
+
+  // Add a real community inquiry next to the beta one, addressed to the
+  // same account. A disabled or earlier Worker must not mix the two inboxes.
+  await db.exec('reset role');
+  await db.exec(await readFile('supabase/migrations/20261217060000_community_conversations.sql','utf8'));
+  await db.exec('set role service_role');
+  assert.deepEqual(await workspace(outsider,membership),readByOwner);
+  const values=kind=>readByOwner.records.filter(r=>r.kind===kind).map(r=>r.value);
+  const pair={participants:values('profile'),maps:values('map'),ideas:values('idea'),
+    comparisonThreads:[],discussions:[],argumentNodes:[],argumentEdges:[]};
+  const thread=startComparisonThread(pair,published.mapId,submitted.id,membership);
+  await save(outsider,membership,[row('comparison_thread',thread)]);
+  const question=makeDiscussion(pair,{
+    comparisonId:thread.id,kind:'interaction',action:'request_reason',
+    target:{type:'node',mapId:submitted.id,nodeId:submitted.nodes.find(n=>n.questionnaireItem===4).id},
+    body:'A private Oak Street question',interaction:{mode:'inquiry',options:['reason']}
+  },membership);
+  await save(outsider,membership,[{...row('discussion',question),event:{eventType:'inquiry',recipientId:aliceMembership}}]);
+  const activity=async(command,input={})=>(await db.query(
+    'select harmonious_community_activity($1,$2,$3,1,$4,$5) as data',
+    [alice.id,community,aliceMembership,command,JSON.stringify(input)])).rows[0].data;
+  const inbox=await activity('snapshot');
+  assert.deepEqual(inbox.events.map(event=>event.recordId),[question.id]);
+  assert(!JSON.stringify(inbox).includes('Oak Street'));
+  const eventId=inbox.events[0].id;
+  await activity('mute',{comparisonId:thread.id,muted:true,generation:inbox.revision});
+  assert.deepEqual((await activity('snapshot')).mutes,[thread.id]);
+  assert((await workspace(alice,aliceMembership)).records.some(r=>r.id===question.id&&r.value.body===question.body));
   const protectedRows=await communityRows();
-  assert.equal(protectedRows.records.length,8+ws.ideas.length);
+  assert.equal(protectedRows.records.length,10+ws.ideas.length);
+  assert.equal(protectedRows.events.length,1);
+  assert.equal(protectedRows.events[0].event_no,eventId);
+  assert.equal(protectedRows.events[0].record_id,question.id);
+  assert.equal(protectedRows.events[0].recipient_id,aliceMembership);
+  assert.equal(protectedRows.events[0].read_at,null);
+  assert.equal(protectedRows.mutes.length,1);
   assert.equal(protectedRows.settings.length,1);
   assert.equal(protectedRows.invitations.length,1);
   assert.equal(protectedRows.transfers.length,1);
@@ -183,6 +221,21 @@ try{
   await request(outsider,base+'/questionnaire',{status:404,
     headers:{'X-Harmonious-Capabilities':'community-workspace-v1, community-questionnaire-v1'},
     body:{...access,version:PILOT_VERSION,enabled:false,expectedRevision:1}});
+  const pairDisabled={status:404,headers:{'X-Harmonious-Capabilities':
+    'community-workspace-v1, community-questionnaire-v1, community-conversations-v1'}};
+  const receiver={membershipId:aliceMembership,permissionRevision:1};
+  await request(outsider,base+'/comparisons',{...pairDisabled,body:{...access,aMapId:published.mapId,bMapId:submitted.id}});
+  await request(alice,base+'/activity?'+new URLSearchParams(receiver),pairDisabled);
+  await request(alice,base+'/activity/open',{...pairDisabled,body:{...receiver,id:eventId}});
+  await request(alice,base+'/activity/read',{...pairDisabled,body:{...receiver,ids:[eventId],read:true}});
+  await request(alice,base+'/activity/mute',{...pairDisabled,body:{...receiver,comparisonId:thread.id,muted:false}});
+  const betaItem=before[alice.id].inbox.items[0];
+  assert.notEqual(eventId,betaItem.id);
+  await request(alice,'activity/open',{body:{id:eventId},status:404});
+  await request(alice,'activity/mute',{body:{comparisonId:thread.id,muted:true},status:404});
+  const opened=await request(alice,'activity/open',{body:{id:betaItem.id}});
+  assert.equal(opened.item.recordId,betaItem.recordId);
+  assert(!JSON.stringify(opened).includes('Oak Street'));
   assert.equal(protectedRows.maps.length,3);
   // Verify the test data is reachable through the community read path.
   // A comparison against maps hidden even from their owner would be weak.
@@ -232,5 +285,5 @@ try{
   assert.equal(after[alice.id].inbox.unreadCount,1);
   assert(!JSON.stringify(after).includes('Oak Street'));
   assert.deepEqual(await communityRows(),protectedRows);
-  console.log('Community migration preserves beta reads, Activity, moderation and active facilitation. Legacy saves and deletion cannot change community records or questionnaire settings.');
+  console.log('Community migration preserves beta reads, Activity, moderation and active facilitation. Legacy saves and deletion cannot change community records, questionnaire settings, pair messages, events or mutes.');
 }finally{await db.close();}

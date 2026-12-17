@@ -189,7 +189,7 @@ export function communityShareAction(account,map,{panel=null,revision=communityM
       const context=communityEl('section','','community-audience');
       context.append(communityEl('h3',map.name),communityEl('p','Only me → '+space.name));
       const effect=communityEl('p',communityNotice+(map.questionnaire?' '+communityAnswerNotice:''));effect.id='community-share-effect';
-      const prior=communityEl('p','Members can keep independent copies. Earlier conversations stay between their participants.');
+      const prior=communityEl('p','Members can keep independent copies. Each conversation stays between you and your comparison partner. Sharing can let that partner read earlier messages you saved for yourself.');
       prior.id='community-share-history';
       const publish=communityButton('Share with '+space.name,()=>confirm.run(async()=>{
         await account.setCommunityVisibility(map.id,'shared',revision);

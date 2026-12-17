@@ -96,6 +96,7 @@ async function checkPermissions(stage){
     });
     if(tableRights.community_records)updates.community_records=['content','revision'];
     if(tableRights.community_questionnaires)updates.community_questionnaires=['enabled','last_request','revision','version'];
+    if(tableRights.community_events)Object.assign(updates,{community_events:['read_at','suppressed'],community_mutes:null});
     assert.deepEqual(communityFields,Object.keys(updates).sort().map(name=>({
       relname:'harmonious_'+name,updates:updates[name],inserts:tableRights[name].includes('INSERT'),refs:false
     })),stage);
@@ -148,6 +149,8 @@ try{
   assert.equal(workspace,membership+1);
   const questionnaire=schema.findIndex(m=>m.name==='community_questionnaire');
   assert.equal(questionnaire,workspace+1);
+  const conversations=schema.findIndex(m=>m.name==='community_conversations');
+  assert.equal(conversations,questionnaire+1);
   for(const [index,m] of schema.entries()){
     if(m.name==='member_blocks'){
       // New safety tables should also be private when a host grants wide
@@ -167,7 +170,10 @@ try{
           'recipient_id','UPDATE') as change_recipient`);
       assert(before.truncate_records&&before.change_recipient);
     }
-    if(index>start && index<=questionnaire)await checkSchemaOnlyUpgrade(m,index===start+1);
+    if(index===conversations){
+      await db.exec('alter default privileges in schema public grant all on sequences to anon,authenticated,service_role');
+    }
+    if(index>start && index<=conversations)await checkSchemaOnlyUpgrade(m,index===start+1);
     else await db.exec(m.sql);
     if(m.name==='member_blocks')tableRights.blocks='DELETE INSERT SELECT';
     if(m.name==='member_reports')tableRights.reports='DELETE INSERT SELECT';
@@ -180,6 +186,11 @@ try{
     });
     if(index===workspace)tableRights.community_records='INSERT SELECT';
     if(index===questionnaire)tableRights.community_questionnaires='INSERT SELECT';
+    if(index===conversations){
+      Object.assign(tableRights,{community_events:'INSERT SELECT',community_mutes:'DELETE INSERT SELECT'});
+      sequences.push('harmonious_community_events_id_seq');
+      sequences.sort();
+    }
     if(index>=start)functions=await checkPermissions(m.name);
     if(index===start||m.name==='member_blocks'||m.name==='member_reports'||index>=community){
       // Exercise the restore checker on each supported table layout without
@@ -192,6 +203,7 @@ try{
       }};
       const applied=schema.slice(0,index+1);
       const snapshot=await checkedSnapshotStats(sandbox,applied);
+      assert.deepEqual(Object.keys(snapshot.sequences).sort(),sequences.map(name=>'public.'+name.replace(/_id_seq$/,'')));
       const archived=Object.keys(tableRights).filter(table=>!['reports','community_invitations','community_transfers'].includes(table));
       assert.deepEqual(Object.keys(snapshot.tables).sort(),
         [...archived.map(table=>'public.harmonious_'+table),'auth.users','auth.identities'].sort());
@@ -230,6 +242,7 @@ try{
         const protectedNames=['community_invitations','community_transfers','community_audit'];
         if(index>=workspace)protectedNames.push('community_records');
         if(index>=questionnaire)protectedNames.push('community_questionnaires');
+        if(index>=conversations)protectedNames.push('community_events','community_mutes');
         for(const name of protectedNames){
           const table='public.harmonious_'+name;
           for(const statement of [`alter table ${table} disable row level security`,
@@ -275,13 +288,42 @@ try{
             set local session_replication_role=origin`);
           await assert.rejects(checkedSnapshotStats(orphan,applied),/Orphaned reference/);
         }
+        if(index===conversations){
+          const counter='public.harmonious_community_events_id_seq';
+          for(const statement of [`grant usage on sequence ${counter} to authenticated`,
+            `grant update on sequence ${counter} to service_role`,`revoke select on sequence ${counter} from service_role`]){
+            await assert.rejects(checkedSnapshotStats(changed(statement),applied),/Application protections not restored/);
+          }
+          // A restored mute or event must point to a membership in its own
+          // space. Assign the same account's other membership in River.
+          const wrongMember="(select m.id from harmonious_community_memberships m join harmonious_communities c on c.id=m.community_id where c.name='River')";
+          // Explicit fixture ID zero avoids moving a sequence across rollbacks.
+          const member=`with person as (insert into auth.users(id) values(gen_random_uuid()) returning id),
+            peer as (insert into harmonious_community_memberships(community_id,account_id)
+              select c.id,p.id from harmonious_communities c,person p where c.name='Oak' returning community_id,id)
+            insert into harmonious_community_events(id,community_id,author_id,recipient_id,comparison_id,record_id,revision,event_type,event_no)
+              overriding system value select 0,o.community_id,p.id,o.id,'thread','discussion',1,'inquiry',1 from peer p
+              join harmonious_community_memberships o using(community_id) where o.role='owner';
+            insert into harmonious_community_mutes select community_id,recipient_id,comparison_id from harmonious_community_events`;
+          const populated=await checkedSnapshotStats(changed(member),applied);
+          for(const name of ['community_events','community_mutes']){
+            const table='public.harmonious_'+name;
+            assert.equal(populated.tables[table].rows,1);
+            for(const column of name==='community_events'?['recipient_id','author_id']:['recipient_id']){
+              const crossed=changed(`${member}; set local session_replication_role=replica;
+                update ${table} set ${column}=${wrongMember}; set local session_replication_role=origin`);
+              await assert.rejects(checkedSnapshotStats(crossed,applied),/Orphaned reference/);
+            }
+          }
+        }
         assert.deepEqual(await checkedSnapshotStats(sandbox,applied),snapshot);
       }
     }
   }
   for(const name of ['snapshot','commit','activity','facilitate','account_snapshot','activity_snapshot',
     'facilitation_snapshot','profile_names','commit_independent','block','block_state','report','can_review','purge_reports',
-    'community_maps','community_commit','community_membership','community_workspace','community_save','community_questionnaire']){
+    'community_maps','community_commit','community_membership','community_workspace','community_save','community_questionnaire',
+    'community_activity','community_notify','community_block_alerts']){
     assert(functions.has('harmonious_'+name),name);
   }
 }finally{await db.close();}

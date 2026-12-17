@@ -31,11 +31,11 @@ export class ActivityUI{
   this.onOnline=()=>this.refresh({force:true});window.addEventListener('online',this.onOnline);
   this.lifecycle=new MutationObserver(()=>this.sync());this.lifecycle.observe(document.body,{attributes:true,attributeFilter:['class']});this.sync();
  }
- identity(){return JSON.stringify([this.a.facilitator?.operator?.id||this.a.actor?.id||null,this.a.actor?.id||null,this.a.facilitator?.context?.participantId||null,this.a.facilitator?.epoch||0]);}
- eligible(){return !this.a.community&&!!this.a.actor&&!!this.c.ready&&!this.a.facilitator?.context&&!document.body.classList.contains('account-locked');}
+ identity(){return JSON.stringify([this.a.community?.id||null,this.a.facilitator?.operator?.id||this.a.actor?.id||null,this.a.actor?.id||null,this.a.facilitator?.context?.participantId||null,this.a.facilitator?.epoch||0]);}
+ eligible(){return !this.a.spaces?.leaving&&!!this.a.actor&&!!this.c.ready&&!this.a.facilitator?.context&&!document.body.classList.contains('account-locked');}
  valid(epoch,identity){return epoch===this.epoch&&identity===this.identity()&&this.eligible();}
  sync(){
-  const identity=this.identity(),signedIn=!this.a.community&&!!this.a.actor&&!!this.c.ready&&!document.body.classList.contains('account-locked');
+  const identity=this.identity(),signedIn=!this.a.spaces?.leaving&&!!this.a.actor&&!!this.c.ready&&!document.body.classList.contains('account-locked');
   if(identity!==this.lastIdentity||!signedIn&&this.wasSignedIn){this.lastIdentity=identity;this.epoch++;this.items=[];this.snapshots.clear();this.muted.clear();this.expanded.clear();this.seenGroups.clear();this.unreadCount=0;this.nextCursor=null;this.loadedPages=1;this.loaded=false;this.filter='all';this.error='';this.inflight=null;this.mutating=false;this.expired=false;this.list.replaceChildren();clearTimeout(this.poll);this.poll=null;if(this.dialog.open)this.close({restore:false});}
   this.wasSignedIn=signedIn;this.button.hidden=!signedIn;this.updateBadge();
   if(this.eligible()&&!this.inflight&&!this.poll&&!this.expired)this.queuePoll(this.loaded?30000:0);
@@ -43,7 +43,32 @@ export class ActivityUI{
  updateBadge(){const count=this.a.facilitator?.context?0:this.unreadCount;this.button.textContent=count?'Activity · '+count:'Activity';this.button.setAttribute('aria-label',count?`Activity, ${count} unread`:'Activity');this.button.dataset.unread=String(count);}
  queuePoll(delay=30000){clearTimeout(this.poll);this.poll=null;if(!this.eligible()||document.hidden||this.expired)return;this.poll=setTimeout(()=>{this.poll=null;this.refresh();},delay);}
  rememberFocus(){const field=this.lastField,element=field?.identity===this.identity()&&field.route===location.hash&&field.element.isConnected&&field.element.getClientRects().length?field.element:document.activeElement;this.returnFocus={element,route:location.hash,identity:this.identity(),selection:element&&'selectionStart'in element?[element.selectionStart,element.selectionEnd]:null};}
+ pruneCommunity(workspace){
+  if(!this.a.community||!this.items.length||this.mutating)return;
+  const shared=new Set(workspace.maps.filter(m=>m.visibility==='shared'&&!m.unavailable).map(m=>m.id));
+  const pairs=new Set(workspace.comparisonThreads.filter(t=>shared.has(t.aMapId)&&shared.has(t.bMapId)).map(t=>t.id));
+  const messages=new Set(workspace.discussions.map(d=>d.id));
+  const visible=this.items.filter(item=>pairs.has(item.comparisonId)&&messages.has(item.recordId));
+  if(visible.length===this.items.length)return;
+  // Counts and bulk-read tokens refer to the old audience. Rebuild both
+  // from a fresh authorized page, without an older poll restoring excerpts.
+  this.expanded.clear();this.seenGroups.clear();this.resetCommunityPage();
+  this.render();this.refresh({force:true});
+ }
+ resetCommunityPage(){
+  this.epoch++;this.inflight=null;this.mutating=false;this.items=[];
+  this.snapshots.clear();this.muted.clear();this.nextCursor=null;this.loadedPages=1;
+  this.unreadCount=0;this.loaded=false;this.error='';this.list.replaceChildren();this.updateBadge();
+ }
  async open(){
+  if(this.a.community&&!this.dialog.open){
+   // Preserve the reader's expansion choices, never cached excerpts.
+   for(const group of this.list.querySelectorAll('details[data-activity-group]')){
+    if(group.open)this.expanded.add(group.dataset.activityGroup);
+    else this.expanded.delete(group.dataset.activityGroup);
+   }
+   this.resetCommunityPage();
+  }
   this.sync();if(!this.a.actor||!this.c.ready)return;this.rememberFocus();this.render();if(!this.dialog.open)this.dialog.showModal();this.dialog.querySelector('[data-activity-control="close"]').focus();if(this.eligible())await this.refresh({force:true});
  }
  close({restore=true}={}){if(this.dialog.open)this.dialog.close();const old=this.returnFocus;if(restore&&old?.identity===this.identity()&&old.route===location.hash&&old.element?.isConnected&&old.element.getClientRects().length){old.element.focus({preventScroll:true});if(old.selection?.[0]!==null&&old.selection?.[0]!==undefined)old.element.setSelectionRange?.(...old.selection);}else if(restore&&!this.button.hidden)this.button.focus({preventScroll:true});}
@@ -83,7 +108,7 @@ export class ActivityUI{
   const active=document.activeElement,focus=active?.dataset.activityControl,scroll=this.dialog.scrollTop;
   const inList=this.list.contains(active),priorRect=inList&&active.getBoundingClientRect();
   const facilitating=!!this.a.facilitator?.context;this.facilitationNotice.hidden=!facilitating;this.tools.hidden=facilitating;this.list.hidden=facilitating;this.footer.hidden=facilitating;this.more.hidden=facilitating||!this.nextCursor;
-  this.accountLabel.textContent=facilitating?'Your personal activity':this.a.actor?.name?'Activity for '+this.a.actor.name:'';
+  this.accountLabel.textContent=facilitating?'Your personal activity':this.a.community?'Activity in '+this.a.community.name:this.a.actor?.name?'Activity for '+this.a.actor.name:'';
   if(facilitating){this.feedback.textContent='';return;}
   for(const [value,button]of Object.entries(this.filters))button.setAttribute('aria-pressed',String(value===this.filter));
   const feedback=this.error||(!this.loaded&&this.inflight?'Loading activity…':this.items.length?`${this.items.length} ${this.items.length===1?'item':'items'} shown · ${this.unreadCount} unread`:this.filter==='unread'?'You have no unread activity.':'No activity yet. New interactions with your maps will appear here.');

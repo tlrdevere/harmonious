@@ -282,7 +282,16 @@ try{
   await use(b.locator('.compass-map-choice').filter({hasText:title}));
   await use(b.locator('.compass-answers summary'));
   await b.locator('.compass-answers').getByText(oakNote,{exact:true}).waitFor();
-  assert(!await button(b,'Compare with my map').isVisible());
+  // The Compass passes the exact selected map to the comparison chooser,
+  // even with coincident points. Cancel returns to the same open answers.
+  await use(button(b,'Compare with my map'));
+  await b.locator('#comparison-map-setup').waitFor();
+  assert.equal(await b.locator('#compare-map-b').inputValue(),draft.id);
+  assert(await b.locator('#compare-map-b').isDisabled());
+  assert.equal(await b.locator('#compare-map-a option:not([value=""])').count(),1);
+  await use(b.locator('#cancel-comparison-setup'));
+  await b.locator('.compass-answers').getByText(oakNote,{exact:true}).waitFor();
+  assert.equal(views.get(b).workspace.comparisonThreads.length,0);
 
   // The revised rating splits the points. Refresh the open reader and
   // inspect the two independent sets of answer nodes after returning.

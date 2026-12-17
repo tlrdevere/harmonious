@@ -49,7 +49,7 @@ export class WorkspaceSpaces{
         const label=document.createElement('span');label.id='workspace-label';
         document.getElementById('map-heading').before(label);
       }
-      if(hash.has('comparison')||hash.has('pod')){
+      if(hash.has('pod')){
         history.replaceState(null,'','#space='+group.id+'&library=maps');
       }
     }
@@ -134,7 +134,7 @@ export class WorkspaceSpaces{
       this.update(list);
       if(this.leaving)return;
       this.notice.textContent='';this.retry.hidden=true;
-      if(this.id&&this.c.ready&&!this.a.loading&&!this.a.saving)await this.a.refresh();
+      if(this.id&&this.c.ready&&!this.a.loading&&!this.a.saving)await this.a.refresh({checkPair:true});
     }catch(error){
       if(this.leaving)return;
       if([401,403,404].includes(error.status))return this.id?this.unavailable():this.forgetGroups();
@@ -152,10 +152,10 @@ export class WorkspaceSpaces{
   }
   remember(){
     const place=this.c.library.captureLocation();
-    if(!['library','individual','discover'].includes(place.kind))return;
+    if(!['library','individual','discover','compare','argument'].includes(place.kind))return;
     const route=new URLSearchParams(location.hash.slice(1));
     route.delete('space');
-    const target={route:route.toString(),offset:place.offset||0,scroll:place.scroll,query:place.query||''};
+    const target={route:route.toString(),offset:place.offset||0,scroll:place.scroll,query:place.section==='comparisons'&&!place.browsing?'':place.query||''};
     try{sessionStorage.setItem(this.key(this.a.community),JSON.stringify(target));}catch{}
   }
   restore(){
@@ -252,23 +252,58 @@ export class WorkspaceSpaces{
       return true;
     }
     if(this.id){
-      await this.check();
-      if(this.leaving||!this.retry.hidden)return true;
+      const url=location.href;
+      const restoring=this.c.restoringComparisonRoute;
+      this.c.restoringComparisonRoute=true;
+      let current;
+      try{current=await this.a.refreshForNavigation();}
+      finally{this.c.restoringComparisonRoute=restoring;}
+      if(!current){
+        if(!this.leaving&&location.href===url){
+          history.replaceState(null,'',event.oldURL);
+          this.c.message('Finish your edit or reconnect before opening this link.');
+        }
+        return true;
+      }
+      if(this.leaving||location.href!==url||!this.retry.hidden)return true;
     }
     return false;
   }
+  audiences(){
+    const {workspace}=this.c,actor=this.a.actor.id;
+    const mine=new Map(workspace.maps.filter(m=>m.ownerId===actor).map(m=>[m.id,m]));
+    const result=new Map();
+    for(const t of workspace.comparisonThreads){
+      const map=mine.get(t.aMapId)||mine.get(t.bMapId);
+      if(map)result.set(t.id,{visibility:map.visibility,revision:this.a.revisions[JSON.stringify(['map',map.id])]});
+    }
+    return result;
+  }
+  bindAudience(body,reviewed){
+    const ids=new Set(body.changes.filter(c=>c.kind==='discussion'&&c.value.comparisonId).map(c=>c.value.comparisonId));
+    if(!ids.size)return;
+    body.discussionAudience=Object.fromEntries([...ids].map(id=>{
+      if(!reviewed.has(id))throw Error('Reopen this conversation to check who can read it.');
+      return [id,reviewed.get(id)];
+    }));
+  }
   async request(path,body,method){
     if(this.leaving)throw Error('The workspace is closing.');
-    if(path!=='/api/workspace')throw Error('Return to Harmonious beta for this action.');
+    const [route,query]=path.split('?'),workspace=route==='/api/workspace';
+    if(!workspace&&!['/api/comparisons','/api/activity','/api/activity/open','/api/activity/read','/api/activity/mute'].includes(route))
+      throw Error('Return to Harmonious beta for this action.');
     if(body!==undefined&&!this.retry.hidden)throw Error('Reconnect and check access before saving.');
     const scope=this.scope;
+    const params=new URLSearchParams(query);
+    for(const [name,value] of Object.entries(scope))params.set(name,value);
+    if(body?.changes&&!body.discussionAudience)this.bindAudience(body,this.audiences());
     try{
       const pilot=body?.changes?.some(change=>change.kind==='map'&&change.value.questionnaire);
       if(pilot)body={...body,questionnaireRevision:this.a.community.questionnaireSetting?.revision};
-      const result=await this.a.request(this.endpoint+'/workspace'+(body===undefined?'?'+new URLSearchParams(scope):''),
+      const result=await this.a.request(this.endpoint+route.slice(4)+(body===undefined?'?'+params:''),
         body===undefined?undefined:{...body,...scope},method);
       if(this.leaving)throw Error('The workspace is closing.');
-      if(body===undefined){
+      if(workspace&&body===undefined){
         if(result.actor?.id!==scope.membershipId)return this.unavailable();
         // A retry inside a modal rechecks the same membership and permission
         // revision before writing. The outside Retry control is inert there.
@@ -276,8 +311,9 @@ export class WorkspaceSpaces{
       }
       return result;
     }catch(error){
-      if([401,404].includes(error.status)||body===undefined&&error.status===403)this.unavailable();
-      else if(!this.leaving&&(!error.status||error.status>=500))this.offline();
+      if(error.status===401||workspace&&(error.status===404||body===undefined&&error.status===403))this.unavailable();
+      else if(!workspace&&[403,404].includes(error.status))await this.check();
+      else if(!this.leaving&&workspace&&(!error.status||error.status>=500))this.offline();
       throw error;
     }
   }
