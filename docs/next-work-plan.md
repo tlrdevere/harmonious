@@ -117,7 +117,9 @@ All 117 local release checks and six Chromium previews passed. The additional co
 
 **4F · [Staging database](phase-4-staging.md#staging-database-verification), December 17.** Supabase quoted $0 per month. The new test project is healthy, separate from the beta and has all 31 migrations. Commit `48152f5` corrects broad service permissions on nine tables. Hosted checks passed on the empty database. Sixteen focused local suites, upgrade, recovery and email rehearsals passed.
 
-**Next step.** Connect only the test Worker, arrange test-only secrets and verify hosted sign-in and saves. Stop before any expense. Verify physical devices and alert delivery, and arrange a secure one-time recovery point before any live database change. Keep report intake off until retention, cleanup and response procedures are agreed.
+**4F · [Beta preflight](phase-4-release-readiness.md#beta-preflight), December 17.** The owner skipped both the separate testing site and the one-time backup. The beta remains at 22 migrations. All nine pending files passed local tests with writes to pre-existing tables blocked at `ea23651`. No live recovery point is verified.
+
+**Next step.** Identify the deployed and most recently uploaded versions of `harmonious-beta` and check automatic builds. Establish access to observe the running site and manage an interruption before applying the nine changes. Keep the existing domain, audience and provider plans. Leave report intake off. Do not create a testing site or export participant data.
 
 ### Consensus pods as a view
 

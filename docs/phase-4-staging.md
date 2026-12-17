@@ -1,5 +1,7 @@
 # Phase 4E · Testing separately and moving to projectharmonious.app
 
+**December 17 decision.** The owner deferred the separate testing site. Leave the empty Free test database in place. The Worker, access and mail instructions below are for a future test installation. Continue with the [beta preflight](phase-4-release-readiness.md#beta-preflight).
+
 December 16, 2026 · The owner kept registration with Porkbun, set the assigned Cloudflare nameservers, removed the two conflicting root address records and connected the production custom domain to the existing beta. After updating `APP_ORIGIN`, the owner confirmed that the signed-out session endpoint accepts the new address and reports public signup.
 
 ## Follow-up on the live beta

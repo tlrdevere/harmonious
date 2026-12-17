@@ -2,6 +2,14 @@
 
 Updated December 17, 2026 (America/New_York).
 
+## December 17 · Beta preflight, no live changes
+
+The owner deferred the separate testing site and the one-time backup. No participant export, paid upgrade, schema change, merge to `main` or deployment took place. There is no verified live recovery point. The separate Free database remains unused by the app.
+
+On `feature/phase-4-public-readiness` at `ea23651`, [the database test](../tests/security-database.test.mjs) rejected attempts to write to existing tables and passed all nine pending migrations. The [preflight results](phase-4-release-readiness.md#beta-preflight) distinguish local compatibility from hosted verification. The beta still has 22 migrations. Keep the release guard at that baseline.
+
+Check **Workers & Pages → harmonious-beta → Deployments** and **Settings → Build** next. Confirm what is serving traffic, whether a push can publish automatically, and how to control writes and verify service during the upgrade. The development environment could reach Supabase but could not check the public site or Cloudflare. Its network denial does not establish an outage.
+
 ## December 17 · Staging database ready
 
 Supabase quoted $0 per month for **Harmonious staging** in the existing Free organization. The owner authorized creation at that price. The separate US East project is healthy and has 31 migrations through `service_table_permissions`. The beta remains at 22 through `questionnaire_consent`. Nine upgrades are pending there. No beta settings or records changed. The [staging checks and next steps](phase-4-staging.md#staging-database-verification) cover access, email and the separate test Worker. No application was published.

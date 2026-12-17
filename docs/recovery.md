@@ -1,5 +1,7 @@
 # Phase 1E — Backups and recovery
 
+**December 17, 2026.** The owner also declined the one-time beta export for the Phase 4 release. No backup was taken. Fictional rehearsals cannot recover live work. See the [beta preflight](phase-4-release-readiness.md#beta-preflight).
+
 **December 15, 2026. Local drill passed. Live recovery remains unverified.** The tools in this branch run outside the Worker. No production copy was taken, scheduler installed, paid service enabled or restore attempted. A workspace download omits account and permission state. Keep using it for personal copies only.
 
 **Owner decision — defer backup activation and stay on Free.** No manual or automatic backup routine is in effect from this work. The proposals below are for future consideration. See the [readiness record](production-readiness.md) for the rehearsal through all 28 migrations.
