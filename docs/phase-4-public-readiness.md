@@ -53,6 +53,6 @@ The owner connected [projectharmonious.app](https://projectharmonious.app/) to t
 
 ## 4F · Operations and release decision
 
-**Hold the upgrade pending hosted verification.** At `1993b77` the [new release pair](phase-4-release-readiness.md) preserves blocks when switching to stricter saves. The designated owner can inspect current shared maps separately from the report inbox. The eight pending migrations passed a fictional rehearsal. Worker 73 and the earlier fallback still ignore blocks.
+**Hold the upgrade pending hosted verification.** At `1993b77` the [new release pair](phase-4-release-readiness.md) preserves blocks when switching to stricter saves. The designated owner can inspect current shared maps separately from the report inbox. All nine pending changes, including the later service permission correction, passed a fictional rehearsal. Worker 73 and the earlier fallback still ignore blocks.
 
-Confirm a no-cost test installation and hosting access next. Test physical devices, actual mail delivery, [monitoring](phase-4-monitoring.md) and recovery before changing the live database. Keep the current audience and avoid any expense without owner approval.
+The [free staging database](phase-4-staging.md#staging-database-verification) is ready. Connect only the separate test Worker next. Test physical devices, actual mail delivery, [monitoring](phase-4-monitoring.md) and recovery before changing the live database. Keep the current audience and avoid any expense without owner approval.

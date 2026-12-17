@@ -115,7 +115,9 @@ All 117 local release checks and six Chromium previews passed. The additional co
 
 **4F · Local release preparation, December 17.** `feature/phase-4-public-readiness` at `1993b77` adds a tested strict-save fallback, separate read-only moderation, recovery checks for blocks and an offline alert rehearsal. All 120 local checks and six preview checks passed. The [five-step status](phase-4-release-readiness.md#progress-on-the-five-steps) records the paired artifacts, local SMTP and staging rehearsals, and remaining access requirements. No live change or spending.
 
-**Next decision.** Confirm the no-cost hosted test setup and stop before incurring any expense. Verify device, email and alert delivery. Arrange a secure one-time recovery point before any live database upgrade. Keep reporting off until retention, scheduled cleanup, handling of lost pending reports, response commitments and appeals are agreed.
+**4F · [Staging database](phase-4-staging.md#staging-database-verification), December 17.** Supabase quoted $0 per month. The new test project is healthy, separate from the beta and has all 31 migrations. Commit `48152f5` corrects broad service permissions on nine tables. Hosted checks passed on the empty database. Sixteen focused local suites, upgrade, recovery and email rehearsals passed.
+
+**Next step.** Connect only the test Worker, arrange test-only secrets and verify hosted sign-in and saves. Stop before any expense. Verify physical devices and alert delivery, and arrange a secure one-time recovery point before any live database change. Keep report intake off until retention, cleanup and response procedures are agreed.
 
 ### Consensus pods as a view
 

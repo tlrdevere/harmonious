@@ -2,6 +2,10 @@
 
 Updated December 17, 2026 (America/New_York).
 
+## December 17 · Staging database ready
+
+Supabase quoted $0 per month for **Harmonious staging** in the existing Free organization. The owner authorized creation at that price. The separate US East project is healthy and has 31 migrations through `service_table_permissions`. The beta remains at 22 through `questionnaire_consent`. Nine upgrades are pending there. No beta settings or records changed. The [staging checks and next steps](phase-4-staging.md#staging-database-verification) cover access, email and the separate test Worker. No application was published.
+
 ## December 17 · Local release pair verified
 
 Development commit `1993b77` passed all 120 local checks. Both application builds preserve blocks. Read-only inspection of current shares is a separate admin permission and report intake remains disabled. See the [release assessment](phase-4-release-readiness.md) and [owner workflow](cloud-deployment.md). Eight live migrations remain pending. No new software, provider settings, backup, alert job or database change was applied to the beta.

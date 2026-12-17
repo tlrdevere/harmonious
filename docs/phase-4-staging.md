@@ -20,7 +20,19 @@ The owner reported updating the Auth Site URL and completing the email sign-in a
 | `staging.projectharmonious.app` | Proposed second address for the **same test installation**. Use fictional records only. |
 | `www.projectharmonious.app` | Homepage redirect confirmed by the owner. Check bookmarked links separately. |
 
-The organization is on Supabase Free with one active project and two inactive projects at this review. [Supabase's billing FAQ](https://supabase.com/docs/guides/platform/billing-faq) describes a two-active-project allowance shared across eligible owners and administrators. Confirm the actual quote and eligibility before creation. Keep the inactive projects untouched. Check mail provider limits separately.
+## Staging database verification
+
+December 17, 2026 · Supabase quoted **$0 per month**. The owner authorized the new **Harmonious staging** project in Unanimous-Lovable in `us-east-1`. The organization remained on Free, with the beta and staging active and the two inactive projects untouched. Check [free project limits](https://supabase.com/docs/guides/platform/billing-faq) before any additional provisioning. No paid services were activated.
+
+The fresh PostgreSQL 17.12.0.009 database started with no public tables or migration history. After the first 30 migrations, hosted defaults gave the server role extra rights on nine older application tables, including unrestricted updates on Activity recipients. Browser roles had no direct access. The [31st migration](../supabase/migrations/20261217010000_service_table_permissions.sql) reset those service grants to the [tested contract](../tests/security-database.test.mjs) without changing Auth or project defaults. The last hosted entry is `20261217054250_service_table_permissions`. The local migration tree at `48152f5` is `4955925598dcb6f3b30be41755c14645a474977e`.
+
+- All 31 migration names matched in order. Verified row security and grants across 11 application tables, two sequences and 59 functions. The server can update only `read_at` and `suppressed` on Activity recipients and read only `id` from Auth users. Supabase reported zero warning or critical security issues.
+- A read-only check under `service_role` returned initial revision 1, no records, blocks or reports and no profiles. No accounts, emails or participant data were copied. The beta still has 22 migrations.
+- All three staging configurations passed offline validation and Wrangler dry runs with the hosted test project reference. Each app bundle matched the primary byte for byte. The test Worker, external sender, real invitation checks, and end-to-end saves through the hosted service are still pending.
+
+### Granting access to the test Worker
+
+Create `harmonious-staging` as a starter Worker on its default address. Avoid linking the repository root, which targets the beta. For a temporary [Cloudflare account token](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/), choose **Specified Workers**, select only `harmonious-staging`, and grant **Individual Workers → Editor**. [Editor](https://developers.cloudflare.com/workers/authorization/workers/) can deploy to an existing Worker. Limit the token to a short lifetime. Keep it in a network secret restricted to `api.cloudflare.com`. Never grant account-wide access, expose the token in chat or attach a production domain to this test Worker. Verify the actual workers.dev hostname before use.
 
 ## How the test services fit together
 
@@ -79,7 +91,7 @@ The [staging entry](../worker/staging.mjs) checks the expected project, active o
 
 ## Hosted rehearsal after approval
 
-1. Confirm the account, region, costs and project reference. Create a fresh test project. Apply the complete reviewed migration history to its empty database, then verify role permissions and API access. The eight pending beta migrations alone cannot initialize a new project. Use only invented content and test identities. Keep participant data out of staging and keep real provider secrets out of this workspace.
+1. Use the existing **Harmonious staging** project. Recheck its reference, region and full migration history against the local plan. Use only invented content and test identities. Keep test secrets in secure settings and participant data out of staging.
 2. Use a test-only sender and approved test inboxes. Configure [SMTP](https://supabase.com/docs/guides/auth/auth-smtp) and verify the [numeric code template](../supabase/templates/magic-link.html) under both **Confirm signup** and **Magic Link**. The default Supabase sender is restricted to team addresses. Verify actual delivery, limits, Auth Site URL and allowed redirects at each address. Keep the beta's mail configuration intact.
 3. Configure only the new `harmonious-staging` Worker using restricted deployment access. Put `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` and `BETA_INVITE_EMAILS` in staging Worker secrets. The generated config supplies `APP_ORIGIN`, `SUPABASE_URL` and `SIGNUP_MODE`. Avoid inheriting unrelated settings. Confirm the test Worker and project in both dashboards before allowing sign-in. Check the database receiving each test write.
 4. Keep `REPORT_ADMIN_ID` absent. Use the same confirmed fictional admin UUID for `TEST_ACCOUNT_ADMIN_ID` and `MODERATION_ADMIN_ID` in staging secrets. Confirm both values survive a switch. Verify that blocking affects normal views in both directions, that only the designated owner can inspect current shares and that no one can submit a report. Test a future report-enabled setup separately with [the safety checks](phase-4c-safety.md). Never copy real reports.
@@ -96,9 +108,9 @@ The [staging entry](../worker/staging.mjs) checks the expected project, active o
 
 ## Future releases and rollback
 
-Keep the address change separate from a software release, any decision about the audience for existing maps and the eight pending database migrations. For an address-only move, keep the same live database, account identities and signup mode. Ask members to save unfinished work first. They will need to sign in at the new address. Browser-local drafts and preferences can remain on the old device and origin.
+Keep the address change separate from a software release, any decision about the audience for existing maps and the nine pending database migrations. For an address-only move, keep the same live database, account identities and signup mode. Ask members to save unfinished work first. They will need to sign in at the new address. Browser-local drafts and preferences can remain on the old device and origin.
 
-The existing [promotion job](../scripts/promote-beta.mjs) inherits nine beta bindings and the [live checks](../scripts/check-live-release.mjs) use the current fixed address. Neither implements a domain switch. Before authorizing one, reconcile the deployed version, review the exact origin and Auth settings, extend the checks to the new host and verify a compatible way back. Arrange valid HTTPS for every hostname including `www` before redirecting visits. The test Worker must never be promoted onto the main address.
+The existing [promotion job](../scripts/promote-beta.mjs) inherits nine beta bindings, adds the designated moderation ID and the [live checks](../scripts/check-live-release.mjs) use the current fixed address. Neither implements a domain switch. Before authorizing one, reconcile the deployed version, review the exact origin and Auth settings, extend the checks to the new host and verify a compatible way back. Arrange valid HTTPS for every hostname including `www` before redirecting visits. The test Worker must never be promoted onto the main address.
 
 Keep the existing Worker’s `APP_ORIGIN=https://projectharmonious.app` aligned with the Supabase Auth Site URL and allowed redirects. Keep a single active app origin. Verify the new certificate, sign-in and a save before announcing it. The existing code rejects account requests on a second host. An old-link handoff needs separate routing work. Use the tested bookmark rules and do not forward API traffic or credentials. Verify the old address and `www` independently.
 
