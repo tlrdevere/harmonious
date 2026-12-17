@@ -1,6 +1,6 @@
 # Phase 5 · Invite-only communities
 
-**Phases 5A through 5E implemented locally** · December 17, 2026 · `feature/phase-5-communities` from [Phase 4 at 5ac881b](https://github.com/tlrdevere/harmonious/tree/5ac881b2ddb107c53a74bb9c9f02b543e66e466f)
+**Phases 5A through 5F implemented locally** · December 17, 2026 · `feature/phase-5-communities` from [Phase 4 at 5ac881b](https://github.com/tlrdevere/harmonious/tree/5ac881b2ddb107c53a74bb9c9f02b543e66e466f)
 
 ## What a community should make possible
 
@@ -14,9 +14,9 @@ Imagine Sam belongs to both **Oak Street** and **River Club**. Sam also has a pe
 4. Lee selects one of Sam’s nodes and asks a question. Sam answers with an existing node or creates one. Lee and Sam can read the exchange. Other members can see nodes shared on a map, including a new node added during a reply.
 5. Sam leaves Oak Street. Sam’s map disappears from the community and the comparison closes. Lee retains material already independently copied onto Lee’s own map. Sam’s other spaces are unaffected.
 
-**Current milestone** · [5E walkthrough and verification](phase-5e-conversations.md). Two fictional members discussed a node. The community owner could see the new shared node added in a reply. The messages, search results and Activity stayed between the two map owners.
+**Current milestone** · [5F walkthrough and verification](phase-5f-safety.md). A block stopped ordinary contact while the site administrator could still review a shared node through a separate, logged view. A former member could read and delete work from a previous membership. Account closure remains a fictional rehearsal.
 
-[5A](phase-5a-isolation.md) established isolation, [5B](phase-5b-membership.md) added membership, [5C](phase-5c-workspaces.md) introduced separate spaces and sharing, and [5D](phase-5d-questionnaires.md) added questionnaires and Compass. Community entry remains off by default. The next decision is [5F](#5f--verify-safety-departure-and-account-lifecycle).
+[5A](phase-5a-isolation.md) established isolation, [5B](phase-5b-membership.md) added membership, [5C](phase-5c-workspaces.md) introduced separate spaces and sharing, [5D](phase-5d-questionnaires.md) added questionnaires and Compass, and [5E](phase-5e-conversations.md) kept discussions between the two map owners. Community entry remains off by default. The next decision is [5G](#5g--rehearse-a-small-pilot-and-decide-whether-to-release).
 
 [Pilot decisions](#recommended-pilot-decisions) · [Milestones](#delivery-sequence) · [Leaving and privacy](#when-access-changes) · [Engineering](#engineering-plan) · [Verification](#verification-and-release)
 
@@ -130,7 +130,7 @@ Run the [verification matrix](#verification-and-release) and demonstrate the Oak
 | A former member rejoins | Create a new membership. They may read current shares, but previous threads, privileges and authored maps stay outside the new membership. |
 | An account closes | Follow the [account closure decision](phase-4b-accounts.md). Delete owned work, including retained maps, and sever memberships. Preserve material independently incorporated on others’ maps under `[Deleted User]`. Never transfer map ownership to a community owner. Archive a group without a successor. Resolve the outstanding Phase 4 conversation deletion and provider retention questions before offering closure. |
 
-**Open decision for 5F.** Confirm whether a former member should be able to read and delete their own retained work. The 5C implementation keeps those records under their previous membership and closes ordinary access immediately. It grants no former-member access yet. The proposed view stores no extra copy of the community workspace. It reads only eligible content by the former member’s account and previous membership. Keep the originals inaccessible to ordinary community reads. Before any real pilot, document retention and deletion periods for closed threads, membership history and invitation records. Already displayed material, screenshots and independent copies cannot be recalled.
+**Local default for 5F.** [Past work](phase-5f-safety.md#leaving-removal-and-rejoining) lets a former member read or permanently delete their work from one previous membership at a time. The view creates no additional workspace copy. Deletion also erases both sides of closed conversations for that membership. Confirm this default before inviting real members. Before any real pilot, document retention and deletion periods for closed threads, membership history and invitation records. Already displayed material, screenshots and independent copies cannot be recalled.
 
 ## Engineering plan
 
@@ -183,4 +183,4 @@ Register new application and account cases in [package.json](../package.json). A
 
 A community controls access. A future [consensus view](next-work-plan.md#consensus-pods-as-a-view) can find agreement among people and ideas the viewer already has permission to see. A search never adds members or changes sharing.
 
-Leave new questionnaire authoring and scoring versions to Phase 6, broader interaction experiments to Phase 7 and the proposed consensus tools to Phase 8. Keep public communities, group discussions, follower audiences, cross-community transfers, the Ideas page and onboarding follow-up separate. Local development is approved through **5E**.
+Leave new questionnaire authoring and scoring versions to Phase 6, broader interaction experiments to Phase 7 and the proposed consensus tools to Phase 8. Keep public communities, group discussions, follower audiences, cross-community transfers, the Ideas page and onboarding follow-up separate. Local development is approved through **5F**.

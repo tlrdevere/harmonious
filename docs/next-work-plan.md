@@ -153,7 +153,11 @@ All 132 local release checks and six preview cases passed. The [verification rec
 
 All 135 local release checks and six preview cases passed. The [verification record](phase-5e-conversations.md#verification) covers concurrent starts, interrupted saves, third-party access, revoked permissions, both Worker builds and earlier beta clients. The fifth community migration has only run on disposable data.
 
-**Next decision.** Review [5F](phase-5-communities.md#5f--verify-safety-departure-and-account-lifecycle) for blocks, administrator inspection of shared content, member departures and account closure. The [former-member view](phase-5-communities.md#when-access-changes) remains open. Keep reports off, preserve beta signup rules and consider publication separately.
+**5F · [Safety, departure and account closure](phase-5f-safety.md), December 17.** Local implementation `c497db6` applies blocks across spaces, invalidates old invitations between the two people, records site administrator inspections of current shares and lets former members read or delete their own work. The account closure rehearsal used fictional records only. The sixth community migration remains separate from the hosted beta.
+
+All 141 local release checks and six preview cases passed. The [verification record](phase-5f-safety.md#verification) covers stale links, revoked access, simultaneous deletions, ownership changes, both Worker builds and earlier beta versions.
+
+**Next decision.** Review [5G](phase-5-communities.md#5g--rehearse-a-small-pilot-and-decide-whether-to-release) for the fictional pilot rehearsal. Confirm what to retain after departure and when to delete it before any real invitations. Keep reports and community access off by default, preserve beta signup rules and decide on publication separately.
 
 ### Consensus pods as a view
 

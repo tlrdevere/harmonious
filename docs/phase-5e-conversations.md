@@ -34,7 +34,7 @@ Group, pod, follower and public discussion would require a separate conversation
 
 ## Verification
 
-All 135 local release checks passed with Node 24.22.3, Python 3.12.14, Playwright 1.62.1 and Chromium. Both standalone demos were rebuilt. All six preview cases passed over loopback HTTP at 390 and 1366 pixels, covering the questionnaire map, Compass and discussions.
+All 135 local release checks passed with Node 24.22.3, Python 3.12.14, Playwright 1.62.1 and Chromium. The [5F verification](phase-5f-safety.md#verification) subsequently found and corrected a refresh compatibility issue introduced after the comparison review test had run. Both standalone demos were rebuilt. All six preview cases passed over loopback HTTP at 390 and 1366 pixels, covering the questionnaire map, Compass and discussions.
 
 - The [browser walkthrough](../tests/community-conversations-browser.test.mjs) uses the Worker with fictional identities. It checks desktop Canvas and Outline, phone Outline, links, reloads, search, two tabs, an interrupted send and withdrawal. The screens use Chromium at 320, 390 and 1366 pixels. Physical phones and live accounts were outside this run.
 - The [policy tests](../tests/community-conversation-policy.test.mjs) check third-party exclusion, inaccessible citations and versioned replies. A question about a connection keeps both endpoints and its reply points to the exact question. The [account tests](../tests/community-conversations.test.mjs) exercise delivery, muting, withdrawal, blocking and readmission. With 51 unread alerts and one more arriving, marking the first 50 read left two unread. Another community could not reuse the page cursor.
