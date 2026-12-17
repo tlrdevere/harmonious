@@ -196,9 +196,10 @@ export class AccountWorkspace{
       return this.spaces.request(path,body,method);
     const epoch=this.facilitator?.epoch,context=this.facilitator?.context,delegated=context&&(path==='/api/workspace'||path==='/api/comparisons');
     if(context&&path==='/api/workspace'&&body!==undefined)throw Error('Review this contribution before publishing it for the participant.');
-    const communityCapability=path.startsWith('/api/communities')?', community-membership-v1, community-workspace-v1':'';
+    const communityCapability=path.startsWith('/api/communities')?', community-membership-v1, community-workspace-v1, community-questionnaire-v1':'';
     const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1, questionnaire-v1, '+LARGE_LIBRARY_CAPABILITY+', '+LARGE_ROSTER_CAPABILITY+', '+SCOPED_RECORDS_CAPABILITY+communityCapability,...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)}).catch(cause=>{
-      if(path!=='/api/workspace'||!(cause instanceof TypeError))throw cause;
+      const workspacePath=this.community?'/api/communities/'+this.community.id+'/workspace':'/api/workspace';
+      if(!(cause instanceof TypeError)||path.split('?')[0]!==workspacePath)throw cause;
       const error=Error('Could not reach Harmonious. Check your connection and try again.',{cause});
       error.code='WORKSPACE_UNREACHABLE';
       throw error;
@@ -443,6 +444,7 @@ export class AccountWorkspace{
   accept(data,reset=false){
     if(this.spaces?.leaving)return false;
     if(this.community&&this.community.membershipId!==data.actor.id)return this.spaces.unavailable();
+    if(this.community&&data.questionnaireSetting)this.community.questionnaireSetting=data.questionnaireSetting;
     const actorChanged=!!this.actor&&this.actor.id!==data.actor.id;
     if(actorChanged){this.communities?.sync(data.actor.id);this.spaces?.forgetGroups();}
     if(actorChanged&&(this.controller.workspaceDirty||this.controller.comparisonDirty||this.controller.discussion?.dirty||this.controller.argument?.dirty||this.controller.editor.hasDraft())){this.blocked=true;this.controller.message('Another account is signed in. Download your unsaved work before reopening Harmonious. The current account and drafts have been kept on this page.');this.status('Account changed · Download your unsaved work');return false;}
@@ -525,7 +527,8 @@ export class AccountWorkspace{
       const changes=prepared.changes||accountChanges(ownedAccountRecords(prepared.workspace,actor,this.ownedKeys),this.baseline,this.revisions);
       prepared.changes=changes;
       if(!changes.length)return prepared;
-      const result=await this.request('/api/workspace',{changes},'PUT');
+      const body=this.community&&prepared.copySource?{changes,copySource:prepared.copySource}:{changes};
+      const result=await this.request('/api/workspace',body,'PUT');
       // Merge only acknowledged records into the fresh read, retaining newer
       // foreign records even when this was an exact retry of an earlier batch.
       const workspace=accountClone(c.workspace),collections={profile:'participants',map:'maps',idea:'ideas',endorsement:'endorsements',comparison_thread:'comparisonThreads',comparison:'comparisons',argument_node:'argumentNodes',argument_edge:'argumentEdges',discussion:'discussions',definition:'definitions'};

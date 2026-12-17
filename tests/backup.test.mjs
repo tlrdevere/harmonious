@@ -15,6 +15,7 @@ const counters=tables.filter(t=>t.endsWith('_events')||t.endsWith('_audit'));
 const communityTables=['public.harmonious_communities','public.harmonious_community_memberships','public.harmonious_community_maps'];
 const audit='public.harmonious_community_audit';
 const workspace='public.harmonious_community_records';
+const settings='public.harmonious_community_questionnaires';
 const pending=['public.harmonious_community_invitations','public.harmonious_community_transfers'];
 const excluded=['public.harmonious_reports',...pending];
 function model(applied){
@@ -24,6 +25,7 @@ function model(applied){
   const membership=applied.some(m=>m.name==='community_membership');
   if(membership)current.push(audit);
   if(applied.some(m=>m.name==='community_workspace'))current.push(workspace);
+  if(applied.some(m=>m.name==='community_questionnaire'))current.push(settings);
   const all=[...current,'auth.users','auth.identities'];
   if(applied.some(m=>m.name==='member_reports'))current.push('public.harmonious_reports');
   if(membership)current.push(...pending);
@@ -56,6 +58,10 @@ const beforeWorkspace=schema.slice(0,schema.findIndex(m=>m.name==='community_wor
 assert.equal(beforeWorkspace.length,33);
 await assert.rejects(validateManifest({...meta,stats:model(beforeWorkspace).stats},{source,label}),/inventory/);
 await assert.rejects(validateManifest({...meta,schema:beforeWorkspace},{source,label}),/inventory/);
+const beforeQuestionnaire=schema.slice(0,schema.findIndex(m=>m.name==='community_questionnaire'));
+assert.equal(beforeQuestionnaire.length,34);
+await assert.rejects(validateManifest({...meta,stats:model(beforeQuestionnaire).stats},{source,label}),/inventory/);
+await assert.rejects(validateManifest({...meta,schema:beforeQuestionnaire},{source,label}),/inventory/);
 for(const table of excluded){
   const stats=structuredClone(latest.stats);
   stats.tables[table]={rows:1,sha256:'0'.repeat(64)};
@@ -86,7 +92,7 @@ if(process.getuid){
               if(!sql.includes('rows_to_hash'))return console.log(JSON.stringify(${JSON.stringify(row)}));
               const data=${JSON.stringify(stats)};
               if(sql.includes('rollback;'))process.exit(1);
-              for(const table of ${JSON.stringify(['public.harmonious_blocks',...communityTables,audit,workspace,...excluded])}){
+              for(const table of ${JSON.stringify(['public.harmonious_blocks',...communityTables,audit,workspace,settings,...excluded])}){
                 if(sql.includes('from '+table+' r)')!==Object.hasOwn(data.tables,table))process.exit(1);
               }
               console.log(JSON.stringify(data));
@@ -106,7 +112,7 @@ if(process.getuid){
     for(const change of [{authSupported:false},{migrationLog:[...state.migrationLog,{name:'unknown'}]},
       {objects:[...state.objects,'public.harmonious_attachments']},{snapshot:'bad argument'},
       {objects:latest.objects},{migrationLog:latest.migrationLog},{...latest,stats:state.stats},
-      ...[...excluded,workspace].map(table=>({...latest,objects:latest.objects.filter(t=>t!==table)}))]){
+      ...[...excluded,workspace,settings].map(table=>({...latest,objects:latest.objects.filter(t=>t!==table)}))]){
       await assert.rejects(capture(change));
     }
     assert.equal(dumps,0);
@@ -161,7 +167,7 @@ if(process.getuid){
     const renamed='harmonious-1999-01-01T00-00-00-000Z-0123abcd.hbk';
     await copyFile(backup.backupFile,join(directory,renamed));
     await assert.rejects(runBackup(['verify',renamed],operator),/Recovery point/);
-    for(const prefix of [beforeMembership,beforeWorkspace]){
+    for(const prefix of [beforeMembership,beforeWorkspace,beforeQuestionnaire]){
       const previous=await capture(model(prefix));
       const earlier=await verifyBackup({backupFile:previous.backupFile,keyFile});
       assert.deepEqual(earlier.metadata.stats.tables,model(prefix).stats.tables);
@@ -169,7 +175,7 @@ if(process.getuid){
     const upgraded=await capture(latest);
     const checked=await verifyBackup({backupFile:upgraded.backupFile,keyFile});
     assert.deepEqual(checked.metadata.stats.tables,latest.stats.tables);
-    for(const table of [...communityTables,audit,workspace])assert(checked.metadata.stats.tables[table]);
+    for(const table of [...communityTables,audit,workspace,settings])assert(checked.metadata.stats.tables[table]);
     assert(checked.metadata.stats.tables['public.harmonious_blocks']);
     for(const table of excluded)assert(!checked.metadata.stats.tables[table]);
   }finally{await rm(root,{recursive:true,force:true});}

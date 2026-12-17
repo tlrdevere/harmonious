@@ -33,8 +33,10 @@ export function communityTransport(db,env){
     const read=rpc==='harmonious_community_maps';
     const membership=rpc==='harmonious_community_membership';
     const workspace=rpc==='harmonious_community_workspace',save=rpc==='harmonious_community_save';
-    assert(read||membership||workspace||save||rpc==='harmonious_community_commit','Unexpected call to '+rpc);
+    const settings=rpc==='harmonious_community_questionnaire';
+    assert(read||membership||workspace||save||settings||rpc==='harmonious_community_commit','Unexpected call to '+rpc);
     const keys=membership?['p_actor','p_command','p_input']:
+      settings?['p_actor','p_community','p_membership','p_permission_revision','p_version','p_enabled','p_expected_revision']:
       workspace||save?['p_actor','p_community','p_membership','p_permission_revision','p_changes',...(save?['p_revision']:['p_after','p_limit'])]:
       ['p_actor','p_community',...(read?['p_after']:[]),'p_membership','p_permission_revision',...(read?[]:['p_changes'])];
     assert.deepEqual(Object.keys(args).sort(),[...keys].sort());

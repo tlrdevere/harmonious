@@ -188,7 +188,7 @@ export async function handleAccountAPI(request,env,dependencies={}){
     if(!session.actor)throw new AccountError('Sign in to open your maps.',401);
     if(path==='/api/communities'||/^\/api\/communities\/[^/]+$/.test(path))
       return accountResponse(await handleMembership(request,env,session.actor,store,declared),200,cookies);
-    if(/^\/api\/communities\/[^/]+\/(workspace|sharing)$/.test(path))
+    if(/^\/api\/communities\/[^/]+\/(workspace|sharing|questionnaire)$/.test(path))
       return accountResponse(await handleCommunityWorkspace(request,env,session.actor,store,declared),200,cookies);
     if(path.startsWith('/api/communities/'))
       return accountResponse(await handleCommunityMaps(request,env,session.actor,store,declared),200,cookies);

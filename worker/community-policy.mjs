@@ -23,17 +23,22 @@ const indexRecords=records=>new Map(records.map(r=>[accountKey(r.kind,r.id),r.va
 const nodeFields=['id','parent','kind','title','summary','details','confidence','structuralType','timeScope','sourceTitle','sourceUrl'];
 
 function validateMap(map){
-  check(only(map,'id','name','person','ownerId','mapType','visibility','revision','updatedAt','nodes','relations','philosophyNodes')
+  check(only(map,'id','name','person','ownerId','mapType','visibility','revision','updatedAt','nodes','relations','philosophyNodes','questionnaire')
     &&name(map.name)&&date(map.updatedAt)&&Array.isArray(map.nodes)&&Array.isArray(map.relations)
     &&(map.philosophyNodes===undefined||Array.isArray(map.philosophyNodes)));
   for(const node of [...map.nodes,...map.philosophyNodes||[]]){
     const ordinary=node?.parent!==null&&node?.parent!=='philosophy';
-    check(only(node,...nodeFields,...ordinary?['ideaId','ideaVersion','copiedFrom','reuseMode']:[])
+    const answer=map.questionnaire?.status==='submitted'&&node?.parent!==null;
+    check(only(node,...nodeFields,...ordinary?['ideaId','ideaVersion','copiedFrom','reuseMode']:[],
+      ...answer?['questionnaireItem','questionnaireRating']:[])
       &&(node.parent===null?roots.includes(node.id)||node.id==='philosophy':typedId(node.id,'node'))
       &&['timeScope','sourceTitle','sourceUrl','structuralType'].every(k=>node[k]==null||typeof node[k]==='string')
       &&(node.confidence===undefined||node.confidence===null||typeof node.confidence==='number'));
     if(!ordinary)continue;
     check(typedId(node.ideaId,'idea')&&revision(node.ideaVersion)&&['original','linked','adapted'].includes(node.reuseMode));
+    // A copied or co-signed placement carries wording, never a rating by
+    // its new author. The pilot model validates item, frame and rating.
+    if(node.questionnaireItem!==undefined)check(node.reuseMode==='original'&&!node.copiedFrom);
     const ref=node.copiedFrom;
     if(ref!=null)check(fields(ref,'mapId','nodeId','ideaId','version')&&typedId(ref.ideaId,'idea')&&revision(ref.version));
   }
@@ -82,7 +87,8 @@ function matchesSource(nodes,ref){
 
 function authorized(snapshot,actor){
   const records=accountClone(snapshot.records);
-  const maps=records.filter(r=>r.kind==='map'&&(r.ownerId===actor||r.value.visibility==='shared')).map(r=>r.value);
+  const maps=records.filter(r=>r.kind==='map'&&(r.ownerId===actor||
+    r.value.visibility==='shared'&&r.value.questionnaire?.status!=='draft')).map(r=>r.value);
   const nodes=new Map(maps.map(m=>[m.id,new Map(m.nodes.map(n=>[n.id,n]))]));
   const people=new Set([actor,...maps.map(m=>m.ownerId)]);
   const visible=[];

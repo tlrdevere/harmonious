@@ -10,6 +10,13 @@ export function stableJSON(value){
   if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+stableJSON(value[k])).join(',')+'}';
   return JSON.stringify(value);
 }
+// Compare exactly what a reader reviewed, without sending the source map
+// back to the server or exposing its owner's private revision history.
+export async function mapFingerprint(map){
+  const bytes=new TextEncoder().encode(stableJSON(map));
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
 export function ownedAccountRecords(workspace,actorId,ownedKeys=[]){
   const known=new Set(ownedKeys),maps=workspace.maps.filter(m=>m.ownerId===actorId&&!m.unavailable&&!m.deletedAt),mapIds=new Set(maps.map(m=>m.id)),records=[];
   const add=(kind,value)=>records.push({kind,id:value.id,value:accountClone(value)});

@@ -1,0 +1,27 @@
+body[data-community] #workspace-message {overflow-wrap:anywhere}
+.community-pilot {
+  grid-column:1/-1;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:.65rem 1.5rem;
+  padding:1rem 1.25rem;
+  margin:0 0 1.25rem;
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  background:var(--surface);
+}
+.community-pilot.available {background:var(--accent-soft);border-color:#a8cabc}
+.community-pilot h2 {margin:0;font:550 1.55rem/1.2 var(--serif);letter-spacing:-.02em}
+.community-pilot p {margin:.35rem 0 0;font-size:.94rem;line-height:1.55;color:var(--muted)}
+.community-pilot > :first-child {flex:1 1 21rem;min-width:0;overflow-wrap:anywhere}
+.community-pilot .library-actions {gap:.35rem .85rem}
+.is-community .library-discovery-heading h2 {min-width:0;overflow-wrap:anywhere;margin:0}
+@media(max-width:40rem) {
+  .community-pilot {padding:.9rem 1rem;margin-bottom:1rem}
+  .community-pilot .library-actions {width:100%;gap:0}
+  .community-pilot .library-actions button {width:100%}
+  .is-community .compass-view-switch {width:100%}
+  .is-community .compass-view-switch button {flex:1 1 40%}
+}

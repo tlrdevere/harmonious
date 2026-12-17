@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {alice,bob,caps,fixture,organizer,outsider} from './facilitation-fixture.mjs';
 import {addNode,edit} from './accounts.test.mjs';
-import {createOwnedMap} from '../dist/adoption.mjs';
+import {createOwnedMap,synchronizeIdeas} from '../dist/adoption.mjs';
+import {PILOT_VERSION,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire} from '../dist/questionnaire-model.mjs';
 import {makeDefinition} from '../dist/definitions.mjs';
 import {makeDiscussion} from '../dist/discussion.mjs';
 import {handleAccountAPI,startAccountComparison} from '../worker/account-api.mjs';
@@ -53,6 +54,7 @@ async function communityRows(){
       (select jsonb_agg(t order by id) from harmonious_community_transfers t) transfers,
       (select jsonb_agg(a order by id) from harmonious_community_audit a) audit,
       (select jsonb_agg(r order by kind,id) from harmonious_community_records r) records,
+      (select jsonb_agg(q order by community_id) from harmonious_community_questionnaires q) settings,
       (select jsonb_agg(w order by id) from harmonious_community_maps w) maps`)).rows[0];
   }finally{await db.exec('set role service_role');}
 }
@@ -119,17 +121,17 @@ try{
   // Alice's private work stays out of both her owner's and facilitator's views.
   const workspace=async(person,id)=>(await db.query(
     'select harmonious_community_workspace($1,$2,$3,1) as page',[person.id,community,id])).rows[0].page;
+  const row=(kind,value,expectedRevision=0)=>({kind,id:value.id,value,expectedRevision});
+  const save=async(person,id,changes)=>db.query('select harmonious_community_save($1,$2,$3,1,$4,$5)',
+    [person.id,community,id,(await workspace(person,id)).revision,JSON.stringify(changes)]);
   async function seed(person,id,publish){
     const actor={id,name:person.name},ws={participants:[actor],maps:[],ideas:[],definitions:[]};
     const map=createOwnedMap(ws,{name:'Oak Street library',ownerId:id});
     map.visibility='private';
     const node=addNode(ws,actor,'Oak Street wording by '+person.name);
     const definition=makeDefinition(ws,{type:'principle',title:'Fairness',body:'Oak Street principle by '+person.name},id);
-    const row=(kind,value,expectedRevision=0)=>({kind,id:value.id,value,expectedRevision});
-    const save=async changes=>db.query('select harmonious_community_save($1,$2,$3,1,$4,$5)',
-      [person.id,community,id,(await workspace(person,id)).revision,JSON.stringify(changes)]);
-    await save([row('map',map),row('idea',ws.ideas[0]),row('definition',definition)]);
-    if(publish)await save([row('map',{...map,visibility:'shared'},1)]);
+    await save(person,id,[row('map',map),row('idea',ws.ideas[0]),row('definition',definition)]);
+    if(publish)await save(person,id,[row('map',{...map,visibility:'shared'},1)]);
     return {mapId:map.id,ideaId:node.ideaId,definitionId:definition.id};
   }
   const published=await seed(outsider,membership,true),privateWork=await seed(alice,aliceMembership,false);
@@ -138,8 +140,36 @@ try{
   for(const id of Object.values(privateWork))assert(memberIds.includes(id)&&!ownerIds.includes(id));
   for(const id of Object.values(published))assert(ownerIds.includes(id));
   assert(memberIds.includes(published.mapId)&&memberIds.includes(published.ideaId)&&!memberIds.includes(published.definitionId));
+  // Existing 5C work must survive adding an optional questionnaire. Keep
+  // one private draft and one shared result across all the beta operations.
+  const prior=await workspace(alice,aliceMembership);
+  await db.exec('reset role');
+  await db.exec(await readFile('supabase/migrations/20261217050000_community_questionnaire.sql','utf8'));
+  await db.exec('set role service_role');
+  const defaults={enabled:false,version:PILOT_VERSION,revision:0};
+  assert.deepEqual(await workspace(alice,aliceMembership),{...prior,questionnaireSetting:defaults});
+  const {rows:[{setting}]}=await db.query(
+    'select harmonious_community_questionnaire($1,$2,$3,1,$4,true,0) as setting',
+    [outsider.id,community,membership,PILOT_VERSION]);
+  assert.deepEqual(setting,{...defaults,enabled:true,revision:1});
+  const ws={participants:[{id:aliceMembership,name:alice.name}],maps:[],ideas:[]};
+  const survey=()=>startQuestionnaire(createOwnedMap(ws,{name:'Oak Street questionnaire',ownerId:aliceMembership}));
+  const draft=saveQuestionnaireDraft(survey(),{4:{rating:1,note:'Private Oak Street draft'}});
+  const submitted=submitQuestionnaire(survey(),{
+    4:{rating:5,note:'Shared Oak Street response'},5:{rating:4},6:{rating:3},9:{rating:1}
+  });
+  synchronizeIdeas(ws,submitted);
+  await save(alice,aliceMembership,[row('map',draft),row('map',submitted),...ws.ideas.map(idea=>row('idea',idea))]);
+  await save(alice,aliceMembership,[row('map',{...submitted,visibility:'shared'},1)]);
+  const readByOwner=await workspace(outsider,membership);
+  assert.deepEqual(readByOwner.questionnaireSetting,setting);
+  assert(readByOwner.records.some(r=>r.id===submitted.id));
+  assert(!JSON.stringify(readByOwner).includes(draft.id));
+  assert(!JSON.stringify(readByOwner).includes('Private Oak Street draft'));
+  assert((await workspace(alice,aliceMembership)).records.some(r=>r.id===draft.id));
   const protectedRows=await communityRows();
-  assert.equal(protectedRows.records.length,6);
+  assert.equal(protectedRows.records.length,8+ws.ideas.length);
+  assert.equal(protectedRows.settings.length,1);
   assert.equal(protectedRows.invitations.length,1);
   assert.equal(protectedRows.transfers.length,1);
   assert.equal(protectedRows.audit.length,2);
@@ -150,6 +180,9 @@ try{
   await request(outsider,base+'/workspace?'+new URLSearchParams(access),disabled);
   await request(outsider,base+'/workspace',{...disabled,method:'PUT',body:{...access,changes:[]}});
   await request(outsider,base+'/sharing',{...disabled,body:{...access,mapId:published.mapId,expectedRevision:2,visibility:'private'}});
+  await request(outsider,base+'/questionnaire',{status:404,
+    headers:{'X-Harmonious-Capabilities':'community-workspace-v1, community-questionnaire-v1'},
+    body:{...access,version:PILOT_VERSION,enabled:false,expectedRevision:1}});
   assert.equal(protectedRows.maps.length,3);
   // Verify the test data is reachable through the community read path.
   // A comparison against maps hidden even from their owner would be weak.
@@ -163,6 +196,8 @@ try{
   assert.deepEqual(await beta(),before);
   await request(organizer,'safety/inspect',{status:404,body:{actorId:organizer.id,mapId:shared}});
   await request(organizer,'safety/inspect',{status:404,body:{actorId:organizer.id,mapId:published.mapId}});
+  await request(organizer,'safety/inspect',{status:404,body:{actorId:organizer.id,mapId:submitted.id}});
+  await request(alice,'maps/delete',{status:403,body:{id:draft.id,expectedRevision:1}});
   await request(alice,'maps/delete',{status:403,body:{id:privateWork.mapId,expectedRevision:1}});
   await request(bob,'comparisons',{status:403,body:{aMapId:refs[bob.id].mapId,bMapId:shared}});
   await request(outsider,'maps/delete',{status:403,body:{id:privateMap,expectedRevision:1}});
@@ -180,7 +215,7 @@ try{
 
   // Normal beta saves still succeed. Even a beta map with the exact same ID
   // has its own content, permissions and revision history.
-  const collisions=[shared,published.mapId].map(id=>({...change,id,value:{...change.value,id},expectedRevision:0}));
+  const collisions=[shared,published.mapId,submitted.id].map(id=>({...change,id,value:{...change.value,id},expectedRevision:0}));
   await request(outsider,'workspace',{method:'PUT',body:{changes:collisions}});
   const personal=await request(outsider,'workspace');
   for(const {id} of collisions){
@@ -197,5 +232,5 @@ try{
   assert.equal(after[alice.id].inbox.unreadCount,1);
   assert(!JSON.stringify(after).includes('Oak Street'));
   assert.deepEqual(await communityRows(),protectedRows);
-  console.log('Community migration preserves beta reads, Activity, moderation and active facilitation. Legacy saves and deletion cannot change community records.');
+  console.log('Community migration preserves beta reads, Activity, moderation and active facilitation. Legacy saves and deletion cannot change community records or questionnaire settings.');
 }finally{await db.close();}

@@ -49,7 +49,7 @@ export class WorkspaceSpaces{
         const label=document.createElement('span');label.id='workspace-label';
         document.getElementById('map-heading').before(label);
       }
-      if(hash.has('comparison')||hash.has('pod')||hash.get('browse')==='compass'){
+      if(hash.has('comparison')||hash.has('pod')){
         history.replaceState(null,'','#space='+group.id+'&library=maps');
       }
     }
@@ -191,7 +191,7 @@ export class WorkspaceSpaces{
   pending(){
     const c=this.c;
     return c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||
-      c.library.definitions?.dirty||c.editor.hasDraft();
+      c.library.definitions?.dirty||c.questionnaire?.session?.dirty||c.editor.hasDraft();
   }
   navigate(id,route){
     this.remember();
@@ -230,7 +230,8 @@ export class WorkspaceSpaces{
     choice(this.pending()?'Keep editing':'Cancel',()=>dialog.close());
     if(this.pending()){
       choice('Discard changes',()=>this.navigate(id,route),'danger');
-      if(!c.editor.hasChildDraft?.()&&!c.comparisonDirty&&!c.discussion?.dirty&&!c.argument?.dirty&&!c.library.definitions?.dirty){
+      if(!c.editor.hasChildDraft?.()&&!c.comparisonDirty&&!c.discussion?.dirty&&!c.argument?.dirty&&
+        !c.library.definitions?.dirty&&!c.questionnaire?.session?.dirty){
         choice('Save and switch',async()=>{
           actions.inert=true;
           try{
@@ -262,16 +263,47 @@ export class WorkspaceSpaces{
     if(body!==undefined&&!this.retry.hidden)throw Error('Reconnect and check access before saving.');
     const scope=this.scope;
     try{
+      const pilot=body?.changes?.some(change=>change.kind==='map'&&change.value.questionnaire);
+      if(pilot)body={...body,questionnaireRevision:this.a.community.questionnaireSetting?.revision};
       const result=await this.a.request(this.endpoint+'/workspace'+(body===undefined?'?'+new URLSearchParams(scope):''),
         body===undefined?undefined:{...body,...scope},method);
       if(this.leaving)throw Error('The workspace is closing.');
-      if(body===undefined&&result.actor?.id!==scope.membershipId)return this.unavailable();
+      if(body===undefined){
+        if(result.actor?.id!==scope.membershipId)return this.unavailable();
+        // A retry inside a modal rechecks the same membership and permission
+        // revision before writing. The outside Retry control is inert there.
+        this.notice.textContent='';this.retry.hidden=true;
+      }
       return result;
     }catch(error){
       if([401,404].includes(error.status)||body===undefined&&error.status===403)this.unavailable();
       else if(!this.leaving&&(!error.status||error.status>=500))this.offline();
       throw error;
     }
+  }
+  async setQuestionnaire(enabled,expectedRevision){
+    const a=this.a,space=a.community;
+    if(!space||this.leaving||!this.retry.hidden)throw Error('Check community access first.');
+    if(a.saveRequest)await a.saveRequest;
+    if(a.saving||a.loading||a.blocked||this.pending())throw Error('Finish saving before changing questionnaire settings.');
+    a.saving=true;
+    try{
+      const {questionnaireSetting}=await a.request(this.endpoint+'/questionnaire',{
+        ...this.scope,enabled,version:space.questionnaireSetting.version,expectedRevision
+      });
+      if(!this.leaving&&a.community===space)space.questionnaireSetting=questionnaireSetting;
+    }catch(error){
+      if(error.status===401)this.unavailable();
+      else if([403,404].includes(error.status))await this.check();
+      else if(error.status===409){
+        // Read the current choice so the next dialog reflects a concurrent
+        // organizer's decision. Never resubmit a stale choice automatically.
+        const latest=await a.request('/api/workspace');
+        if(!this.leaving&&a.community===space)a.accept(latest);
+        throw Error('Questionnaire settings changed. Close this window and review the current setting.');
+      }else if(!this.leaving&&(!error.status||error.status>=500))this.offline();
+      throw error;
+    }finally{a.saving=false;a.status();}
   }
   async share(mapId,visibility,expectedRevision){
     const a=this.a;

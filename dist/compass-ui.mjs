@@ -51,8 +51,9 @@ function plotGroups(groups,onSelect,selectedKey,selectedPoint=null){
 }
 
 export function renderCompassDiscovery(host,library,maps){
+  const community=library.c?.account?.community;
   const panel=element('section','','compass-discovery');
-  panel.append(element('h2','U.S. pilot political compass','visually-hidden'));
+  panel.append(element('h2','U.S. pilot political compass'+(community?' for '+community.name:''),'visually-hidden'));
   const points=[],byMap=new Map();
   for(const map of maps){
     if(map.unavailable||map.deletedAt||map.visibility!=='shared'||map.questionnaire?.version!==PILOT_VERSION||map.questionnaire.status!=='submitted')continue;
@@ -79,7 +80,9 @@ export function renderCompassDiscovery(host,library,maps){
     },library.compassSelected,library.compassPoint));
   }
   function showChoices(group,coincident=false,move=false){
-    library.compassSelected=null;library.compassPoint=coincident?pointKey(group[0]):null;
+    const key=coincident?pointKey(group[0]):null;
+    if(community&&move)return library.openCommunityPoint({key});
+    library.compassSelected=null;library.compassPoint=key;
     detail.replaceChildren(element('h3',coincident?'Maps at this point':'Plotted maps'));
     const list=element('div','','compass-map-list');for(const point of group)list.append(mapButton(point));
     if(group.length)detail.append(list);
@@ -88,6 +91,7 @@ export function renderCompassDiscovery(host,library,maps){
     draw();focusHeading(move);
   }
   function showMap(id,move=false){
+    if(community&&move)return library.openCommunityPoint({id});
     const entry=byMap.get(id);
     if(!entry){showChoices(points);return;}
     const {map,point,answers,score}=entry,key=pointKey(point),group=groups.get(key);
@@ -100,7 +104,7 @@ export function renderCompassDiscovery(host,library,maps){
     const open=button('Open worldview map',()=>library.readSharedMap(id),'compass-view:'+id);
     open.className='primary';
     const actions=element('div','','library-actions');actions.append(open);
-    if(map.ownerId!==library.comparisonActor()){
+    if(!community&&map.ownerId!==library.comparisonActor()){
       const compare=button('Compare with my map',()=>library.compareWithMine(id),'compass-compare:'+id);
       actions.append(compare);
     }
@@ -127,7 +131,7 @@ export function renderCompassDiscovery(host,library,maps){
   // from a group or change its coordinates while the reader is open.
   const group=groups.get(library.compassPoint);
   if(byMap.has(library.compassSelected))showMap(library.compassSelected);
-  else if(group?.length>1)showChoices(group,true);
+  else if(group&&(community||group.length>1))showChoices(group,true);
   else showChoices(points);
   return points.length;
 }

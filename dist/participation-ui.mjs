@@ -106,7 +106,8 @@ export class ParticipationUI{
     adUI('adoption-add').checked=mode!=='copy';adUI('adoption-add-label').hidden=mode==='copy';adUI('adoption-error').textContent='';
     const prior=adUI('adoption-prior');prior.replaceChildren();prior.hidden=!record;
     if(record){const d=adEl('details'),s=adEl('summary','Previously co-signed wording');d.append(s);for(const e of record.entries){const old=ideaVersion(this.workspace,e.ideaId,e.version);if(old)d.append(adEl('strong',old.content.title),adEl('p',old.content.summary));}prior.append(d);}
-    const targets=this.workspace.maps.filter(m=>m.ownerId===this.actorId&&m.id!==map.id&&!m.unavailable&&!m.deletedAt&&(mode==='copy'||m.mapType==='personal'));
+    const targets=this.workspace.maps.filter(m=>m.ownerId===this.actorId&&m.id!==map.id&&!m.unavailable&&!m.deletedAt&&
+      (!space||m.questionnaire?.status!=='draft')&&(mode==='copy'||m.mapType==='personal'));
     const target=adUI('adoption-target');
     if(space){
       adUI('adoption-source').textContent+=' · '+communityMapAudience(space,map);

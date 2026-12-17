@@ -4,6 +4,7 @@ import {validateWorkspace} from './workspace.mjs';
 import {PILOT_ITEMS,RATING_LABELS,questionnaireNodeSummary,questionnaireRatingLabel,canStartQuestionnaire,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,addQuestionnaireAnswers,questionnaireAnswers,scoreQuestionnaire,changeQuestionnaireAnswer} from './questionnaire-model.mjs';
 import {compassPlot} from './compass-ui.mjs';
 import {betaSignupNotice} from './home-ui.mjs';
+import {communityMapAudience,communityQuestionnaireOffered,communityShareAction} from './community-sharing-ui.mjs';
 
 const qFrames={status:'Status Quo',action:'Transformative Action',goal:'Goal State',philosophy:'Philosophy'};
 const qPrompts={status:'How accurately does this describe the present?',action:'How much do you agree with this action or its expected effect?',goal:'Would this describe a future you want?',philosophy:'How much do you agree with this underlying belief or principle?'};
@@ -74,13 +75,14 @@ export class QuestionnaireUI{
     this.dialog.addEventListener('cancel',event=>{event.preventDefault();this.dismiss();});
     this.dialog.addEventListener('input',()=>{if(this.session)this.session.dirty=true;});
     this.dialog.addEventListener('change',()=>{if(this.session)this.session.dirty=true;});
-    window.addEventListener('beforeunload',event=>{if(this.session?.dirty){event.preventDefault();event.returnValue='';}});
+    window.addEventListener('beforeunload',event=>{if(this.session?.dirty&&!this.c.account?.spaces?.leaving){event.preventDefault();event.returnValue='';}});
   }
   editable(map){return this.c.canEditMap(map)&&!this.c.account?.facilitator?.context;}
   readable(map){return !!map&&!map.deletedAt&&!map.unavailable&&(!this.c.accountMode||this.c.account?.actor&&(map.ownerId===this.c.account.actor.id||map.visibility==='shared'));}
   refresh(){
     const c=this.c,map=c.activeMap(),source=c.participation.source(),draft=map?.questionnaire?.status==='draft';
-    this.start.hidden=!this.editable(map)||!(map?.questionnaire||canStartQuestionnaire(map));
+    const space=c.account?.community;
+    this.start.hidden=!this.editable(map)||!(map?.questionnaire||canStartQuestionnaire(map)&&(!space||communityQuestionnaireOffered(space)));
     this.start.textContent=draft?'Resume questionnaire':map?.questionnaire?'Questionnaire results':'Start questionnaire';
     this.philosophy.hidden=!map?.philosophyNodes||!this.readable(map);
     this.source.hidden=!this.readable(source)||source.questionnaire?.status!=='submitted';
@@ -122,6 +124,10 @@ export class QuestionnaireUI{
     if(!this.readable(map)||!readOnly&&!this.editable(map))return;
     const dest=page||(map.questionnaire?.status==='submitted'?'results':'intake');
     if(dest==='intake'&&(readOnly||!canStartQuestionnaire(map)&&map.questionnaire?.status!=='draft'))return;
+    // Start a real private draft before collecting any answers. An organizer
+    // can stop new starts while this member is still writing.
+    if(dest==='intake'&&c.account?.community&&!map.questionnaire)
+      return c.showMapDialog(false,{questionnaire:true,startOnMapId:map.id});
     if(dest==='philosophy'&&!map.philosophyNodes||['results','answer','skipped'].includes(dest)&&map.questionnaire?.status!=='submitted')return;
     const opener=document.activeElement?.closest('[data-outline-node]')?.dataset.outlineNode;
     this.session={mapId,actor:c.account?.actor?.id||null,readOnly,page:dest,itemId,opener,baseline:stableJSON(map),dirty:false};
@@ -152,7 +158,8 @@ export class QuestionnaireUI{
     this.dialog.dataset.readOnly=String(s.readOnly);this.dialog.replaceChildren();
     const head=qEl('div','','questionnaire-header'),titles=qEl('div');
     this.heading=qEl('h2');this.heading.id='questionnaire-heading';this.heading.tabIndex=-1;
-    const mapName=qEl('p',map.name,'questionnaire-map-name');mapName.id='questionnaire-map-name';
+    const space=this.c.account?.community;
+    const mapName=qEl('p',space?communityMapAudience(space,map)+' · '+map.name:map.name,'questionnaire-map-name');mapName.id='questionnaire-map-name';
     this.dialog.setAttribute('aria-describedby',mapName.id);
     titles.append(mapName,this.heading);
     head.append(titles,qButton('Close',()=>this.dismiss(),'questionnaire-dismiss'));
@@ -240,7 +247,9 @@ export class QuestionnaireUI{
     this.actions.append(qButton('Save draft',()=>save(false),'questionnaire-save-draft'),primary);
   }
   audience(map){
-    const text=this.c.fileMode?'Anyone with the downloaded file can read your answers and notes.':
+    const space=this.c.account?.community;
+    const text=space?(map.visibility==='shared'?'Members of '+space.name+' can see your answers, notes and any Compass changes as soon as you save.':'Only you can see these answers in '+space.name+'.'):
+      this.c.fileMode?'Anyone with the downloaded file can read your answers and notes.':
       map.visibility==='shared'?'Shared with beta participants. They can read your ratings and notes as soon as you save.':'Your map stays private.';
     const notice=qEl('p',text,'questionnaire-audience');notice.id='questionnaire-audience';this.content.append(notice);
   }
@@ -276,7 +285,9 @@ export class QuestionnaireUI{
     const first=map.nodes.find(node=>node.questionnaireItem);
     const philosophy=map.philosophyNodes.some(node=>node.questionnaireItem);
     const next=qEl('section','','questionnaire-next');
-    const state=this.c.fileMode?'Keep the downloaded workspace file safe. Anyone with it can read your answers.':map.visibility==='shared'?'Your map is shared with beta participants.':this.c.accountMode?'Your map is private. To share it later, open Map settings.':'Your map is private. You can share it later.';
+    const space=this.c.account?.community;
+    const state=space?(map.visibility==='shared'?'Your map is shared with '+space.name+'.':'Your answers and results are private.'):
+      this.c.fileMode?'Keep the downloaded workspace file safe. Anyone with it can read your answers.':map.visibility==='shared'?'Your map is shared with beta participants.':this.c.accountMode?'Your map is private. To share it later, open Map settings.':'Your map is private. You can share it later.';
     const edit=first?'Open a node to edit it.'+(philosophy?' Your Philosophy answers are in a separate section.':''):'Your answers are in Philosophy. Edit them there or add ideas to your map.';
     next.append(qEl('h3','Your map is ready'),qEl('p',state+' '+edit));
     const view=qButton('View my map',()=>{
@@ -300,6 +311,31 @@ export class QuestionnaireUI{
     change.setAttribute('aria-describedby',heading.id);
     return qItemControl(change,label,item);
   }
+  communitySharing(map){
+    const account=this.c.account,space=account.community,s=this.session,shared=map.visibility==='shared';
+    const privacy=qEl('section','','questionnaire-privacy');
+    const explanation=qEl('p',shared?
+      'Making this private removes your map and answers from shared views and the community Compass. Members keep independent copies.':
+      'Sharing lets current and future members of '+space.name+' see your map, answers, notes and any Compass point. They can keep independent copies.','questionnaire-intro');
+    explanation.id='questionnaire-share-details';
+    // Always use the same separate, revision-checked confirmation as the
+    // community Library. A visibility change is never part of an answer save.
+    const after=()=>{
+      if(this.session!==s)return;
+      s.baseline=stableJSON(this.map());
+      this.navigate('results',null,'questionnaire-share');
+    };
+    const run=async action=>{
+      s.busy=true;this.content.inert=true;
+      try{await action();}
+      catch(error){if(this.session===s)this.alert.textContent=error.message;}
+      finally{if(this.session===s){s.busy=false;this.content.inert=false;}}
+    };
+    const button=communityShareAction(account,map,{after,panel:shared?{run}:null});
+    button.id='questionnaire-share';button.setAttribute('aria-describedby',explanation.id);
+    privacy.append(qEl('h3',communityMapAudience(space,map)),explanation,button);
+    this.content.append(privacy);
+  }
   results(map){
     this.heading.textContent='Questionnaire results';
     const answers=questionnaireAnswers(map),score=scoreQuestionnaire(answers),shared=map.visibility==='shared';
@@ -312,7 +348,8 @@ export class QuestionnaireUI{
     this.content.append(qEl('p','Economic '+value(score.x)+' ('+score.xCount+'/3) · Social '+value(score.y)+' ('+score.yCount+'/3)'));
     if(!score.plottable)this.content.append(qEl('p','A point appears when at least two of the three scored questions on each axis have ratings.','field-help'));
     this.content.append(qEl('p','The U.S. pilot estimates a position from six questions. The other answers describe the map in more detail.','field-help'));
-    if(!this.session.readOnly){
+    if(!this.session.readOnly&&this.c.account?.community)this.communitySharing(map);
+    else if(!this.session.readOnly){
       const privacy=qEl('section','','questionnaire-privacy');
       const local=this.c.fileMode;
       const explanation=qEl('div');explanation.id='questionnaire-share-details';
@@ -380,7 +417,7 @@ export class QuestionnaireUI{
     const node=map.philosophyNodes.find(n=>n.id===this.session.itemId);
     if(!node||this.session.readOnly){this.navigate('philosophy');return;}
     this.heading.textContent=node.parent===null?'Edit Philosophy frame':'Edit Philosophy node';
-    if(node.questionnaireItem)this.audience(map);
+    if(node.questionnaireItem||this.c.account?.community)this.audience(map);
     const title=qEl('input'),summary=qEl('textarea'),details=qEl('textarea');
     title.value=node.title;title.maxLength=500;summary.value=node.summary;details.value=node.details;
     summary.rows=3;details.rows=5;summary.maxLength=10000;details.maxLength=10000;
@@ -391,7 +428,7 @@ export class QuestionnaireUI{
       const values={title:title.value.trim(),summary:summary.value.trim(),details:details.value};
       this.write(['wording',node.id,values],candidate=>Object.assign(candidate.philosophyNodes.find(n=>n.id===node.id),values),()=>this.navigate('philosophy',null,'questionnaire-wording-'+node.id));
     },'philosophy-save');
-    if(node.questionnaireItem)save.setAttribute('aria-describedby','questionnaire-audience');
+    if(node.questionnaireItem||this.c.account?.community)save.setAttribute('aria-describedby','questionnaire-audience');
     this.actions.append(save);
   }
   async write(intent,mutate,done){

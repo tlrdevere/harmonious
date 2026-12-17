@@ -3,11 +3,20 @@ import {accountBody} from './account-auth.mjs';
 import {fields,revision,uuid,text} from './community-api.mjs';
 import {membershipConfigured,membershipEnabled} from './community-membership.mjs';
 import {validateCommunityChanges,projectCommunityWorkspace} from './community-policy.mjs';
-import {accountKey,stableJSON} from '../dist/account-model.mjs';
+import {accountKey,mapFingerprint,stableJSON} from '../dist/account-model.mjs';
+import {PILOT_VERSION} from '../dist/questionnaire-model.mjs';
 
 const unavailable=()=>new AccountError('This community is unavailable.',404);
 const invalid=()=>new AccountError('Check the community workspace request.',400);
 const conflict=()=>new AccountError('This item changed. Check the saved version in this community before trying again.',409);
+const updateNeeded=()=>new AccountError('Refresh Harmonious to use this community questionnaire.',409);
+const settingRevision=n=>Number.isSafeInteger(n)&&n>=0;
+function checkedSetting(value){
+  if(!fields(value,'version','enabled','revision')||value.version!==PILOT_VERSION||
+    typeof value.enabled!=='boolean'||!settingRevision(value.revision))
+    throw new AccountError('Could not check the community questionnaire. Please try again.',503);
+  return value;
+}
 const scopeKeys=['membershipId','permissionRevision'];
 function scopeFromURL(params){
   const input=Object.fromEntries(params);
@@ -27,9 +36,37 @@ function validateBatch(changes){
     seen.add(key);
   }
 }
+const invalidCopy=()=>new AccountError('This map is no longer available to copy.',403);
+function philosophyWording(nodes){
+  // Independent copies get new child IDs and no questionnaire metadata.
+  return nodes.map(({id,questionnaireItem,questionnaireRating,...fields})=>fields);
+}
+async function checkCopy(snapshot,memberId,changes,owned,proof){
+  const maps=changes.filter(c=>c.kind==='map');
+  // Philosophy answers have no ordinary idea placement. A new independent
+  // fourth frame must therefore prove its source even with zero other nodes.
+  const detached=maps.filter(c=>c.value.philosophyNodes&&!c.value.questionnaire&&
+    !owned.get(accountKey('map',c.id))?.value.philosophyNodes);
+  if(!proof){
+    if(detached.length)throw invalidCopy();
+    return;
+  }
+  if(maps.length!==1||maps[0].expectedRevision!==0||maps[0].value.questionnaire)throw invalidCopy();
+  const source=projectCommunityWorkspace(snapshot,memberId).workspace.maps.find(m=>m.id===proof.mapId);
+  if(!source||source.unavailable||source.deletedAt||source.questionnaire?.status==='draft')throw invalidCopy();
+  if(await mapFingerprint(source)!==proof.fingerprint)
+    throw new AccountError('This map changed. Reopen it before making a copy.',409);
+  const copy=maps[0].value;
+  if(!Array.isArray(copy.philosophyNodes)&&!source.philosophyNodes)return;
+  if(!Array.isArray(copy.philosophyNodes)||!source.philosophyNodes||
+    copy.philosophyNodes.some(n=>!n||n.parent!==null&&source.philosophyNodes.some(s=>s.id===n.id))||
+    stableJSON(philosophyWording(copy.philosophyNodes))!==stableJSON(philosophyWording(source.philosophyNodes)))
+    throw invalidCopy();
+}
 function sharingChange(snapshot,memberId,{mapId,visibility,expectedRevision}){
   const map=snapshot.records.find(r=>r.kind==='map'&&r.id===mapId&&r.ownerId===memberId);
   if(!map||map.value.ownerId!==memberId)throw unavailable();
+  if(map.value.questionnaire?.status==='draft')throw new AccountError('Finish the private questionnaire before sharing this map.',403);
   if(map.revision!==expectedRevision&&map.revision!==expectedRevision+1)throw conflict();
   if(map.revision===expectedRevision&&map.value.visibility===visibility)throw conflict();
   // Publishing is always a choice about the exact saved map being reviewed.
@@ -43,16 +80,30 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
     throw new AccountError('Use your own verified account to open a community.',403);
   if(!declared.includes('community-workspace-v1'))throw new AccountError('Refresh Harmonious to use community maps.',409);
   const {pathname,searchParams}=new URL(request.url),[, , ,communityId,part]=pathname.split('/');
-  const reading=request.method==='GET',sharing=part==='sharing';
+  const reading=request.method==='GET',sharing=part==='sharing',settings=part==='questionnaire';
+  const capable=declared.includes('community-questionnaire-v1');
   if(!uuid(communityId))throw unavailable();
-  if(sharing?request.method!=='POST':!['GET','PUT'].includes(request.method))
+  if(sharing||settings?request.method!=='POST':!['GET','PUT'].includes(request.method))
     throw new AccountError('Method not allowed.',405);
-  const body=reading?scopeFromURL(searchParams):await accountBody(request,sharing?4096:2_000_000);
-  if(!reading&&(searchParams.size||!fields(body,...scopeKeys,...(sharing?['mapId','visibility','expectedRevision']:['changes']))))
-    throw invalid();
+  const body=reading?scopeFromURL(searchParams):await accountBody(request,sharing||settings?4096:2_000_000);
+  const keys=settings?['enabled','version','expectedRevision']:sharing?['mapId','visibility','expectedRevision']:
+    ['changes',...['questionnaireRevision','copySource'].filter(k=>body?.[k]!==undefined)];
+  if(!reading&&(searchParams.size||!fields(body,...scopeKeys,...keys)))throw invalid();
   const {membershipId,permissionRevision}=body;
   if(!uuid(membershipId)||!revision(permissionRevision))throw invalid();
   const scope={communityId,membershipId,permissionRevision};
+  if(settings){
+    if(!capable)throw updateNeeded();
+    if(body.version!==PILOT_VERSION||typeof body.enabled!=='boolean'||!settingRevision(body.expectedRevision))throw invalid();
+    const result=await store.setCommunityQuestionnaire(actor.id,scope,body);
+    return {questionnaireSetting:checkedSetting(result)};
+  }
+  if(body.questionnaireRevision!==undefined&&!settingRevision(body.questionnaireRevision))throw invalid();
+  if(body.copySource!==undefined){
+    const proof=body.copySource;
+    if(!fields(proof,'mapId','fingerprint')||!text(proof.mapId,200)||
+      typeof proof.fingerprint!=='string'||!/^[a-f0-9]{64}$/.test(proof.fingerprint))throw invalid();
+  }
   if(sharing){
     if(!text(body.mapId,200)||!revision(body.expectedRevision)||!['shared','private'].includes(body.visibility))throw invalid();
   }else if(!reading)validateBatch(body.changes);
@@ -63,9 +114,14 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
       snapshot.permissionRevision!==permissionRevision)throw unavailable();
     const person=snapshot.records.find(r=>r.kind==='profile'&&r.id===membershipId)?.value;
     if(!text(person?.name,100))throw unavailable();
+    // A 5C client cannot explain the audience for answers and notes.
+    // Only consider maps actually selected for this membership.
+    if(!capable&&(snapshot.records.some(r=>r.kind==='map'&&r.value.questionnaire)||
+      body.changes?.some(c=>c.kind==='map'&&c.value.questionnaire)||body.questionnaireRevision!==undefined))throw updateNeeded();
+    const questionnaireSetting=capable?checkedSetting(snapshot.questionnaireSetting):undefined;
     if(reading){
       const {workspace,ownedKeys,revisions}=projectCommunityWorkspace(snapshot,membershipId);
-      return {actor:{id:membershipId,name:person.name},workspace,ownedKeys,revisions};
+      return {actor:{id:membershipId,name:person.name},workspace,ownedKeys,revisions,questionnaireSetting};
     }
     const changes=sharing?[sharingChange(snapshot,membershipId,body)]:body.changes;
     // A lost response may be retried after the exact batch was committed.
@@ -83,6 +139,19 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
       return stableJSON(projected.get(change.id))===stableJSON(change.value);
     }))return {revision:snapshot.revision,replayed:true,
       revisions:Object.fromEntries(changes.map(c=>[accountKey(c.kind,c.id),c.expectedRevision+1]))};
+    if(!sharing)await checkCopy(snapshot,membershipId,changes,owned,body.copySource);
+    // Check availability only at the transition into this instrument.
+    // Existing drafts and results remain editable after an organizer closes
+    // intake. The snapshot revision also guards against a concurrent toggle.
+    for(const change of changes){
+      if(change.kind!=='map'||change.value.ownerId!==membershipId||!change.value.questionnaire)continue;
+      const prior=owned.get(accountKey('map',change.id))?.value.questionnaire;
+      if(change.value.questionnaire.version!==PILOT_VERSION)throw invalid();
+      if(prior)continue;
+      if(body.questionnaireRevision===undefined)throw invalid();
+      if(!questionnaireSetting.enabled||body.questionnaireRevision!==questionnaireSetting.revision)
+        throw new AccountError('Questionnaire availability changed. Reopen this community before starting.',409);
+    }
     let accepted;
     try{accepted=validateCommunityChanges(snapshot,membershipId,changes,{sharing});}
     catch(error){

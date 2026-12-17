@@ -43,6 +43,8 @@
   line-height: 1.45;
 }
 .questionnaire-map-name { margin: 0; font-weight: 600; }
+/* A long community name plus the map title must leave room for answers. */
+body[data-community] .questionnaire-map-name { max-height: 5.8em; overflow: auto; }
 .questionnaire-progress {
   flex-basis: 100%;
   margin: -.2rem 0 0;

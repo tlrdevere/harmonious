@@ -1,6 +1,7 @@
-import {accountClone,accountKey,stableJSON} from './account-model.mjs';
+import {accountClone,accountKey,mapFingerprint,stableJSON} from './account-model.mjs';
 import {createOwnedMap} from './adoption.mjs';
 import {libraryMapOrder} from './library-summary.mjs';
+import {PILOT_VERSION,PILOT_ITEMS,canStartQuestionnaire,startQuestionnaire} from './questionnaire-model.mjs';
 
 const communityEl=(tag,text='',cls='')=>{
   const el=document.createElement(tag);el.textContent=text;
@@ -17,6 +18,12 @@ const communityCurrent=(account,space)=>!!space&&account.controller.ready&&!acco
   account.community?.permissionRevision===space.permissionRevision&&account.actor?.id===space.membershipId;
 const communityNotice='Current and future members can read, copy and co-sign your nodes. They can see attached Philosophy entries and later edits. A site administrator may inspect shared content for safety, even across a block.';
 const communityWithdrawal='Making a map private ends other members’ access. People keep independent copies. Changing its audience never makes past conversations public.';
+const communityAnswerNotice='Members can see your questionnaire answers, notes and any point on this community’s Compass. Changes you save will be visible to them.';
+
+export function communityQuestionnaireOffered(space){
+  const setting=space?.questionnaireSetting;
+  return setting?.enabled===true&&setting.version===PILOT_VERSION;
+}
 
 export function communityMapAudience(space,map){
   return map?.visibility==='shared'?'Shared with '+space.name:'Only me · '+space.name;
@@ -61,17 +68,22 @@ function communityPanel(account,id,title){
   return {body,dialog,run,current,open,notify,status};
 }
 
-export function communityMapDialog(account,rename=false,{type='personal',fromMapId=null}={}){
+export function communityMapDialog(account,rename=false,{type='personal',fromMapId=null,questionnaire=false,startOnMapId=null}={}){
   const c=account.controller,space=account.community;
   if(!communityCurrent(account,space)||!c.editor.beforeLeave()||!c.canLeaveComparison())return;
-  const sourceId=rename?c.activeMapId:fromMapId;
+  const settingRevision=space.questionnaireSetting?.revision;
+  if(questionnaire&&!communityQuestionnaireOffered(space))return c.message('New questionnaires are unavailable in this community.');
+  const sourceId=rename?c.activeMapId:startOnMapId||fromMapId;
   const source=c.workspace.maps.find(m=>m.id===sourceId&&!m.unavailable&&!m.deletedAt);
-  if((rename||sourceId)&&(!source||rename&&!c.canEditMap(source)))return c.message('This map is unavailable.');
+  const draft=source?.questionnaire?.status==='draft';
+  if((rename||sourceId)&&(!source||(rename||startOnMapId)&&!c.canEditMap(source)||!rename&&draft))
+    return c.message('This map is unavailable.');
+  if(startOnMapId&&(!questionnaire||!canStartQuestionnaire(source)))return c.message('Choose an empty private map to start a questionnaire.');
   const expected=source&&communityMapRevision(account,source.id);
   // Only an owner receives the write revision. A reader must still confirm
   // any change to the visible wording, structure or attribution before copying.
   const reviewed=source&&source.ownerId!==space.membershipId?stableJSON(source):null;
-  const panel=communityPanel(account,'community-map-dialog',rename?'Map name and sharing':source?'Copy a map':'Create a map');
+  const panel=communityPanel(account,'community-map-dialog',questionnaire?'U.S. worldview questionnaire':rename?'Map name and sharing':source?'Copy a map':'Create a map');
   const {body,dialog,current,open,run}=panel;
   const form=communityEl('form'),name=communityEl('input'),kind=communityEl('select');
   const nameLabel=communityEl('label','Map name'),kindLabel=communityEl('label','Map type');
@@ -82,16 +94,26 @@ export function communityMapDialog(account,rename=false,{type='personal',fromMap
   kind.value=source?.mapType||type;kind.disabled=rename;
   const context=communityEl('section','','community-audience'),shared=rename&&source.visibility==='shared';
   context.append(communityEl('h3',communityMapAudience(space,rename?source:null)));
-  if(rename){
+  if(questionnaire){
+    const core=PILOT_ITEMS.filter(item=>item.core).length;
+    if(startOnMapId)context.append(communityEl('p',source.name));
+    context.append(communityEl('p',`${core} core statements and ${PILOT_ITEMS.length-core} optional ones. Skip any question and return later.`),
+      communityEl('p','Starting saves a private draft. Submitting turns each answer into an editable node. You decide whether to share your map and results.'));
+  }else if(draft){
+    context.append(communityEl('p','Your questionnaire draft is private. Finish it before sharing.'));
+  }else if(rename){
     context.append(communityEl('p',shared?communityWithdrawal:'Your map stays private until you choose to share it.'));
+    if(shared&&source.questionnaire)context.append(communityEl('p',communityAnswerNotice));
   }else{
     context.append(communityEl('p',source?'Your independent copy starts private. Editing it won’t change the original or record a co-sign.':
       'Your map starts private with three empty frames. You can share it with this community later.'));
+    if(source?.questionnaire)context.append(communityEl('p','Copied answers keep their wording and notes. They do not count toward a Compass score.'));
   }
-  form.append(nameLabel,name,kindLabel,kind);
-  const save=communityEl('button',rename?'Save name':source?'Create copy':'Create map','primary');
+  if(!startOnMapId)form.append(nameLabel,name);
+  if(!questionnaire)form.append(kindLabel,kind);
+  const save=communityEl('button',questionnaire?'Start questionnaire':rename?'Save name':source?'Create copy':'Create map','primary');
   save.id='community-map-save';save.type='submit';
-  if(rename){
+  if(rename&&!draft){
     const share=communityShareAction(account,source,{panel});
     context.append(share);
     name.oninput=()=>{share.disabled=name.value.trim()!==source.name;};
@@ -102,16 +124,18 @@ export function communityMapDialog(account,rename=false,{type='personal',fromMap
   let pending=null;
   form.onsubmit=event=>{
     event.preventDefault();
-    const label=name.value.trim(),mapType=kind.value;
+    const label=startOnMapId?source.name:name.value.trim(),mapType=questionnaire?'personal':kind.value;
     if(!label){name.setCustomValidity('Enter a map name.');name.reportValidity();return;}
     run(async()=>{
       let mapId;
-      await account.commitCandidate(workspace=>{
+      await account.commitCandidate(async workspace=>{
         if(!current())throw Error('Community access changed. Reopen the map.');
         if(!rename&&pending?.name===label&&pending.mapType===mapType){
           mapId=pending.id;
-          if(workspace.maps.some(m=>m.id===mapId&&m.ownerId===space.membershipId))return {changes:[]};
+          if(workspace.maps.some(m=>m.id===mapId&&m.ownerId===space.membershipId&&(!startOnMapId||m.questionnaire)))return {changes:[]};
         }
+        if(questionnaire&&(!communityQuestionnaireOffered(account.community)||settingRevision!==account.community.questionnaireSetting.revision))
+          throw Error('Questionnaire settings changed. Close this window and check My maps.');
         if(source){
           const latest=workspace.maps.find(m=>m.id===sourceId&&!m.unavailable&&!m.deletedAt);
           if(rename&&latest?.name===label){mapId=latest.id;return {changes:[]};}
@@ -122,26 +146,35 @@ export function communityMapDialog(account,rename=false,{type='personal',fromMap
             const value={...latest,name:label,revision:latest.revision+1,updatedAt:new Date().toISOString()};
             return {changes:[{kind:'map',id:mapId,expectedRevision:expected,value}]};
           }
+          if(startOnMapId){
+            mapId=sourceId;
+            const value=startQuestionnaire(accountClone(latest));
+            value.revision++;value.updatedAt=new Date().toISOString();
+            pending={name:label,mapType,id:mapId};
+            return {changes:[{kind:'map',id:mapId,expectedRevision:expected,value}]};
+          }
         }
         if(!pending||pending.name!==label||pending.mapType!==mapType){
           const candidate=accountClone(workspace);
           const map=createOwnedMap(candidate,{name:label,ownerId:space.membershipId,mapType,fromMapId:sourceId});
           map.visibility='private';
+          if(questionnaire)startQuestionnaire(map);
           const changes=[{kind:'map',id:map.id,value:map,expectedRevision:0}];
           for(const idea of candidate.ideas.slice(workspace.ideas.length))
             changes.push({kind:'idea',id:idea.id,value:idea,expectedRevision:0});
-          pending={name:label,mapType,id:map.id,changes};
+          const copySource=source?{mapId:source.id,fingerprint:await mapFingerprint(source)}:undefined;
+          pending={name:label,mapType,id:map.id,changes,copySource};
         }
         mapId=pending.id;
-        return {changes:pending.changes};
+        return {changes:pending.changes,copySource:pending.copySource};
       });
       if(!current())return;
       dialog.close();
-      c.library.openMap(mapId);
+      if(c.library.openMap(mapId)!==false&&questionnaire)c.questionnaire.open(mapId);
     });
   };
   name.addEventListener('input',()=>name.setCustomValidity(''));
-  open();name.focus();if(source)name.select();
+  open();if(!startOnMapId){name.focus();if(source)name.select();}
 }
 
 // Sharing is a separate, explicit decision. Neither Enter in the name field
@@ -149,19 +182,21 @@ export function communityMapDialog(account,rename=false,{type='personal',fromMap
 export function communityShareAction(account,map,{panel=null,revision=communityMapRevision(account,map.id),after=null}={}){
   const space=account.community,shared=map.visibility==='shared';
   const button=communityButton(shared?'Make private':'Share…',async()=>{
-    if(!communityCurrent(account,space))return;
+    if(!communityCurrent(account,space)||map.questionnaire?.status==='draft')return;
     if(!shared){
       panel?.dialog.close();
       const confirm=communityPanel(account,'community-share-dialog','Share this map?');
       const context=communityEl('section','','community-audience');
       context.append(communityEl('h3',map.name),communityEl('p','Only me → '+space.name));
-      const effect=communityEl('p',communityNotice);effect.id='community-share-effect';
+      const effect=communityEl('p',communityNotice+(map.questionnaire?' '+communityAnswerNotice:''));effect.id='community-share-effect';
       const prior=communityEl('p','Members can keep independent copies. Earlier conversations stay between their participants.');
       prior.id='community-share-history';
       const publish=communityButton('Share with '+space.name,()=>confirm.run(async()=>{
         await account.setCommunityVisibility(map.id,'shared',revision);
         if(!confirm.current())return;
-        confirm.dialog.close();account.controller.message('Shared “'+map.name+'” with '+space.name+'.');
+        confirm.dialog.close();
+        if(after)return after();
+        account.controller.message('Shared “'+map.name+'” with '+space.name+'.');
       }),'primary');
       publish.id='community-share-confirm';
       publish.setAttribute('aria-describedby',effect.id+' '+prior.id);
@@ -180,6 +215,7 @@ export function communityShareAction(account,map,{panel=null,revision=communityM
     catch(error){if(communityCurrent(account,space))account.controller.message(error.message);}
     finally{button.disabled=false;}
   },'text-button');
+  if(map.questionnaire?.status==='draft')button.hidden=true;
   if(!shared)button.setAttribute('aria-haspopup','dialog');
   button.dataset.returnKey='sharing:'+map.id;
   return button;
@@ -200,8 +236,9 @@ export function communitySharingReview(account){
     for(const map of maps){
       const row=communityEl('li'),info=communityEl('div'),actions=communityEl('div');
       row.dataset.map=map.id;
-      const count=map.nodes.filter(n=>n.parent!==null).length;
+      const count=[...map.nodes,...map.philosophyNodes||[]].filter(n=>n.parent!==null).length;
       info.append(communityEl('h4',map.name),communityEl('p',count===1?'1 node':count+' nodes'));
+      if(map.questionnaire)info.append(communityEl('p','Includes questionnaire answers, notes and any Compass point.'));
       const revision=revisions[accountKey('map',map.id)];
       const view=communityButton('Open map',()=>{
         if(!current())return;
