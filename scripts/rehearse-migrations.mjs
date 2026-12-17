@@ -52,8 +52,8 @@ async function upgrade(db,changes,{schema,stats:original}){
     assert(Number.isFinite(ms)&&ms>0);
     // Compare the original tables and column signature separately from
     // newly introduced tables, whose protection and emptiness also matter.
-    assert.deepEqual(await checkedSnapshotStats(db,schema),original,migration.name);
     applied.push(migration);
+    assert.deepEqual(await checkedSnapshotStats(db,applied,schema),original,migration.name);
     const current=await checkedSnapshotStats(db,applied);
     for(const [name,table] of Object.entries(current.tables)){
       if(!Object.hasOwn(original.tables,name))assert.equal(table.rows,0,name);

@@ -2,6 +2,9 @@ import {handleSafety,safetySettings} from './member-safety.mjs';
 import {handleCommunityMaps} from './community-api.mjs';
 import {handleMembership,membershipEnabled} from './community-membership.mjs';
 import {handleCommunityWorkspace} from './community-workspace.mjs';
+import {handleCommunityContacts} from './community-contacts.mjs';
+import {handleCommunityModeration} from './community-moderation.mjs';
+import {handleRetained} from './community-retained.mjs';
 import {FacilitationAPI} from './facilitation-api.mjs';
 import {handleActivity} from './activity-api.mjs';
 import {AccountError,checkBlockChanges,checkLegacyCapacity,initialAccountChanges,projectAccountWorkspace,validateAccountChanges} from './account-policy.mjs';
@@ -186,6 +189,12 @@ export async function handleAccountAPI(request,env,dependencies={}){
       },200,cookies);
     }
     if(!session.actor)throw new AccountError('Sign in to open your maps.',401);
+    if(path==='/api/communities/contacts/block')
+      return accountResponse(await handleCommunityContacts(request,env,session.actor,store,declared),200,cookies);
+    if(/^\/api\/communities\/moderation\/(list|shared|inspect)$/.test(path))
+      return accountResponse(await handleCommunityModeration(request,env,session.actor,store,declared),200,cookies);
+    if(/^\/api\/communities\/retained\/(list|open|delete)$/.test(path))
+      return accountResponse(await handleRetained(request,env,session.actor,store,declared),200,cookies);
     if(path==='/api/communities'||/^\/api\/communities\/[^/]+$/.test(path))
       return accountResponse(await handleMembership(request,env,session.actor,store,declared),200,cookies);
     if(/^\/api\/communities\/[^/]+\/(workspace|sharing|questionnaire|comparisons|activity(?:\/(?:open|read|mute))?)$/.test(path))

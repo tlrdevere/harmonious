@@ -31,7 +31,8 @@ export function communityTransport(db,env){
     calls.push(rpc);
     inputs.push(args);
     const read=rpc==='harmonious_community_maps';
-    const membership=rpc==='harmonious_community_membership';
+    const membership=['harmonious_community_membership','harmonious_community_retained',
+      'harmonious_community_contacts','harmonious_community_moderation'].includes(rpc);
     const workspace=rpc==='harmonious_community_workspace',save=rpc==='harmonious_community_save';
     const settings=rpc==='harmonious_community_questionnaire';
     const activity=rpc==='harmonious_community_activity';

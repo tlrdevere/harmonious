@@ -11,9 +11,9 @@ export function installMemberSafety(account,menu){
   };
   const trigger=button('Safety',()=>open(),'member-safety');
   trigger.setAttribute('aria-haspopup','dialog');trigger.hidden=true;menu.prepend(trigger);
-  let settings;
+  let settings,communities=false;
   function session(info){
-    settings=info.safety;trigger.hidden=!settings;
+    settings=info.safety;trigger.hidden=!settings;communities=info.communities===true;
   }
   function add(host,target,source){
     if(!settings||account.facilitator?.context||!account.actor)return;
@@ -24,18 +24,19 @@ export function installMemberSafety(account,menu){
     if(!id||id===account.actor.id)return;
     const person=c.workspace.participants.find(p=>p.id===id);
     if(!person)return;
-    const action=button('Report or block',()=>{
+    const label=account.community?'Block member…':'Report or block';
+    const action=button(label,()=>{
       const current=c.workspace.participants.find(p=>p.id===id);
       if(current&&id!==account.actor?.id)open(current,target);
     });
     action.className='member-safety-action text-button';
-    action.setAttribute('aria-label','Report or block · '+(node?'Node':'Message')+' by '+person.name);
+    action.setAttribute('aria-label',label+' · '+(node?'Node':'Message')+' by '+person.name);
     action.setAttribute('aria-haspopup','dialog');
     host.append(action);
   }
   function open(member=null,target=null){
     if(!c.ready||!account.actor||account.facilitator?.context||!settings||document.getElementById('member-safety-dialog'))return;
-    const actorId=account.actor.id,epoch=account.facilitator?.epoch;
+    const actorId=account.actor.id,epoch=account.facilitator?.epoch,community=account.community;
     const dialog=el('dialog','','member-safety-dialog'),header=el('header'),title=el('h2','','safety-title');
     const close=button('Close',()=>dialog.close(),'safety-close'),content=el('div','','safety-content');
     const status=el('p','','safety-status');
@@ -56,8 +57,8 @@ export function installMemberSafety(account,menu){
     dialog.onclose=()=>{resize.disconnect();dialog.remove();};
     dialog.oncancel=event=>{if(close.disabled)event.preventDefault();};
     dialog.showModal();
-    const current=()=>dialog.open&&c.ready&&account.actor?.id===actorId&&account.facilitator?.epoch===epoch&&!account.facilitator?.context;
-    const clean=()=>!account.saving&&!account.loading&&!account.blocked&&!c.workspaceDirty&&!c.editor.hasDraft()&&!c.comparisonDirty&&!c.discussion?.dirty&&!c.argument?.dirty&&!c.library.definitions?.dirty;
+    const current=()=>dialog.open&&c.ready&&account.actor?.id===actorId&&account.facilitator?.epoch===epoch&&!account.facilitator?.context&&account.community===community;
+    const clean=()=>!account.saving&&!account.loading&&!account.blocked&&!c.workspaceDirty&&!c.editor.hasDraft()&&!c.comparisonDirty&&!c.discussion?.dirty&&!c.argument?.dirty&&!c.library.definitions?.dirty&&!c.questionnaire?.session?.dirty;
     function page(heading,...children){
       title.textContent=heading;content.replaceChildren(...children);status.textContent='';
       title.focus({preventScroll:true});dialog.scrollTop=0;
@@ -95,26 +96,42 @@ export function installMemberSafety(account,menu){
       // Keep the previous screen, including a member search or unsent
       // report, so cancelling returns keyboard users to their exact place.
       const previous=title.textContent,controls=[...content.children];
-      const back=()=>{page(previous,...controls);opener.focus();};
+      const back=()=>{if(!opener)return dialog.close();page(previous,...controls);opener.focus();};
       const label=blocked?'Block':'Unblock';
       const confirm=primary(label,()=>{
         if(!clean())return notify('Finish or cancel your current edit and wait for it to save before changing this setting.');
-        run(()=>request('block',{targetId:person.id,blocked}),result=>{
+        // In a community the selected ID belongs to a membership. Resolve
+        // it only on the server, with the caller's current permissions.
+        const change=()=>community?account.request('/api/communities/contacts/block',{
+          actorId:account.spaces.operator,communityId:community.id,...account.spaces.scope,targetId:person.id
+        }):request('block',{targetId:person.id,blocked});
+        run(change,result=>{
           if(result.blocked!==blocked)return notify('Check Safety to confirm this change.');
           // Discard cached routes and stale conversation panels only after
           // the server acknowledges the block and the editor is clean.
           if(!clean())return notify('Setting saved. Finish your edit, then reload to refresh your maps.');
-          history.replaceState(null,'',location.pathname+location.search+'#library=maps');
+          if(community)account.spaces.clearPositions();
+          history.replaceState(null,'',location.pathname+location.search+'#'+(community?'space='+community.id+'&':'')+'library=maps');
           location.reload();
         },true);
       },blocked?'safety-confirm-block':'safety-confirm-unblock');
       confirm.setAttribute('aria-describedby','safety-title safety-effect safety-exceptions');
+      if(community){
+        page('Block '+person.name+' everywhere?',
+          el('p','You’ll stop seeing each other’s maps, conversations and alerts in '+community.name+' and across Harmonious. You won’t be able to use invitations from each other.','safety-effect'),
+          el('p','Independent copies stay on your maps. Facilitation between you ends. A site admin can still review shared content for safety.','safety-exceptions'),
+          el('p','To unblock someone, open Safety in your personal workspace.'),
+          actions(button('Cancel',back),confirm));
+        return;
+      }
       const exceptions=['Copies and downloads stay available. Any facilitation between you will end.'];
+      if(communities)exceptions.push('The block applies in every community. Invitations and ownership offers between you will stop working.');
       if(settings.moderation)exceptions.push('The admin can still read shared maps for moderation.');
       if(settings.reporting)exceptions.push('The admin can still review submitted reports.');
       page(label+' '+person.name+'?',
         el('p',blocked?'You’ll stop seeing each other’s maps, conversations and alerts. Neither of you can start a comparison, reply or co-sign with the other.':'You may see each other’s shared maps and earlier conversations again. If either person still has a block in place, it remains in effect.','safety-effect'),
-        el('p',blocked?exceptions.join(' '):'Earlier alerts won’t return as unread. Facilitator access needs fresh permission.','safety-exceptions'),
+        el('p',blocked?exceptions.join(' '):'Earlier alerts won’t return as unread. Facilitator access needs fresh permission.'+
+          (communities?' You’ll need new invitations and ownership offers.':''),'safety-exceptions'),
         el('p',blocked&&settings.reporting&&!submitted?'If you want to report an item, do that before blocking. Your map library will reopen.':'Your map library will reopen.'),actions(button('Cancel',back),confirm));
     }
     function compose(previous={}){
@@ -193,7 +210,8 @@ export function installMemberSafety(account,menu){
         const query=search.value.trim().toLowerCase();
         count.textContent='';results.replaceChildren();
         if(!query)return;
-        const people=c.workspace.participants.filter(p=>p.id!==actorId&&p.name.toLowerCase().includes(query));
+        const visible=community&&new Set(c.workspace.maps.filter(m=>!m.deletedAt&&!m.unavailable&&m.visibility==='shared').map(m=>m.ownerId));
+        const people=c.workspace.participants.filter(p=>p.id!==actorId&&(!visible||visible.has(p.id))&&p.name.toLowerCase().includes(query));
         count.textContent=people.length===1?'1 matching member.':people.length?people.length+' matching members.':'No matching members.';
         if(people.length>10)count.textContent='Showing 10 matches. Enter more of the name to narrow the list.';
         for(const person of people.slice(0,10)){
@@ -208,6 +226,13 @@ export function installMemberSafety(account,menu){
       return section;
     }
     function manage(){
+      if(community){
+        const search=memberSearch();search.open=true;
+        page('Safety',el('h3',community.name),search,
+          el('p','Search for someone whose shared map you can see here. You can also block someone from a node or a conversation.'),
+          el('p','A block applies across Harmonious. Manage blocked members in Safety in your personal workspace.'));
+        return;
+      }
       page('Safety',el('h3','Blocked members'));
       run(()=>request('list'),data=>{
         status.textContent='';
@@ -219,7 +244,12 @@ export function installMemberSafety(account,menu){
         content.append(memberSearch(),el('p','Choose Report or block on a shared node or a conversation entry. To silence alerts for just one comparison, use Mute in Activity.'));
         const admin=[];
         if(data.reviewer)admin.push(button('Review reports',()=>queue(),'safety-queue'));
-        if(data.inspector)admin.push(moderationButton({el,button,actions,run,request,page,content,status,manage}));
+        if(data.inspector){
+          const controls={el,button,actions,run,request,page,content,status,manage};
+          admin.push(moderationButton(controls));
+          if(communities)admin.push(moderationButton({...controls,community:true,
+            request:(action,input)=>account.request('/api/communities/moderation/'+action,{actorId,...input})}));
+        }
         if(admin.length)content.append(el('h3','Admin'),actions(...admin));
       });
     }
@@ -250,7 +280,8 @@ export function installMemberSafety(account,menu){
         }
       });
     }
-    if(member)choices();else manage();
+    if(community&&member)confirmBlock(member,true);
+    else if(member)choices();else manage();
   }
   return {add,session};
 }

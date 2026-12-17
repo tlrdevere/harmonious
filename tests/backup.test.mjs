@@ -16,8 +16,9 @@ const communityTables=['public.harmonious_communities','public.harmonious_commun
 const audit='public.harmonious_community_audit';
 const workspace='public.harmonious_community_records';
 const settings='public.harmonious_community_questionnaires';
+const cutoffs='public.harmonious_community_cutoffs';
 const pending=['public.harmonious_community_invitations','public.harmonious_community_transfers'];
-const excluded=['public.harmonious_reports',...pending];
+const excluded=['public.harmonious_reports',...pending,cutoffs];
 function model(applied){
   const current=[...tables];
   const counters=tables.filter(t=>t.endsWith('_events')||t.endsWith('_audit'));
@@ -34,6 +35,7 @@ function model(applied){
   const all=[...current,'auth.users','auth.identities'];
   if(applied.some(m=>m.name==='member_reports'))current.push('public.harmonious_reports');
   if(membership)current.push(...pending);
+  if(applied.some(m=>m.name==='community_safety'))current.push(cutoffs);
   return {server:'170011',snapshot:'00000003-0000001B-1',authSupported:true,
     objects:[...current,...counters.map(t=>t+'_id_seq')],
     migrationLog:applied.map(({version,name})=>({version,name})),
@@ -75,6 +77,12 @@ await assert.rejects(validateManifest({...meta,schema:beforeConversations},{sour
 await assert.rejects(validateManifest({...meta,stats:{...latest.stats,sequences:previousStats.sequences}},{source,label}),/sequence inventory/);
 await assert.rejects(validateManifest({...meta,schema:beforeConversations,
   stats:{...previousStats,sequences:latest.stats.sequences}},{source,label}),/sequence inventory/);
+const beforeSafety=schema.slice(0,schema.findIndex(m=>m.name==='community_safety'));
+assert.equal(beforeSafety.length,36);
+// The new contact cutoff table is required on the server, but the rows
+// are only meaningful alongside invitations, which are never restored.
+assert(!model(beforeSafety).objects.includes(cutoffs));
+assert(latest.objects.includes(cutoffs));
 for(const table of excluded){
   const stats=structuredClone(latest.stats);
   stats.tables[table]={rows:1,sha256:'0'.repeat(64)};
@@ -181,7 +189,7 @@ if(process.getuid){
     const renamed='harmonious-1999-01-01T00-00-00-000Z-0123abcd.hbk';
     await copyFile(backup.backupFile,join(directory,renamed));
     await assert.rejects(runBackup(['verify',renamed],operator),/Recovery point/);
-    for(const prefix of [beforeMembership,beforeWorkspace,beforeQuestionnaire,beforeConversations]){
+    for(const prefix of [beforeMembership,beforeWorkspace,beforeQuestionnaire,beforeConversations,beforeSafety]){
       const previous=await capture(model(prefix));
       const earlier=await verifyBackup({backupFile:previous.backupFile,keyFile});
       assert.deepEqual(earlier.metadata.stats.tables,model(prefix).stats.tables);

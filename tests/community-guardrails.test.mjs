@@ -37,7 +37,9 @@ try{
     assert.deepEqual(await send(guest,'join',join,404),hidden);
     await store.block(a.id,b.id,false);
   }
-  await send(guest,'join',join);
+  await send(guest,'join',join,404);
+  const fresh=await invite(guest.email);
+  await send(guest,'join',{code:fresh.code,invitationId:fresh.id});
   const member=await snapshot(guest);
   const target={...scope,targetId:member.membershipId,targetRevision:member.permissionRevision};
   await store.block(owner.id,guest.id,true);
@@ -48,8 +50,9 @@ try{
   await store.block(guest.id,owner.id,true);
   assert.equal((await send(guest,'detail',member)).transfer,null);
   await send(guest,'accept-transfer',{...member,transferId:transfer.id},404);
-  // An owner can still cancel and manage the minimal roster across a block.
-  await send(owner,'cancel-transfer',{...scope,transferId:transfer.id});
+  // A block has already cancelled the transfer. Owners can still remove
+  // someone from the minimal roster while the block remains in effect.
+  await send(owner,'cancel-transfer',{...scope,transferId:transfer.id},404);
   await send(owner,'remove',target);
 
   // Don't echo unrecognized data, provider messages, or a roster accidentally
@@ -73,7 +76,7 @@ try{
   await send(owner,'invite',{...scope,email:'x'.repeat(4100)},413);
   assert.equal(inputs.length,count);
 
-  for(let i=1;i<30;i++)await invite(third.email);
+  for(let i=2;i<30;i++)await invite(third.email);
   await invite(outsider.email,429);
   for(let i=0;i<30;i++)await send(outsider,'preview',code,404);
   await send(outsider,'preview',code,429);

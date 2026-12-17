@@ -83,7 +83,7 @@ export class ParticipationUI{
     if(!root){
       const philosophy=adEl('button','Philosophy');philosophy.type='button';philosophy.onclick=()=>this.controller.library.definitions.read({type:'node',mapId:map.id,nodeId:node.id});host.append(philosophy);
     }
-    if(map.ownerId!==this.actorId&&!this.controller.account?.community)this.controller.account?.safety?.add(host,{kind:'node',mapId:map.id,nodeId:node.id},map);
+    if(map.ownerId!==this.actorId)this.controller.account?.safety?.add(host,{kind:'node',mapId:map.id,nodeId:node.id},map);
     if(root){supporters.textContent='A frame organizes the map. Select content nodes to record a co-sign.';return;}
     const idea=this.workspace.ideas.find(i=>i.id===node.ideaId),latest=idea.versions.at(-1),counts=nodeEndorsements(this.index,node);host.append(adEl('p',`Wording version ${node.ideaVersion}`,'wording-version'));
     if(latest.version!==node.ideaVersion){host.append(adEl('p',`A newer version (${latest.version}) is available. Existing co-signs stay with their recorded wording.`,'review-warning'));}

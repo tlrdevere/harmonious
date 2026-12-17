@@ -3,6 +3,7 @@
 import {PGlite} from '@electric-sql/pglite';
 import {visibleDiscussions} from '../worker/account-policy.mjs';
 import {preserveMapContent} from './account-erasure-content.mjs';
+import {createHmac} from 'node:crypto';
 
 // A surviving pair can cite a third person's map. Follow the same reply,
 // history and standstill dependencies as the Worker. Treat all remaining maps
@@ -58,14 +59,45 @@ async function removeActivity(db,actorId){
     or comparison_id in (select id from retiring_records where kind='comparison_thread')`,[actorId]);
 }
 
-export async function eraseAccount(db,actorId){
+// The fake Auth table has no email column. Supply the same verified
+// fictional identity and generated invitation key used in this test run.
+async function eraseCommunityAdmissions(tx,actorId,{person,env}){
+  if(person.id!==actorId||!person.email.endsWith('@example.test'))throw Error('Expected a fictional account.');
+  const digest=createHmac('sha256',env.COMMUNITY_INVITE_KEY).update('recipient:'+person.email.trim().toLowerCase()).digest('hex');
+  const admissions=(await tx.query(`select m.* from harmonious_community_memberships m
+    join harmonious_communities c on c.id=m.community_id where m.account_id=$1
+    order by c.id,m.id for update of c`,[actorId])).rows;
+  for(const m of admissions){
+    // Only a completed transfer counts. An outstanding offer cannot force
+    // the recipient to accept responsibility for a community.
+    if(m.role==='owner'&&!m.ended_at){
+      const input={communityId:m.community_id,membershipId:m.id,permissionRevision:Number(m.permission_revision)};
+      const {rows}=await tx.query("select harmonious_community_membership($1,'archive',$2) as result",
+        [actorId,JSON.stringify(input)]);
+      if(rows[0].result.ok!==true)throw Error('Could not archive the owner’s community.');
+    }
+    await tx.query('select harmonious_community_erase_work($1,$2,true)',[m.community_id,m.id]);
+  }
+  // Auth deletion cascades to admissions, issued invitations, transfers,
+  // inspection logs and blocks. Retire incoming invitations and the
+  // creator's opaque retry token separately, even after a transfer.
+  await tx.query('delete from harmonious_community_invitations where recipient_hash=$1',[digest]);
+  await tx.query(`update harmonious_communities set create_key=null where id in
+    (select community_id from harmonious_community_audit where actor_id=$1 and action='create')`,[actorId]);
+}
+
+export async function eraseAccount(db,actorId,community){
   if(!(db instanceof PGlite))throw Error('This rehearsal requires a disposable PGlite fixture.');
   return db.transaction(async tx=>{
-    await tx.exec('reset role; select revision from harmonious_generation where id for update');
+    await tx.exec('reset role');
     if(!(await tx.query('select id from auth.users where id=$1',[actorId])).rows.length){
       await tx.exec('set role service_role');
       return false;
     }
+    // Community saves lock the space before locking the beta generation.
+    // This fixture has one connection and no concurrent enrollment.
+    if(community)await eraseCommunityAdmissions(tx,actorId,community);
+    await tx.exec('select revision from harmonious_generation where id for update');
     // Capture dependencies before detaching copies. A peer can own the thread,
     // its proposals and replies, or a co-sign on someone else's linked node.
     await tx.query(`create temporary table retiring_records on commit drop as

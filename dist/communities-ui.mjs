@@ -1,3 +1,6 @@
+import {RATING_LABELS} from './questionnaire-model.mjs';
+import {DELETED_SOURCE_NAME} from './account-model.mjs';
+
 // Membership is deliberately separate from the selected map, beta autosave
 // and exports. No community details or invitation codes survive this dialog.
 export function installCommunities(account,menu){
@@ -54,12 +57,26 @@ export function installCommunities(account,menu){
     const clear=()=>{dialog.close();dialog.remove();};
     // Ordinary beta refresh pauses while a dialog is open. Check membership
     // independently, leaving focus and unfinished forms alone if still valid.
-    let active=null,listed=null,checkId=0;
+    let active=null,listed=null,past=null,checkId=0;
     const listState=({communities,canCreate})=>JSON.stringify([canCreate,communities]);
     async function checkAccess(){
       if(document.hidden||!dialog.open||dialog.hasAttribute('aria-busy'))return;
       const id=++checkId;
       try{
+        if(past){
+          // A different tab can delete an old membership’s work. Check the
+          // account and version without loading any map text on a poll.
+          const {groups}=await post('retained/list');
+          if(id!==checkId||!dialog.open)return;
+          if(!eligible())return clear();
+          const unchanged=past.membershipId?groups.some(item=>item.membershipId===past.membershipId&&
+            item.revision===past.revision):past.state===JSON.stringify(groups);
+          if(!unchanged){
+            pastList(groups);
+            notify('Your past work changed. Here’s what’s still available.');
+          }
+          return;
+        }
         const data=await account.request('/api/communities');
         if(id!==checkId||!dialog.open)return;
         if(!eligible()||data.actorId!==actorId)return clear();
@@ -72,6 +89,7 @@ export function installCommunities(account,menu){
       }catch(error){
         if(id!==checkId||!dialog.open)return;
         if([401,403,404,409].includes(error.status))return clear();
+        if(past)page('Communities',all());
         notify('Couldn’t check access. Reconnect and reopen Communities before continuing.');
       }
     }
@@ -89,7 +107,7 @@ export function installCommunities(account,menu){
     dialog.showModal();
 
     function page(label,...nodes){
-      listed=null;
+      checkId++;listed=null;past=null;
       title.textContent=label;status.textContent='';content.replaceChildren(...nodes);
       title.focus({preventScroll:true});dialog.scrollTop=0;
     }
@@ -162,11 +180,107 @@ export function installCommunities(account,menu){
         if(duplicates.has(community.name))row.append(el('span',ref(community.id),'community-ref'));
         rows.append(row);
       }
-      if(!communities.length)rows.append(note('You haven’t joined a community yet. Enter a code from an organizer to review an invitation.'));
+      if(!communities.length)rows.append(note('You have no active communities. Enter a code from an organizer to review an invitation.'));
       const options=actions(button('Enter invitation',enter,'primary'));
       if(canCreate)options.append(button('Create community',create));
-      page('Communities',rows,options);
+      page('Communities',rows,options,group('community-section',
+        group('community-line',el('h3','Previous memberships'),button('Past work',loadPast))));
       listed=listState({communities,canCreate});
+    }
+    function loadPast(){
+      return run(async()=>{
+        const {groups}=await post('retained/list');
+        return ()=>pastList(groups);
+      });
+    }
+    const ended=item=>'Ended '+new Date(item.endedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})+
+      ' · '+ref(item.membershipId);
+    const mapCount=count=>count+(count===1?' map':' maps');
+    function pastList(groups){
+      active=null;
+      const rows=group('community-stack');rows.id='past-memberships';
+      for(const item of groups){
+        const open=button('',()=>run(async()=>{
+          const work=await post('retained/open',{membershipId:item.membershipId});
+          return ()=>pastWork(work);
+        }),'community-choice');
+        open.append(group('community-line',el('strong',item.name,'community-name'),badge(mapCount(item.mapCount))),
+          el('span',ended(item),'community-purpose'));
+        rows.append(open);
+      }
+      page('Past work',actions(all()),note(groups.length?
+        'Only you can read or delete your work from these memberships. Rejoining a community starts a separate membership.':
+        'You have no saved work from previous memberships.'),rows);
+      past={state:JSON.stringify(groups)};
+    }
+    // Render only the server’s text projection. Never import past work into
+    // the current workspace, routes, drafts, or account download.
+    function pastMap(map,index){
+      const frames={status:'Status Quo',action:'Transformative Action',goal:'Goal State',philosophy:'Philosophy'};
+      const body=group('community-stack'),toggle=button('',()=>expand(body.hidden),'community-choice');
+      body.id='past-map-'+index;toggle.setAttribute('aria-controls',body.id);
+      const action=el('span','','community-ref');
+      const label=map.status?(map.status==='draft'?'Questionnaire draft':'Submitted questionnaire'):'Map';
+      toggle.append(el('strong',map.name,'community-name'),group('community-line',el('span',label,'community-purpose'),action));
+      function expand(open){
+        toggle.setAttribute('aria-expanded',String(open));body.hidden=!open;
+        action.textContent=open?'Hide':'Show';
+      }
+      expand(index===0);
+      for(const [key,label] of Object.entries(frames)){
+        const nodes=map.nodes.filter(node=>node.frame===key);
+        if(!nodes.length)continue;
+        const section=group('community-panel',el('h3',label));
+        for(const node of nodes){
+          const row=group('community-row',el('strong',node.title));
+          if(node.depth){
+            row.style.marginInlineStart=Math.min(node.depth,4)*.65+'rem';
+            row.setAttribute('aria-label','Level '+(node.depth+1));row.setAttribute('role','group');
+          }
+          if(node.rating)row.append(actions(badge(RATING_LABELS[node.rating])));
+          if(node.deletedSource===true)row.append(note('Copied from '+DELETED_SOURCE_NAME+'.'));
+          if(node.summary)row.append(note(node.summary));
+          if(node.details)row.append(note(node.details));
+          section.append(row);
+        }
+        body.append(section);
+      }
+      if(map.notes?.length)body.append(group('community-panel',el('h3','Connection notes'),...map.notes.map(note)));
+      if(!map.nodes.length&&!map.notes?.length)body.append(note('There’s no saved text for this map.'));
+      return group('community-stack',toggle,body);
+    }
+    function pastWork(work){
+      const {membershipId,revision,maps,definitions=[]}=work;
+      const summary=label=>group('community-stack',group('community-line',nameOf(work),badge(label)),note(ended(work)));
+      const items=group('community-stack');items.id='past-work';
+      maps.forEach((map,i)=>items.append(pastMap(map,i)));
+      if(definitions.length){
+        const section=group('community-panel',el('h3','Definitions'));
+        for(const item of definitions)section.append(group('community-row',el('strong',item.title),note(item.body)));
+        items.append(section);
+      }
+      const remove=button('Delete past work',()=>{
+        const scroll=dialog.scrollTop;
+        const cancel=button('Cancel',()=>{show();dialog.scrollTop=scroll;remove.focus();});
+        const confirm=button('Delete permanently',()=>run(async()=>{
+          await post('retained/delete',{membershipId,revision});
+          const {groups}=await post('retained/list');
+          return ()=>{pastList(groups);notify('Your work from that membership was deleted.');};
+        },{write:true}),'community-danger');
+        const selected=summary(mapCount(maps.length));
+        for(const map of maps.slice(0,2))selected.append(el('strong',map.name));
+        if(maps.length>2)selected.append(note('And '+(maps.length-2)+' more.'));
+        const effect=note('This deletes all your work from this membership, including questionnaire answers and definitions. It erases both sides of closed conversations. Independent copies on other people’s maps remain. Other memberships are unaffected. You can’t undo this.');
+        effect.id='past-delete-effect';confirm.setAttribute('aria-describedby',effect.id);
+        page('Delete past work?',selected,effect,actions(cancel,confirm));
+        past={membershipId,revision};
+      },'danger');
+      function show(){
+        page('Past work',actions(button('Previous memberships',loadPast,'text-button')),summary('Read only'),items,
+          group('community-section',note('Only you can read this work. Conversations and other members’ sources are unavailable.'),actions(remove)));
+        past={membershipId,revision};
+      }
+      show();
     }
     function field(id,label,max,kind='text'){
       const input=el(kind==='textarea'?'textarea':'input'),caption=el('label',label);
@@ -191,7 +305,8 @@ export function installCommunities(account,menu){
     }
     function create(){
       let last;
-      form('Create community',[note('You’ll be the owner. Invited people can see the name and purpose before they join.')],
+      form('Create community',[note('You’ll be the owner. Invited people can see the name and purpose before they join.'),
+        note('A site admin can inspect shared content for safety, even across a block. This review excludes private maps, drafts and conversations.')],
         [field('name','Community name',100),field('purpose','What is this community for?',300,'textarea')],'Create community',(name,purpose)=>{
           if(last?.name!==name||last.purpose!==purpose)last={name,purpose,requestId:crypto.randomUUID()};
           run(async()=>{
@@ -217,8 +332,8 @@ export function installCommunities(account,menu){
         command==='join'?'You joined the community.':'Invitation declined.');
       page('Review invitation',view,
         note('Joining shares none of your maps. The owner can see your display name on the member list.'),
-        note('Current and future members can see and copy work shared here. A site admin may review shared content for safety, even across a block.'),
-        note('You can leave from Communities at any time. Your shares will be withdrawn. People keep independent copies.'),
+        note('Current and future members can see and copy shared work. A site admin can inspect shared content for safety, even across a block. Private maps, drafts and conversations stay out of this review.'),
+        note('You can leave from Communities at any time. Sharing and conversations end. You can read or delete your work under Past work. People keep independent copies.'),
         note('Declining ends this invitation. Close to decide later.'),
         actions(button('Decline',()=>respond('decline')),button('Join',()=>respond('join'),'primary')));
     }
@@ -226,6 +341,7 @@ export function installCommunities(account,menu){
       const email=field('email','Recipient’s email address',254,'email');
       email.input.spellcheck=false;email.input.autocapitalize='none';
       form('Invite member',[nameOf(community),note('Only an account verified with this address can join. You’ll get a single-use code to send privately. Harmonious won’t send email.'),
+        note('A block prevents use of a code. After unblocking, send a new invitation.'),
         note(community.role==='owner'?'A new code replaces any pending invitation here for this address.':'A new code replaces your previous invitation here for this address.')],
         [email],'Create invitation',address=>run(async()=>{
           const result=await scoped(community,'invite',{email:address});
@@ -327,10 +443,10 @@ export function installCommunities(account,menu){
               'role',{...target,role:'facilitator'},'Facilitator access granted.'));
           }
           if(!community.transfer)choices.append(decision(community,'Offer ownership',subject,
-            'You’ll stay the owner until they accept. Then they’ll be the sole owner, you’ll become a member and your pending invitations will be revoked.',
+            'You’ll stay the owner until they accept. Then they’ll be the sole owner, you’ll become a member and your pending invitations will be revoked. A block between you cancels a pending offer.',
             'offer',target,'Ownership offered.'));
           choices.append(decision(community,'Remove',subject,
-            'They’ll lose access and their pending invitations will be revoked. Their shares will be withdrawn and conversations closed. Independent copies remain. A new invitation starts a fresh membership.',
+            'They’ll lose access and their pending invitations will be revoked. Their shares will be withdrawn and conversations closed. They can read or delete their own past work. Independent copies remain. A new invitation starts a fresh membership.',
             'remove',target,'Member removed.',true));
           row.append(choices);
         }
@@ -352,12 +468,12 @@ export function installCommunities(account,menu){
         detail.append(roster(community));
         bottom.append(note('Transfer ownership before leaving. Archiving closes the community for everyone.'),
           actions(decision(community,'Archive community','',
-            'Everyone will lose access. All invitations and ownership offers will be revoked, all shares withdrawn and conversations closed. People keep independent copies. You can’t undo this.',
+            'Everyone will lose access. All invitations and ownership offers will be revoked, all shares withdrawn and conversations closed. Each person can read or delete their own work under Past work. Independent copies remain. You can’t undo this.',
             'archive',{},'Community archived.',true)));
       }else{
         bottom.append(note('Your personal maps stay separate. You can leave at any time.'),
           actions(decision(community,'Leave community','',
-            'You’ll lose access. Your shares will be withdrawn, conversations closed and pending invitations revoked. People keep independent copies. Rejoining requires a new invitation and starts a fresh membership.',
+            'You’ll lose access. Your shares will be withdrawn, conversations closed and pending invitations revoked. You can read or delete your work under Past work. People keep independent copies. Rejoining requires a new invitation and starts a fresh membership.',
             'leave',{},'You left the community.',true)));
       }
       detail.append(bottom);

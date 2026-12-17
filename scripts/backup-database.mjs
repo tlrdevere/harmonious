@@ -28,13 +28,17 @@ function inventory(schema){
     publicTables.push('public.harmonious_community_events','public.harmonious_community_mutes');
     counters.push('public.harmonious_community_events');
   }
+  const safety=schema.some(m=>m.name==='community_safety');
   const tables=[...publicTables,'auth.users','auth.identities'];
   // Check these tables and their protections but never archive the rows.
   // A restore must not resurrect resolved reports or pending authorizations.
   const excluded=[];
   if(schema.some(m=>m.name==='member_reports'))excluded.push('public.harmonious_reports');
   if(membership)excluded.push('public.harmonious_community_invitations','public.harmonious_community_transfers');
-  return {publicTables:[...publicTables,...excluded],tables,excluded,counters,sequences:counters.map(table=>table+'_id_seq')};
+  // Cutoffs only invalidate codes issued before an unblock. Without those
+  // invitations there is no reason to retain this record of the pair.
+  if(safety)excluded.push('public.harmonious_community_cutoffs');
+  return {publicTables:[...publicTables,...excluded],tables,excluded,counters,sequences:counters.map(table=>table+'_id_seq'),safety};
 }
 const migrationsDir=new URL('../supabase/migrations/',import.meta.url);
 export async function migrations(){
@@ -200,7 +204,10 @@ export async function prepareDatabase(db,schema,{empty=false}={}){
 // A data-only restore suppresses triggers, including foreign keys. Check all
 // actual key pairs explicitly. A map's community and membership must match
 // the same parent row. MATCH SIMPLE skips a reference with any null column.
-const checks=({tables,publicTables,excluded,sequences})=>`
+// Retained work deletion goes through one checked entry point. Pin the
+// privileged function and private helpers to exact signatures, so another
+// overload cannot inherit these exceptions.
+const checks=({tables,publicTables,excluded,sequences,safety})=>`
   do $$
   declare fk record; invalid boolean;
   begin
@@ -232,16 +239,30 @@ const checks=({tables,publicTables,excluded,sequences})=>`
           or has_sequence_privilege('service_role',oid,'UPDATE')))
       or exists(select 1 from pg_proc where pronamespace='public'::regnamespace and starts_with(proname,'harmonious_')
         and (has_function_privilege('anon',oid,'EXECUTE') or has_function_privilege('authenticated',oid,'EXECUTE')
-          or not has_function_privilege('service_role',oid,'EXECUTE')))
+          or ('search_path=""'=any(proconfig)) is not true
+          or prosecdef<>(${safety?"oid='public.harmonious_community_retained(uuid,text,jsonb)'::regprocedure":'false'})
+          or has_function_privilege('service_role',oid,'EXECUTE')<>(${safety?`oid not in (
+            'public.harmonious_community_erase_work(uuid,uuid,boolean)'::regprocedure,
+            'public.harmonious_community_fresh_alert()'::regprocedure)`:'true'})))
+      ${safety?`or has_column_privilege('service_role','public.harmonious_community_memberships','last_deleted_event','UPDATE')
+      or exists(select from pg_class where oid in ('public.harmonious_community_records'::regclass,
+          'public.harmonious_community_maps'::regclass,'public.harmonious_community_events'::regclass,
+          'public.harmonious_community_memberships'::regclass,'public.harmonious_community_audit'::regclass)
+        and has_table_privilege('service_role',oid,'DELETE,TRUNCATE'))
+      or not exists(select from pg_trigger where tgrelid='public.harmonious_community_events'::regclass
+        and tgfoid='public.harmonious_community_fresh_alert()'::regprocedure and tgenabled='O')
+      or not exists(select from pg_trigger where tgrelid='public.harmonious_blocks'::regclass
+        and tgfoid='public.harmonious_community_contact_change()'::regprocedure and tgenabled='O')`:''}
       or exists(select 1 from pg_trigger where tgrelid in (${publicTables.map(t=>`'${t}'::regclass`).join(',')}) and tgenabled='D')
       then raise exception 'Application protections not restored'; end if;
   end $$;
 `;
 
-// Compare the same canonical data and protections after a migration or restore.
-export async function checkedSnapshotStats(db,schema){
-  const scope=inventory(schema);
-  const actual=JSON.parse(await db.sql(settings+checks(scope)+'select '+stats(scope)+';'));
+// During an upgrade, compare the original data while checking permissions
+// against all migrations already applied. A restore always uses one schema.
+export async function checkedSnapshotStats(db,schema,dataSchema=schema){
+  const scope=inventory(dataSchema);
+  const actual=JSON.parse(await db.sql(settings+checks(inventory(schema))+'select '+stats(scope)+';'));
   checkStats(actual,scope);
   return actual;
 }

@@ -113,8 +113,10 @@ export class WorkspaceSpaces{
   }
   forgetGroups(){
     // The existing beta owns its own draft recovery on account changes.
-    // Only remove the previous user's community names and navigation.
+    // No previous account's community inspection may survive an identity
+    // change, even if both browser windows remained visible.
     if(this.id||!this.select)return;
+    document.querySelector('#member-safety-dialog[data-community-review]')?.close();
     this.groups=[];
     this.select.replaceChildren(new Option('Harmonious beta',''));
     this.select.disabled=true;
@@ -373,6 +375,7 @@ export class WorkspaceSpaces{
     title.textContent=canReload?'Your community permissions changed':'This workspace is unavailable';
     const info=document.createElement('p');
     info.textContent=dirty?'Your unsaved changes could not be kept. Nothing was moved to another space.':'Check your membership or return to your personal maps.';
+    if(!canReload&&this.operator)info.textContent+=' If your membership ended, check Communities → Past work in your personal workspace.';
     const back=document.createElement('button');
     back.textContent='Return to Harmonious beta';
     back.onclick=()=>{history.replaceState(null,'','#library=maps');location.reload();};

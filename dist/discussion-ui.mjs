@@ -333,7 +333,7 @@ export class DiscussionUI{
     if(!this.canLeave())return;const r=this.c.workspace.discussions?.find(e=>e.id===id);if(!r)return;const recordMode=this.entryMode(r);if(mode)this.activateMode(mode);else if(recordMode==='argument'||!context&&this.mode()!=='argument')this.activateMode(recordMode);this.target={type:'entry',entryId:id};this.returnFocus=document.activeElement;this.shell(contributionLabel(r));this.viewId=id;this.groupTarget=null;
     if(r.kind==='counterpart_unlink'){
       this.host.append(discussEl('p',`Unlinked by ${this.name(r.authorId)} · ${new Date(r.createdAt).toLocaleString()}`,'discussion-byline'),discussEl('p','Both nodes and their assessments remain. This history records which earlier links were ended.','discussion-body'));
-      if(r.status==='active'&&r.authorId!==this.actor()&&!this.c.account?.community)this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
+      if(r.status==='active'&&r.authorId!==this.actor())this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
       for(const recordId of r.unlinkedRecordIds||[]){const original=this.allEntries().find(e=>e.id===recordId);if(original)this.host.append(discussButton(`${original.kind==='correspondence'?'Earlier counterpart link':contributionLabel(original)} · ${this.name(original.authorId)}`,()=>this.open(original.id),'discussion-list-item'));}
       this.draw();this.positionPopover();return;
     }
@@ -349,7 +349,7 @@ export class DiscussionUI{
     if(r.premise)this.premises.render(r);
     if(r.referenceUrl){const link=discussEl('a','Open evidence / reference');link.href=r.referenceUrl;link.target='_blank';link.rel='noopener noreferrer';this.host.append(link);}
     if(this.reasoning.hasDefinitions(r))this.host.append(discussButton('View philosophy',()=>this.reasoning.showDefinitions(r)));
-    if(r.status==='active'&&r.authorId!==this.actor()&&!this.c.account?.community)this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
+    if(r.status==='active'&&r.authorId!==this.actor())this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
     if(discussionLayer(r)==='arguments'){this.host.append(discussButton('Follow argument',()=>this.reasoning.follow({type:'entry',entryId:r.id})),discussButton('Back to source',()=>{this.reasoning.anchor=anchor;this.reasoning.back();}));}
     const health=discussionHealth(this.c.workspace,r);
     if(['changed','unavailable'].includes(health.state))this.host.append(discussEl('p',health.label,'review-warning'));
@@ -388,7 +388,7 @@ export class DiscussionUI{
     for(const r of records){
       if(r.definitionRefs)for(const ref of r.definitionRefs){this.host.append(discussEl('h3',ref.title),discussEl('p',`${philosophyTypeLabel(ref.type)} · ${this.name(ref.authorId)} · Version ${ref.version}`,'discussion-byline'),discussEl('p',ref.body,'discussion-body'));}
         else {this.host.append(discussEl('p',r.body,'discussion-body'));if(r.authorId===this.actor())this.host.append(discussButton('Edit earlier definition',()=>this.compose(r.kind,r.action,r)));}
-      if(r.status==='active'&&r.authorId!==this.actor()&&!this.c.account?.community)this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
+      if(r.status==='active'&&r.authorId!==this.actor())this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
     }
     if(discussionSource(this.c.workspace,target)?.map.ownerId===this.actor())this.host.append(discussButton('Choose library references',()=>this.c.library.definitions.choose(target)));
     this.positionPopover();

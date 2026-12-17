@@ -16,6 +16,8 @@ const db=new PGlite();
 const rows=async sql=>(await db.query(sql)).rows;
 const objects=`relnamespace='public'::regnamespace and starts_with(relname,'harmonious_')`;
 const browserRoles="(values ('anon'::name),('authenticated'::name)) roles(who)";
+const retained='harmonious_community_retained(uuid,text,jsonb)';
+const privateHelpers=['harmonious_community_erase_work(uuid,uuid,boolean)','harmonious_community_fresh_alert()'];
 
 // The nine Phase 4 upgrades and community migrations are schema-only.
 // Catch even an accidental write that matches zero rows.
@@ -39,12 +41,15 @@ async function checkSchemaOnlyUpgrade(migration,first){
     }
     // Compare the original columns of both populated 5A communities across
     // each subsequent community migration.
-    const priorData=`select c.id,c.name,c.status,c.revision,to_jsonb(m) as member,to_jsonb(a) as map
+    const priorData=`select c.id,c.name,c.status,c.revision,to_jsonb(m)-'last_deleted_event' as member,to_jsonb(a) as map
       from harmonious_communities c join harmonious_community_memberships m on m.community_id=c.id
       left join harmonious_community_maps a on a.membership_id=m.id order by c.id,m.id,a.id`;
     const before=tableRights.community_maps?await rows(priorData):null;
     await db.exec(migration.sql);
     if(before)assert.deepEqual(await rows(priorData),before,migration.name);
+    if(migration.name==='community_safety'){
+      assert.deepEqual(await rows('select id from harmonious_community_memberships where last_deleted_event is not null'),[]);
+    }
     const [guards]=await rows("select count(*)::int as n from pg_trigger where tgname='fixture_no_write' and tgenabled='O'");
     assert.equal(guards.n,protectedTables.length,migration.name);
     await db.exec(protectedTables.map(table=>'drop trigger fixture_no_write on '+table+';').join('\n')+
@@ -97,6 +102,7 @@ async function checkPermissions(stage){
     if(tableRights.community_records)updates.community_records=['content','revision'];
     if(tableRights.community_questionnaires)updates.community_questionnaires=['enabled','last_request','revision','version'];
     if(tableRights.community_events)Object.assign(updates,{community_events:['read_at','suppressed'],community_mutes:null});
+    if(tableRights.community_cutoffs)updates.community_cutoffs=['ended_at'];
     assert.deepEqual(communityFields,Object.keys(updates).sort().map(name=>({
       relname:'harmonious_'+name,updates:updates[name],inserts:tableRights[name].includes('INSERT'),refs:false
     })),stage);
@@ -119,12 +125,18 @@ async function checkPermissions(stage){
       exists(select from ${browserRoles} where has_function_privilege(who,oid,'EXECUTE')) browser,
       has_function_privilege('service_role',oid,'EXECUTE') worker
     from pg_proc where pronamespace='public'::regnamespace and starts_with(proname,'harmonious_')`);
+  const safety=!!tableRights.community_cutoffs;
+  if(safety){
+    for(const signature of [retained,...privateHelpers]){
+      assert(functions.some(fn=>fn.signature===signature),signature);
+    }
+  }
   for(const fn of functions){
     const label=stage+' '+fn.signature;
-    assert.equal(fn.prosecdef,false,label);
+    assert.equal(fn.prosecdef,safety&&fn.signature===retained,label);
     assert(fn.proconfig?.includes('search_path=""'),label);
     assert.equal(fn.browser,false,label);
-    assert.equal(fn.worker,true,label);
+    assert.equal(fn.worker,!safety||!privateHelpers.includes(fn.signature),label);
   }
   console.log(stage+' passed for '+tables.length+' tables, '+counters.length+' sequences and '+functions.length+' functions.');
   return new Set(functions.map(f=>f.proname));
@@ -151,6 +163,8 @@ try{
   assert.equal(questionnaire,workspace+1);
   const conversations=schema.findIndex(m=>m.name==='community_conversations');
   assert.equal(conversations,questionnaire+1);
+  const safety=schema.findIndex(m=>m.name==='community_safety');
+  assert.equal(safety,conversations+1);
   for(const [index,m] of schema.entries()){
     if(m.name==='member_blocks'){
       // New safety tables should also be private when a host grants wide
@@ -173,7 +187,10 @@ try{
     if(index===conversations){
       await db.exec('alter default privileges in schema public grant all on sequences to anon,authenticated,service_role');
     }
-    if(index>start && index<=conversations)await checkSchemaOnlyUpgrade(m,index===start+1);
+    if(index===safety){
+      await db.exec('alter default privileges in schema public grant execute on functions to anon,authenticated,service_role');
+    }
+    if(index>start && index<=safety)await checkSchemaOnlyUpgrade(m,index===start+1);
     else await db.exec(m.sql);
     if(m.name==='member_blocks')tableRights.blocks='DELETE INSERT SELECT';
     if(m.name==='member_reports')tableRights.reports='DELETE INSERT SELECT';
@@ -191,6 +208,7 @@ try{
       sequences.push('harmonious_community_events_id_seq');
       sequences.sort();
     }
+    if(index===safety)tableRights.community_cutoffs='DELETE INSERT SELECT';
     if(index>=start)functions=await checkPermissions(m.name);
     if(index===start||m.name==='member_blocks'||m.name==='member_reports'||index>=community){
       // Exercise the restore checker on each supported table layout without
@@ -204,7 +222,8 @@ try{
       const applied=schema.slice(0,index+1);
       const snapshot=await checkedSnapshotStats(sandbox,applied);
       assert.deepEqual(Object.keys(snapshot.sequences).sort(),sequences.map(name=>'public.'+name.replace(/_id_seq$/,'')));
-      const archived=Object.keys(tableRights).filter(table=>!['reports','community_invitations','community_transfers'].includes(table));
+      const excluded=['reports','community_invitations','community_transfers','community_cutoffs'];
+      const archived=Object.keys(tableRights).filter(table=>!excluded.includes(table));
       assert.deepEqual(Object.keys(snapshot.tables).sort(),
         [...archived.map(table=>'public.harmonious_'+table),'auth.users','auth.identities'].sort());
       if(m.name==='member_reports'){
@@ -316,6 +335,35 @@ try{
             }
           }
         }
+        if(index===safety){
+          // A restored Worker can request deletion through the checked RPC
+          // only. It cannot invoke erasure directly or change alert numbers.
+          const cutoffs='public.harmonious_community_cutoffs';
+          for(const statement of [
+            `alter table ${cutoffs} disable row level security`,
+            `grant select(account_a) on ${cutoffs} to authenticated`,
+            `grant execute on function ${retained} to anon`,
+            `revoke execute on function ${retained} from service_role`,
+            `alter function ${retained} security invoker`,
+            `alter function ${retained} set search_path to public`,
+            'alter function harmonious_community_moderation(uuid,text,jsonb) security definer',
+            'grant delete on harmonious_community_records to service_role',
+            'grant update(last_deleted_event) on harmonious_community_memberships to service_role',
+            'drop trigger harmonious_community_fresh_alert on harmonious_community_events',
+            'alter table harmonious_blocks enable replica trigger harmonious_community_contact_change',
+            ...privateHelpers.map(fn=>`grant execute on function ${fn} to service_role`)
+          ]){
+            await assert.rejects(checkedSnapshotStats(changed(statement),applied),/Application protections not restored/);
+          }
+          const pair=[crypto.randomUUID(),crypto.randomUUID()].sort();
+          const record=`insert into auth.users(id) values('${pair[0]}'),('${pair[1]}');
+            insert into ${cutoffs}(account_a,account_b,ended_at) values('${pair[0]}','${pair[1]}',now())`;
+          await assert.rejects(checkedSnapshotStats(changed(record),applied),/community_cutoffs is not empty/);
+          // The upgrade rehearsal also compares the original beta tables
+          // after the grant changes, using the new permissions.
+          assert.deepEqual((await checkedSnapshotStats(sandbox,applied,schema.slice(0,start+1))).tables['auth.users'],
+            snapshot.tables['auth.users']);
+        }
         assert.deepEqual(await checkedSnapshotStats(sandbox,applied),snapshot);
       }
     }
@@ -323,7 +371,8 @@ try{
   for(const name of ['snapshot','commit','activity','facilitate','account_snapshot','activity_snapshot',
     'facilitation_snapshot','profile_names','commit_independent','block','block_state','report','can_review','purge_reports',
     'community_maps','community_commit','community_membership','community_workspace','community_save','community_questionnaire',
-    'community_activity','community_notify','community_block_alerts']){
+    'community_activity','community_notify','community_block_alerts','community_contacts','community_contact_change',
+    'community_moderation','community_retained','community_erase_work','community_fresh_alert']){
     assert(functions.has('harmonious_'+name),name);
   }
 }finally{await db.close();}

@@ -18,6 +18,13 @@ import {LARGE_LIBRARY_CAPABILITY,LARGE_ROSTER_CAPABILITY,SCOPED_RECORDS_CAPABILI
 const accountUI=id=>document.getElementById(id);
 const accountText=(id,text)=>{const node=accountUI(id);if(node.textContent!==text)node.textContent=text;};
 const accountOption=(value,label)=>{const o=document.createElement('option');o.value=value;o.textContent=label;return o;};
+function accountDiscussionAccess(workspace,d){
+  const ids=new Set(workspace.discussions.map(r=>r.id));
+  const available=target=>!target||(['entry','inference'].includes(target.type)?
+    ids.has(target.entryId):!!discussionSource(workspace,target));
+  return {ids,unavailable:!!d&&(!available(d.target)||!available(d.groupTarget)||
+    !!d.viewId&&!ids.has(d.viewId)||!!d.editingContributionId&&!ids.has(d.editingContributionId))};
+}
 export class AccountWorkspace{
   constructor(controller){
     this.controller=controller;this.actor=null;this.baseline=new Map();this.revisions={};this.ownedKeys=[];this.timer=null;this.draftTimer=null;this.saving=false;this.blocked=false;this.loading=false;
@@ -196,7 +203,7 @@ export class AccountWorkspace{
       return this.spaces.request(path,body,method);
     const epoch=this.facilitator?.epoch,context=this.facilitator?.context,delegated=context&&(path==='/api/workspace'||path==='/api/comparisons');
     if(context&&path==='/api/workspace'&&body!==undefined)throw Error('Review this contribution before publishing it for the participant.');
-    const communityCapability=path.startsWith('/api/communities')?', community-membership-v1, community-workspace-v1, community-questionnaire-v1, community-conversations-v1':'';
+    const communityCapability=path.startsWith('/api/communities')?', community-membership-v1, community-workspace-v1, community-questionnaire-v1, community-conversations-v1, community-safety-v1':'';
     const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1, questionnaire-v1, '+LARGE_LIBRARY_CAPABILITY+', '+LARGE_ROSTER_CAPABILITY+', '+SCOPED_RECORDS_CAPABILITY+communityCapability,...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)}).catch(cause=>{
       const workspacePath=this.community?'/api/communities/'+this.community.id+'/workspace':'/api/workspace';
       if(!(cause instanceof TypeError)||path.split('?')[0]!==workspacePath)throw cause;
@@ -440,13 +447,6 @@ export class AccountWorkspace{
     }
     finally{this.loading=false;this.activity?.sync();}
   }
-  discussionAccess(workspace){
-    const d=this.controller.discussion,ids=new Set(workspace.discussions.map(r=>r.id));
-    const available=target=>!target||(['entry','inference'].includes(target.type)?
-      ids.has(target.entryId):!!discussionSource(workspace,target));
-    return {ids,unavailable:!!d&&(!available(d.target)||!available(d.groupTarget)||
-      !!d.viewId&&!ids.has(d.viewId)||!!d.editingContributionId&&!ids.has(d.editingContributionId))};
-  }
   accept(data,reset=false){
     if(this.spaces?.leaving)return false;
     if(this.community&&this.community.membershipId!==data.actor.id)return this.spaces.unavailable();
@@ -457,7 +457,7 @@ export class AccountWorkspace{
     reset=reset||actorChanged;
     const c=this.controller,workspace=validateWorkspace(data.workspace),oldMap=c.activeMap(),oldContent=oldMap?stableJSON(oldMap):'';
     const resumeLibrary=!reset&&c.mode==='library'?c.library?.preserveReadingPosition():null;
-    const d=c.discussion,{ids:visibleEntries,unavailable}=this.discussionAccess(workspace);
+    const d=c.discussion,{ids:visibleEntries,unavailable}=accountDiscussionAccess(workspace,d);
     const lostConversation=(c.workspace.discussions||[]).some(r=>!visibleEntries.has(r.id));
     if(this.community&&!reset&&d?.dirty&&unavailable){
       d.preserveUnsentText();d.dirty=false;
@@ -582,7 +582,7 @@ export class AccountWorkspace{
       // source on screen. Leave the form untouched while access is intact.
       const revoked=selected&&c.activeComparisonPair===selected&&!c.workspaceDirty&&
         (!data.workspace.comparisonThreads.some(t=>comparisonPairKey(t)===selected)||
-          this.discussionAccess(data.workspace).unavailable);
+          accountDiscussionAccess(data.workspace,c.discussion).unavailable);
       if(!editing()||revoked){const accepted=this.accept(data);this.status();return accepted;}
     }catch(error){
       if(!this.spaces?.leaving&&error.status===401)c.message('Your session ended. Sign in again in a new tab to continue saving.');

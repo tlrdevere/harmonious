@@ -59,6 +59,7 @@ async function communityRows(){
       (select jsonb_agg(to_jsonb(e)||jsonb_build_object('event_no',e.event_no::text) order by id)
         from harmonious_community_events e) events,
       (select jsonb_agg(u order by recipient_id,comparison_id) from harmonious_community_mutes u) mutes,
+      (select jsonb_agg(u order by account_a,account_b) from harmonious_community_cutoffs u) cutoffs,
       (select jsonb_agg(w order by id) from harmonious_community_maps w) maps`)).rows[0];
   }finally{await db.exec('set role service_role');}
 }
@@ -199,6 +200,10 @@ try{
   await activity('mute',{comparisonId:thread.id,muted:true,generation:inbox.revision});
   assert.deepEqual((await activity('snapshot')).mutes,[thread.id]);
   assert((await workspace(alice,aliceMembership)).records.some(r=>r.id===question.id&&r.value.body===question.body));
+  await db.exec('reset role');
+  await db.exec(await readFile('supabase/migrations/20261217070000_community_safety.sql','utf8'));
+  await db.exec('set role service_role');
+  assert.deepEqual((await activity('snapshot')).mutes,[thread.id]);
   const protectedRows=await communityRows();
   assert.equal(protectedRows.records.length,10+ws.ideas.length);
   assert.equal(protectedRows.events.length,1);
@@ -212,6 +217,9 @@ try{
   assert.equal(protectedRows.transfers.length,1);
   assert.equal(protectedRows.audit.length,2);
   await request(outsider,'communities',{status:404});
+  for(const path of ['contacts/block','moderation/list','moderation/shared','moderation/inspect',
+    'retained/list','retained/open','retained/delete'])
+    await request(organizer,'communities/'+path,{status:404,headers:{'X-Harmonious-Capabilities':'community-safety-v1'},body:{actorId:organizer.id}});
   await request(outsider,'communities/detail',{status:404,body:{...scope,actorId:outsider.id}});
   const access={membershipId:membership,permissionRevision:1},base='communities/'+community;
   const disabled={status:404,headers:{'X-Harmonious-Capabilities':'community-workspace-v1'}};

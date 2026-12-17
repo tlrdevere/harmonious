@@ -31,7 +31,9 @@ function validateMap(map){
   for(const node of [...map.nodes,...map.philosophyNodes||[]]){
     const ordinary=node?.parent!==null&&node?.parent!=='philosophy';
     const answer=map.questionnaire?.status==='submitted'&&node?.parent!==null;
-    check(only(node,...nodeFields,...ordinary?['ideaId','ideaVersion','copiedFrom','reuseMode']:[],
+    // validateAccountChanges keeps the erasure marker immutable. Surviving
+    // authors must still be able to edit the rest of an attributed node.
+    check(only(node,...nodeFields,...ordinary?['ideaId','ideaVersion','copiedFrom','reuseMode','deletedSource']:[],
       ...answer?['questionnaireItem','questionnaireRating']:[])
       &&(node.parent===null?roots.includes(node.id)||node.id==='philosophy':typedId(node.id,'node'))
       &&['timeScope','sourceTitle','sourceUrl','structuralType'].every(k=>node[k]==null||typeof node[k]==='string')
