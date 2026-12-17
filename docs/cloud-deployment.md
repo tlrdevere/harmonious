@@ -1,19 +1,23 @@
 # Release the beta from GitHub
 
-The owner can run [Deploy beta](https://github.com/tlrdevere/harmonious/actions/workflows/deploy-beta.yml) from any device. This workflow only releases on a manual **deploy**. Before merging to `main`, verify that no separate Cloudflare build trigger can deploy automatically. Read the [Phase 4 release assessment](phase-4-release-readiness.md) before attempting an upgrade.
+The owner can run [Deploy beta](https://github.com/tlrdevere/harmonious/actions/workflows/deploy-beta.yml) from any device once the reviewed workflow reaches `main`. Only manual **deploy** and **fallback** operations change traffic. Before merging, verify that no separate Cloudflare build trigger can deploy automatically. Read the [Phase 4 release assessment](phase-4-release-readiness.md) before attempting an upgrade.
 
 ## One-time setup
 
 1. In the repository's **Settings → Environments**, create or open `production`. Under **Deployment branches and tags**, choose **Selected branches and tags**, allow the branch `main` and add no tags. Keep write access to `main` limited to trusted maintainers. Review changes to workflows and release scripts before merging. The manual run by the owner is the approval step.
 2. Create a dedicated Cloudflare API token. Prefer **Individual Workers Editor** for `harmonious-beta` only. If unavailable, **Workers Scripts Write** on the single beta account is sufficient but covers other Workers in it. See [Cloudflare deployment permissions](https://developers.cloudflare.com/api/workers/deployments/methods/create/).
 3. Under **Environment secrets** for `production`, add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Keep them out of chat, cloud development environments and repository-wide secrets. Supabase, Turnstile and sign-up configuration stay on the Worker. If [GitHub environment protections](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments) are unavailable, leave the token unconfigured.
+4. Verify the owner's confirmed, non-test account in the intended installation. Set `MODERATION_ADMIN_ID` as a protected `production` environment secret to that account UUID. The workflow compares it with the Worker's `TEST_ACCOUNT_ADMIN_ID` and rejects a missing or mismatched designation. Keep `REPORT_ADMIN_ID` absent. Any extra binding stops promotion.
 
 ## Check or release
 
 Open **Actions → Deploy beta → Run workflow**, choose `main`, then choose an operation.
 
-- **check** is the default. It runs the full suite and checks the verified artifact, commit and migration baseline. With both secrets set, it also reads Cloudflare's active version, latest upload, runtime and bindings. With neither set, the summary identifies the skipped Cloudflare checks. A successful check does not prove write access.
-- **deploy** repeats verification, uploads the same run's tested Worker with strict inheritance of all nine bindings, checks the staged version, then directs 100% of traffic to it. The workflow checks the [live beta](https://projectharmonious.app) and records the commit, Worker digest and release IDs in the run summary. Record the result in [deployment status](deployment-status.md).
+- **check** is the default. It checks both artifacts, the commit and the migration baseline. With Cloudflare credentials it also reads the active version, latest upload, runtime and bindings. Without those credentials it identifies the skipped provider checks. Require the complete provider check before deploying.
+- **deploy** repeats verification, uploads the tested primary Worker, checks the staged settings and directs 100% of traffic to it. Record the commit, both digests, release IDs and outcomes in [deployment status](deployment-status.md).
+- **fallback** switches the same release to the stricter save operation. Use it for problems with independent saves. It requires the matching verified build already serving traffic and the same revision on `main`. Check for a successful deployment even if the post-deployment step failed. Repeating the operation recognizes the active fallback. **Deploy** can return to the primary after the issue is understood. Both operations run the full checks again, so plan for that delay.
+
+The [paired rehearsal](../scripts/check-fallback.mjs) runs both bundles against the same migrated fixture. [Packaging](../scripts/verify-release-pair.mjs) checks the digests and ensures that only the save function differs. CI transfers both files from the same run. Its one-day artifact retention is temporary. Preserve a restricted copy of the tested pair, revision and digests before approving the release. If `main` moved, the active build cannot be identified or both builds share a defect, keep maintenance in place and prepare a verified repair. Do not switch to an arbitrary older version.
 
 The release job runs on a fresh runner. Tests, dependency installation and builds receive no production credentials. Avoid parallel dashboard or Wrangler changes while the workflow is running.
 
@@ -21,7 +25,7 @@ The release job runs on a fresh runner. Tests, dependency installation and build
 
 Cloudflare manages the custom domain, the origin and the test administrator setting. The root [Wrangler configuration](../wrangler.jsonc) keeps dashboard variables on upload. Do not paste the dashboard's generated variable list into Git. A Wrangler dry run has no access to the actual values.
 
-The release job uses the Cloudflare versions API independently of Wrangler. It inherits all nine settings and verifies the [expected address](../scripts/beta-origin.mjs) on the current and candidate versions. The origin and administrator ID are plain text. Seven other bindings remain secrets. The [post-deployment check](../scripts/check-live-release.mjs) rejects redirects so the old host cannot stand in for the new one.
+The release job uses the Cloudflare versions API independently of Wrangler. It inherits nine settings and explicitly adds the verified moderation ID as a tenth server binding. The origin and both matching administrator IDs are plain text on the Worker. Seven other bindings remain secrets. Only the recorded Worker 73 baseline may lack the moderation binding. The job verifies the [expected address](../scripts/beta-origin.mjs) and identity on both versions. The [post-deployment check](../scripts/check-live-release.mjs) rejects redirects so the old host cannot stand in for the new one.
 
 Changes made in the dashboard can create a new Worker version. Review the active version and most recent upload against the deployment history before the next release. Keep the provenance and migration checks in place. A dashboard edit does not authorize a code release.
 

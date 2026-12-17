@@ -12,6 +12,22 @@ A successful rehearsal prints `{"offline":true,"ok":true}`. Failure returns a no
 
 The [check](../scripts/check-availability.mjs) uses three read-only requests with no credentials, no redirects, bounded responses and one five-second deadline. The local result cannot establish live uptime. Even a successful remote check would leave JavaScript execution, email delivery, database saves and account access untested. Use the [separate testing environment](phase-4-staging.md) for those flows. Keep [release verification](../scripts/check-live-release.mjs) separate because it compares the entire deployed build and sends test POST requests.
 
+## Rehearse alerts locally
+
+Run `node scripts/availability-alerts.mjs` from the repository root. The [drill](../scripts/availability-alerts.mjs) uses a simulated clock, the local client files and a fictional session. A successful run prints `offline` and `ok` as true. It sends no messages, makes no network connections and starts no scheduled job.
+
+| Notice | Proposed trigger | First response |
+| --- | --- | --- |
+| `outage` | Two consecutive unsuccessful checks, five minutes apart | Check the failed stage against the last release and provider status. |
+| `missed` | A separate clock sees no completed check within one minute of its scheduled time | Check the scheduler, runner and delivery path. Site health is unknown. |
+| `resumed` | The next scheduled check finishes after a gap | Verify that the site check succeeded. The scheduler can recover while the site remains down. |
+| `privacy` | A single unexpected session, organizer privilege, signup mode or missing no-store protection | Pause expansion immediately and review access. Avoid copying session data into an alert. |
+| `recovered` | A complete successful check follows an outage or privacy alert | Verify the affected flow. Investigate any possible exposure even after a successful check. |
+
+The [tests](../tests/availability-alerts.test.mjs) cover a missed first run, duplicate and stale results, separate privacy warnings during an outage and failed delivery. A rejected alert stays queued ahead of its recovery until the receiver acknowledges it. The drill keeps the last schedule position and pending notices in memory. Closing the process clears them.
+
+For live coverage, the missed-run check needs its own independent scheduler and durable access to the last completed check. A task that stops cannot report its own absence. Persist only the minimal status and pending notices, serialize updates, retry failed delivery with a timeout and escalate to the backup contact if delivery continues to fail. Verify receipt with an approved test destination before relying on the alerts. No hosted monitor or delivery service has been enabled.
+
 ## Before enabling monitoring
 
 1. Agree on an operator, backup contact, alert channel, cadence and response plan. No scheduled checks, external alerts or Worker request logging are enabled by this change.

@@ -1,10 +1,29 @@
 # Phase 4F · Release decision for projectharmonious.app
 
-December 16, 2026, New York · Reviewed `feature/phase-4-public-readiness` at `49ac685` against the [last recorded application release](deployment-status.md), Worker 73 at `e0c9edb`.
+December 17, 2026, New York · Local implementation `1993b77` on `feature/phase-4-public-readiness` · Initial assessment at `49ac685` · [Last recorded application release](deployment-status.md) at `e0c9edb`.
 
 **Keep the existing beta running. Hold the software upgrade.** The address works for the owner. Moving the site to the new address kept the existing application and database. The improvements below are still in development.
 
-**Recommended next step, $0 in additional service fees.** Make a rollback safe for members who have blocked someone and let the owner moderate shared maps while report submission stays off. Test both using fictional accounts. Come back for separate approval before setting up hosted services, copying real data, changing the database or publishing software.
+**Step 1 is complete locally.** The unsafe historical fallback has been replaced in development. The owner can inspect currently shared maps from a separate read-only view when explicitly designated. Report submission stays off. Blocking remains mutual for normal use. The scenario concerns future blocks once this feature ships.
+
+## Progress on the five steps
+
+| Step | Verified locally | Still needed |
+| --- | --- | --- |
+| 1. Privacy and rollback | All 120 release checks and six preview checks passed. Both builds protected blocks and admin access. | Confirm the designated owner and the actual serving version before deployment. |
+| 2. Separate testing | Three invitation-only staging builds passed offline checks and Wrangler dry runs. The same saved map reopened on both address changes in local workerd and a 390-pixel browser. | Confirm the Supabase quote, free hosting capacity and access to the separate Worker. No hosted test resources have been created. |
+| 3. Devices, mail and alerts | Twelve additional Chromium checks across six sizes and two text scales, simulated rotation, delivery to a local mail sink and [failure alerts](phase-4-monitoring.md) passed. | Physical devices, assistive software, external email delivery, real alert destination and scheduling remain unverified. |
+| 4. Recovery | Both encrypted recovery drills passed. Blocks survived, private content stayed hidden and the pending test report was excluded. All eight migrations preserved the 226 fictional records. | A fresh recovery point for the beta needs an approved private destination, a separate recovery key, direct database access and verification. No participant data was exported. |
+| 5. Publish | Both builds passed 98 simulated post-release checks each. The workflow rejected mismatched bundles, admin IDs and extra permissions. The migration guard stopped all three operations before contacting a provider. | Obtain the hosted evidence, verify the active deployment and automatic build settings, then follow the release sequence below. No merge, hosted migration or release occurred. |
+
+**Next step.** Confirm the free test project and access to the test Worker. The owner requested that work stop before any expense. No subscription, mail delivery, backup destination or additional hosting cost has been authorized or incurred. Keep the current beta running while access is arranged.
+
+### Evidence for the new build
+
+- The [fallback rehearsal](../scripts/check-fallback.mjs) ran the primary and strict versions against a single migrated database with 1,001 fictional participants and 1,103 maps. Both directions preserved independent copies, recent saves, two-way and reciprocal blocks, revoked facilitator grants, private messages and Activity restrictions. Only the designated owner could inspect current shares. The fallback covers independent-save failures. Shared defects require maintenance and repair.
+- The primary SHA-256 is `480858e6fb76ecafef8b1a8eebb372862f57d5d61dcedb03758211029691a160`. The strict fallback SHA-256 is `f85cae1540a1d079521b201f9d431fda6cae6c11ccd64d58669b553c8abd1746`. The [packaging check](../scripts/verify-release-pair.mjs) verifies both digests and the precise difference between them. After tightening this check, a separate run rejected a stale manifest, swapped bytes and a modified bundle with a matching digest. The full local report is `build/verification/2026-12-17T04-20-33-690Z-234174/summary.json`.
+- With all 30 migrations, isolated Supabase Auth and a local SMTP sink, signup and returning sign-in used **Confirm signup** and **Magic Link** respectively. Both templates delivered a numeric code. Reusing either code failed. A private edit was present in the second session. Revoking the other session blocked renewal and left the current session usable. No mail left the sandbox.
+- The full recovery rehearsal restored and verified the 22-migration fixture in 7.7 seconds and the 30-migration fixture in 9.7 seconds. The latter covered a member blocking the owner, the owner's restricted shared view and an omitted pending report. These timings exclude hosted provisioning, retrieval, traffic changes and any review of later work.
 
 ## What members would get
 
@@ -21,7 +40,9 @@ Public signup already lets people who join tomorrow see earlier shared maps, inc
 
 Before offering account deletion, verify removal of the account and its data, with existing contributions on other people's maps retained as `[Deleted User]`. Confirm the proposed removal of both sides of a private conversation tied to a deleted map. Rehearse interrupted closure, revocation, provider retention and recovery without recreating a deleted account.
 
-## Two issues to fix first
+## Original findings at `49ac685`
+
+The following comparisons explain why the previous versions remain unsuitable. The fixes described above supersede the original recommendations.
 
 ### 1. A rollback could reveal blocked content
 
@@ -35,13 +56,13 @@ In a disposable database, one member shared a map and had a comparison with a se
 
 These were local source comparisons. They did not access the live Worker or any real conversations. Keeping the block records in the database is insufficient if the application ignores them.
 
-**Required evidence before release.** Build and retain a known, independently tested fallback that enforces the same privacy policy on the upgraded database. A useful option is the current access policy with the earlier, stricter save path. Exercise the packaged versions in both directions on the same fictional data, including a new edit made after switching. Test both sides of a block, direct links, stale tabs, replayed saves, Activity, revoked facilitator rights, independent copies and a third member. Repeat above both former limits. Verify that switching back preserves new edits, grants and blocks. Until this passes, use a maintenance screen if the upgrade fails.
+**Original recommendation.** Build and retain a known, independently tested fallback that enforces the same privacy policy on the upgraded database. A useful option is the current access policy with the earlier, stricter save path. Exercise the packaged versions in both directions on the same fictional data, including a new edit made after switching. Test both sides of a block, direct links, stale tabs, replayed saves, Activity, revoked facilitator rights, independent copies and a third member. Repeat above both former limits. Verify that switching back preserves new edits, grants and blocks. Until this passes, use a maintenance screen if the upgrade fails.
 
 ### 2. Blocking the admin could prevent moderation
 
-The [account service](../worker/member-safety.mjs) currently uses the same permission for reviewing reports and inspecting a shared map after a block. In the rehearsal the owner could inspect a shared map with both matching server settings. Inspection failed without `REPORT_ADMIN_ID`. The normal blocked view stayed hidden. The [deployment workflow](../scripts/promote-beta.mjs) accepts exactly nine settings and excludes that one. Simply adding it in the dashboard would stop the release check. The [blocking screen](../dist/member-safety-ui.mjs) already promises admin inspection.
+The original [account service](../worker/member-safety.mjs) used the same permission for reviewing reports and inspecting a shared map after a block. Inspection failed without `REPORT_ADMIN_ID`. The normal blocked view stayed hidden. The previous deployment workflow accepted exactly nine settings and excluded that one. The revised [deployment workflow](../scripts/promote-beta.mjs) verifies an independent moderation designation.
 
-**Recommended fix.** Separate the owner's read-only inspection of currently shared maps from accepting reports. Require explicit server-side authorization of the verified, non-test owner. Keep ordinary browsing subject to blocks, even for the owner. Align the Worker, interface, staging configuration and deployment checks. Test missing, mismatched and changed identities, an owner blocked by a member, withdrawn shares, private maps and unrelated messages. No other account should gain access.
+**Original recommendation.** Separate the owner's read-only inspection of currently shared maps from accepting reports. Require explicit server-side authorization of the verified, non-test owner. Keep ordinary browsing subject to blocks, even for the owner. Align the Worker, interface, staging configuration and deployment checks. Test missing, mismatched and changed identities, an owner blocked by a member, withdrawn shares, private maps and unrelated messages. No other account should gain access.
 
 Keep the [report inbox](phase-4c-safety.md) off until the owner agrees to handling and response times, urgent issues, appeals, retention and the loss of pending reports during recovery. Rehearse scheduled deletion and verify that expired rows are removed. The proposed 30 days has not been approved. Reports go only to the owner, including a report about the owner when the sender explicitly agrees to send it directly. The inbox is separate from email alerts.
 
@@ -49,7 +70,7 @@ Keep the [report inbox](phase-4c-safety.md) off until the owner agrees to handli
 
 | Decision | Recommendation | Cost and authorization |
 | --- | --- | --- |
-| Prepare the two fixes | Work locally, retain the migration guard and rerun the tests. | $0 additional hosting cost. No provider changes. |
+| Prepare the two fixes | Completed locally with the migration guard intact. | $0 additional hosting cost. No provider changes. |
 | Rehearse separately | Use one invitation-only test Worker and a fresh Supabase project with fictional accounts, separate secrets and restricted mail delivery. | A free project may be available. Confirm eligibility and actual price before provisioning. Seek approval even at $0. |
 | Protect real data | Keep the owner's current backup deferral. Before changing the database, propose one fresh encrypted recovery point with a verified restore. | Agree on storage, access, key custody, cost, deletion date and recovery time first. No paid plan or recurring backup is assumed. If declined, postpone the database upgrade. |
 | Detect failures | Rehearse alerts to the owner and agree on a backup contact and response plan. | Check monitoring, email and capacity allowances. No monitoring subscription or alert address has been configured. |
@@ -59,7 +80,7 @@ The beta's Supabase organization is on Free. At review, one project was active a
 
 ## Release sequence
 
-1. **Finish local safety work.** Turn the two reproductions into permanent regression checks. Review the exact proposed revision, Worker build, eight SQL files, account policies, release scripts and dependencies. Store tested release and fallback artifacts with their digests in restricted storage. Keep credentials out of Git.
+1. **Verify the release pair.** Rerun the permanent regression checks on the exact proposed revision. Review the Worker build, eight SQL files, account policies, release scripts and dependencies. Store tested release and fallback artifacts with their digests in restricted storage. Keep credentials out of Git.
 2. **Reconcile the current site before merging.** Check the Cloudflare deployment serving all traffic, latest upload, active configuration, domain routes and original build evidence. Resolve any version or build discrepancy below. Verify that direct Cloudflare builds cannot publish on a push to `main`. The [manual release workflow](cloud-deployment.md) controls only its own actions. Confirm protected GitHub production access, review the current remote tip and run hosted checks on the exact proposed code. Stop if the source, settings or trigger changes unexpectedly.
 3. **Rehearse the upgrade on approved [staging](phase-4-staging.md).** Isolate app, database, mail, identities and secrets. Test a fresh install and a populated 22-to-30 upgrade with synthetic data. Check locks, permissions, session expiry, code delivery and retry limits, sign-out on other devices, new and returning accounts, independent and conflicting saves, withdrawal, blocks and admin access. Run the fallback and recovery drills. Check actual phones, software keyboards and screen readers using the [device checklist](user-testing-checklist.md). Confirm reliable maintenance controls that allow operator checks while preventing public access.
 4. **Prepare operations.** Test the [availability check](phase-4-monitoring.md) first in staging. A proposed starting point is every five minutes for the homepage, startup script and signed-out session with the expected signup mode. Alert after two failed checks, on a missed run and on recovery. Treat unexpected account access or signup changes as urgent. Keep status and timing only. Check aggregate save errors, email failures, rate limits, database capacity and Worker resource limits. Test the alert path. Set an agreed stop time from the rehearsal, including verification and workflow time.
@@ -70,7 +91,7 @@ The beta's Supabase organization is on Free. At review, one project was active a
 
 **If a check fails**, keep the site closed and identify the active version and last successful transaction before retrying. Before any SQL change, resume the unchanged beta only after verifying it. After any partial change, review the exact database state and use a tested compatible version or repair forward. After new writes, prefer switching application code while preserving the latest database. Never blindly reverse SQL or reactivate a version that ignores blocks. A full restore requires a separate decision about lost work. Reconcile later blocks, withdrawn shares, permission changes, account closures and sessions before reopening. Keep member reports out of archives and logs.
 
-## Technical evidence
+## Original technical evidence at `49ac685`
 
 ### Release baseline
 

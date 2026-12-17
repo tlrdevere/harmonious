@@ -113,7 +113,9 @@ All 117 local release checks passed during development, along with six preview c
 
 All 117 local release checks and six Chromium previews passed. The additional comparison of historical versions exposed the rollback issue. The local Worker test reached 100,000 fictional maps with simulated database responses. Live capacity, hosting configuration, monitoring, recovery and physical devices still require verification.
 
-**Next decision.** Prepare a fallback that enforces blocks and correct admin inspection locally with submission still off. Before enabling reports, agree on retention, scheduled cleanup, handling of lost pending reports, response commitments and appeals. Backups remain deferred. No release, purchase, signup change or hosted testing was authorized by the assessment.
+**4F · Local release preparation, December 17.** `feature/phase-4-public-readiness` at `1993b77` adds a tested strict-save fallback, separate read-only moderation, recovery checks for blocks and an offline alert rehearsal. All 120 local checks and six preview checks passed. The [five-step status](phase-4-release-readiness.md#progress-on-the-five-steps) records the paired artifacts, local SMTP and staging rehearsals, and remaining access requirements. No live change or spending.
+
+**Next decision.** Confirm the no-cost hosted test setup and stop before incurring any expense. Verify device, email and alert delivery. Arrange a secure one-time recovery point before any live database upgrade. Keep reporting off until retention, scheduled cleanup, handling of lost pending reports, response commitments and appeals are agreed.
 
 ### Consensus pods as a view
 

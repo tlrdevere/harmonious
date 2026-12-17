@@ -1,6 +1,10 @@
 # Deployment status
 
-Updated December 16, 2026 (America/New_York).
+Updated December 17, 2026 (America/New_York).
+
+## December 17 · Local release pair verified
+
+Development commit `1993b77` passed all 120 local checks. Both application builds preserve blocks. Read-only inspection of current shares is a separate admin permission and report intake remains disabled. See the [release assessment](phase-4-release-readiness.md) and [owner workflow](cloud-deployment.md). Eight live migrations remain pending. No new software, provider settings, backup, alert job or database change was applied to the beta.
 
 ## December 16 · Custom domain
 
