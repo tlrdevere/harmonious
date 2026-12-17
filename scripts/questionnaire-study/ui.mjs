@@ -42,7 +42,7 @@ function choice(id,options,value,change){
 function write(id,value,limit,change,lines=2){
   const input=el(lines?'textarea':'input','','',id);
   if(lines)input.rows=lines;
-  input.value=value;input.maxLength=limit;input.autocomplete='off';
+  input.value=value;input.maxLength=limit;input.autocomplete='off';input.spellcheck=false;
   input.oninput=()=>change(input.value);
   return input;
 }
@@ -56,7 +56,6 @@ function heading(kicker,title,body,back=true){
   top.append(el('p',kicker,'kicker'),el('h1',title),el('p',body,'lede'));
   main.replaceChildren(top);
   const h=top.querySelector('h1');h.tabIndex=-1;h.focus({preventScroll:true});
-  document.title=title+' · Harmonious';
   window.scrollTo(0,0);
 }
 const row=(...children)=>{const group=el('div','','row');group.append(...children);return group;};
@@ -173,7 +172,7 @@ const number=n=>n===null?'Pending':n.toFixed(1).replace('-','−');
 function scoreCard(form,result){
   const {score,contributions}=result;
   const panel=el('section','','panel score','score-info');
-  panel.append(el('h2','Your Compass'),el('p',keyLabel(form)+' · '+contributions.length+' statements affect this result','small'));
+  panel.append(el('h2','Your Compass'),el('p',keyLabel(form)+' · '+(score.xCount+score.yCount)+' of '+contributions.length+' eligible statements rated','small'));
   if(score.plottable){
     panel.append(compassPlot([{x:score.x,y:score.y,label:'Preview'}]));
   }else panel.append(el('p','Rate at least two statements on each axis for a point. A note alone still creates a node.','notice'));
@@ -267,7 +266,7 @@ function checkScoring(candidate,reference){
       else box.append(el('p','These answers build an outline without a Compass point.'));
       output.append(box);
     }
-    if(reference&&!comparable)output.append(el('p','The statements or frames differ, so these results are shown separately.','small'));
+    if(reference&&!comparable)output.append(el('p','Only this draft is shown because the statements or frames differ.','small'));
   }
   dialog.append(field('Answer for every statement',rating),output);
   dialog.onclose=()=>dialog.remove();

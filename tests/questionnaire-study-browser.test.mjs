@@ -30,6 +30,7 @@ async function study(width){
   async function check(screen){
     await p.evaluate(()=>document.fonts.ready);
     assert.equal(p.url(),address);
+    assert.equal(await p.title(),'Questionnaires · Harmonious','Leave typed text out of browser history');
     assert.equal(await p.evaluate(()=>innerWidth),width);
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),
       screen+' overflows at '+width);
@@ -70,6 +71,7 @@ async function study(width){
   await rate(6,4);
   await use('#build');
   const score=await get('#score-info').innerText();
+  assert.match(score,/4 of 6 eligible statements rated/);
   assert.match(score,/Economic −7\.5/);
   assert.match(score,/Social −2\.5/);
   await use('#score-info summary');
