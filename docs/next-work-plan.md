@@ -28,7 +28,7 @@ The [Phase 1 review](production-readiness.md) on `feature/phase-1-scalability` a
 2. Improve mobile map building in Outline. Keep questions, requests and conversations connected to a specific worldview claim. People can respond with an existing node or create one in their own map. See the [Phase 2A assessment](phase-2a-usability.md).
 3. Develop the visual direction with the owner. Explore profile visibility, onboarding, compass-led discovery, searchable directories and a simpler map chooser. The Ideas page is deferred.
 4. [Prepare for public use](phase-4-public-readiness.md). Review the audience for existing beta maps, sign-in options, the new domain, account controls, reporting and blocking, accessibility, service monitoring and a separate testing environment.
-5. Design invite-only communities with scoped maps, questionnaires, compasses, conversations, facilitator roles and membership controls.
+5. Design [invite-only communities](phase-5-communities.md) with scoped maps, questionnaires, compasses, conversations, facilitator roles and membership controls.
 6. Explore additional questionnaires, authoring tools, scoring versions and participant feedback on how accurately the compass represents them.
 7. Test the interaction process and Argument canvases. Consider additional question and request types, map revision history, and ways to learn whether people understand one another more accurately after a discussion.
 8. Revisit consensus views, profile options and native phone apps after testing. Keep worldview import and export available for earlier consideration alongside mobile authoring.
@@ -128,6 +128,12 @@ All 121 local release checks and six preview checks passed, including new covera
 **Onboarding follow-up deferred.** Keep the completed first-visit improvements. Revisit onboarding and [testing with newcomers](user-testing-checklist.md#phase-4f--first-visit) later. When that work resumes, check whether people can predict who can read a saved question before and after they share a map.
 
 **Before publication.** Identify the deployed and most recently uploaded versions of `harmonious-beta` and check automatic builds. Establish access to observe the running site and manage an interruption before applying the nine changes. Keep the existing domain, audience and provider plans. Leave report intake off. Do not create a testing site or export participant data.
+
+### Phase 5 — Invite-only communities
+
+**Proposed plan · December 17.** The [implementation plan](phase-5-communities.md) on `feature/phase-5-communities` starts from the Phase 4 development branch at `5ac881b`. It covers membership, separate maps, the current questionnaire and Compass, two-person conversations on nodes, facilitator roles, safety and a pilot rehearsal. The [pilot defaults](phase-5-communities.md#recommended-pilot-decisions) are recommendations for review.
+
+**Next decision.** Approve [5A](phase-5-communities.md#5a--prove-separation-before-adding-features) to prove that two fictional communities and the existing beta can share an installation without exposing one another’s work. Implementation and publication have separate approval points. The Phase 4 release checks above remain open.
 
 ### Consensus pods as a view
 
