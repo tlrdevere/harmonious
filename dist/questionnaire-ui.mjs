@@ -444,7 +444,14 @@ export class QuestionnaireUI{
       if(this.session!==s)return;
       s.baseline=stableJSON(this.map());s.dirty=false;s.attempt=null;
       this.refresh();c.presentation?.refresh?.();done();
-    }catch(error){if(this.session===s)this.alert.textContent=error.message;}
+    }catch(error){
+      // A dropped response can follow a successful write. Keep the form and
+      // the previous attempt so the next save checks what reached the map.
+      if(this.session===s)this.alert.textContent=
+        error.code==='WORKSPACE_UNREACHABLE'&&['draft','submit','add','answer'].includes(intent[0])
+          ?'We couldn’t confirm the save. Your answers are still here. Check your connection and try again.'
+          :error.message;
+    }
     finally{
       s.busy=false;this.dialog.removeAttribute('aria-busy');
       if(this.session){

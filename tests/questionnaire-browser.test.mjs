@@ -352,6 +352,39 @@ try{
   assert.equal(await find(bob,'One principle'),undefined);
   await a.locator('#questionnaire-dismiss').click();
 
+  // A phone may lose the connection before the save or only lose the
+  // response. Both retries must leave one private answer on the map.
+  for(const committed of [false,true]){
+    const name=committed?'Lost reply':'Interrupted save';
+    const starter=a.waitForResponse(r=>r.url()===origin+'/api/workspace'&&r.request().method()==='PUT');
+    await createPilot(a,name,'outline');
+    assert((await starter).ok());
+    await fillRatings(a,{1:3});
+    await a.locator('fieldset').filter({has:a.locator('#questionnaire-rating-1')}).locator('summary').click();
+    await a.locator('#questionnaire-note-1').fill(note);
+    let writes=0;
+    const interrupt=async route=>{
+      if(route.request().method()!=='PUT'||++writes>1)return route.continue();
+      if(committed)assert((await route.fetch()).ok());
+      await route.abort('internetdisconnected');
+    };
+    await a.route('**/api/workspace',interrupt);
+    await a.locator('#questionnaire-submit').click();
+    await a.locator('.questionnaire-error[role=alert]').filter({hasText:/Your answers are still here.*try again/}).waitFor();
+    assert.equal(await active(a),'questionnaire-submit');
+    assert.equal(await a.locator('#questionnaire-rating-1').inputValue(),'3');
+    assert.equal(await a.locator('#questionnaire-note-1').inputValue(),note);
+    assert(await fits());
+    await submit(a);
+    await a.unroute('**/api/workspace',interrupt);
+    assert.equal(writes,committed?1:2);
+    const saved=await find(alice,name);
+    assert.equal(saved.visibility,'private');
+    assert.deepEqual(saved.nodes.filter(n=>n.questionnaireItem).map(n=>n.questionnaireItem),[1]);
+    assert.equal(await find(bob,name),undefined);
+    await a.locator('#questionnaire-dismiss').click();
+  }
+
   env.SIGNUP_MODE='invite';env.BETA_INVITE_EMAILS='alice@example.test,bob@example.test';
   await createPilot(a,'First outline node','outline');
   await a.evaluate(()=>{document.documentElement.style.fontSize='200%';});
