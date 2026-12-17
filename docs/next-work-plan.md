@@ -183,7 +183,9 @@ All 143 local release checks and six desktop and phone preview cases passed. The
 
 All 145 local release checks and six preview cases passed. Both Worker builds match the Phase 5G artifacts. See the [verification notes](phase-6-questionnaires.md#verification) for the study’s limits.
 
-**Next decision.** Review [the proposed account implementation](phase-6-questionnaires.md#implementation-plan). Begin with preserving old maps and scoring rules. Choose the first new questionnaire before adding it to accounts. Questionnaire publication, live collection of feedback and any database changes remain separate decisions.
+**6B · [Preserving existing questionnaires](phase-6b-compatibility.md), December 17.** At `39e63c9`, the app and Worker share the original pilot questions and scoring rules by version. All 46,656 rating and skip combinations matched the Phase 6A baseline. A fictional draft from the earlier app resumed at phone width, and the earlier app reopened the resulting map with the same Compass point. All 147 local release checks and six preview cases passed. The account application still offers only the pilot.
+
+**Next decision.** Choose the map-only questionnaire for [Phase 6C](phase-6-questionnaires.md#6c--choose-and-finish-a-questionnaire). The proposed Local participation example has four statements and no Compass score. Questionnaire publication, live collection of feedback and any database changes remain separate decisions.
 
 ### Consensus pods as a view
 

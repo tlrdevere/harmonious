@@ -44,6 +44,8 @@ The [baseline analysis](../scripts/analyze-questionnaire.mjs) enumerates the pos
 
 ### 6B · Preserve every existing questionnaire
 
+**Complete on the development branch.** The [compatibility record](phase-6b-compatibility.md) covers the original pilot, saved drafts and submissions, independent copies and both directions of the file test. The first new questionnaire is still an open decision.
+
 Give each questionnaire a permanent identity and a version. Keep stable question IDs within each version. A definition records the wording, frame, rating labels and optional scoring key. Pin the key’s axes, direction, scale, coverage minimum and formula. The existing `us-pilot-v1` maps and drafts continue to resolve exactly as they do today.
 
 Start by routing the current pilot through one trusted catalog shared by the client and Worker. Update the [application assets](../scripts/client-assets.mjs) and [standalone exporter](../scripts/export-standalone.py) together. Keep definitions out of participant-supplied map fields. Recalculate results from ratings. Reject unknown or mismatched versions and prevent changes to a saved map’s version.
