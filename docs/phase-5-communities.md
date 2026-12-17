@@ -1,6 +1,6 @@
 # Phase 5 · Invite-only communities
 
-**Proposed implementation plan for owner review** · December 17, 2026 · `feature/phase-5-communities` from [Phase 4 at 5ac881b](https://github.com/tlrdevere/harmonious/tree/5ac881b2ddb107c53a74bb9c9f02b543e66e466f)
+**Phase 5A implemented locally** · December 17, 2026 · `feature/phase-5-communities` from [Phase 4 at 5ac881b](https://github.com/tlrdevere/harmonious/tree/5ac881b2ddb107c53a74bb9c9f02b543e66e466f)
 
 ## What a community should make possible
 
@@ -14,7 +14,7 @@ Imagine Sam belongs to both **Oak Street** and **River Club**. Sam also has a pe
 4. Lee selects one of Sam’s nodes and asks a question. Sam answers with an existing node or creates one. Lee and Sam can read the exchange. Other members can see nodes shared on a map, including a new node added during a reply.
 5. Sam leaves Oak Street. Sam’s map disappears from the community and the comparison closes. Lee retains material already independently copied onto Lee’s own map. Sam’s other spaces are unaffected.
 
-**First milestone to approve** · Prove that two communities can use the same installation without seeing each other’s work. Use fictional members only. Do this before building the full interface or inviting anyone.
+**Current milestone** · [5A results and permission matrix](phase-5a-isolation.md). Two fictional communities used one installation without exposing their maps to one another. The Worker route is off by default. Membership management and invitations in 5B await review.
 
 [Pilot decisions](#recommended-pilot-decisions) · [Milestones](#delivery-sequence) · [Leaving and privacy](#when-access-changes) · [Engineering](#engineering-plan) · [Verification](#verification-and-release)
 
@@ -181,4 +181,4 @@ Register new application and account cases in [package.json](../package.json). A
 
 A community controls access. A future [consensus view](next-work-plan.md#consensus-pods-as-a-view) can find agreement among people and ideas the viewer already has permission to see. A search never adds members or changes sharing.
 
-Leave new questionnaire authoring and scoring versions to Phase 6, broader interaction experiments to Phase 7 and the proposed consensus tools to Phase 8. Keep public communities, group discussions, follower audiences, cross-community transfers, the Ideas page and onboarding follow-up separate. The first approval would cover **5A only**.
+Leave new questionnaire authoring and scoring versions to Phase 6, broader interaction experiments to Phase 7 and the proposed consensus tools to Phase 8. Keep public communities, group discussions, follower audiences, cross-community transfers, the Ideas page and onboarding follow-up separate. The first approval covered **5A only**.

@@ -131,9 +131,13 @@ All 121 local release checks and six preview checks passed, including new covera
 
 ### Phase 5 — Invite-only communities
 
-**Proposed plan · December 17.** The [implementation plan](phase-5-communities.md) on `feature/phase-5-communities` starts from the Phase 4 development branch at `5ac881b`. It covers membership, separate maps, the current questionnaire and Compass, two-person conversations on nodes, facilitator roles, safety and a pilot rehearsal. The [pilot defaults](phase-5-communities.md#recommended-pilot-decisions) are recommendations for review.
+**Plan · December 17.** The [implementation plan](phase-5-communities.md) on `feature/phase-5-communities` starts from the Phase 4 development branch at `5ac881b`. It covers membership, separate maps, the current questionnaire and Compass, two-person conversations on nodes, facilitator roles, safety and a pilot rehearsal. The [pilot defaults](phase-5-communities.md#recommended-pilot-decisions) are recommendations for review.
 
-**Next decision.** Approve [5A](phase-5-communities.md#5a--prove-separation-before-adding-features) to prove that two fictional communities and the existing beta can share an installation without exposing one another’s work. Implementation and publication have separate approval points. The Phase 4 release checks above remain open.
+**5A · [Community isolation](phase-5a-isolation.md), December 17.** Local implementation `8e08a09` adds a disabled community map route and a separate candidate migration. The old application, two-tab walkthrough and PostgreSQL concurrency tests passed with fictional accounts. Growing one community to 100,000 maps left the other community’s response unchanged. The Phase 4 release remains separate. No live migration, invitation or deployment took place.
+
+All 124 local release checks and six Chromium previews passed. The [permission matrix and verification record](phase-5a-isolation.md#permission-matrix) cover the previous application, membership changes, failed batches and concurrent saves.
+
+**Next decision.** Review [5B](phase-5-communities.md#5b--create-invite-join-and-leave) for community creation, invitations and membership controls. Keep publication separate and preserve the existing beta signup rules.
 
 ### Consensus pods as a view
 
