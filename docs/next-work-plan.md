@@ -141,7 +141,11 @@ All 124 local release checks and six Chromium previews passed. The [permission m
 
 All 127 local release checks, six Chromium preview cases and the PostgreSQL 17.7 concurrency rehearsal passed. See the [walkthrough and verification results](phase-5b-membership.md#verification).
 
-**Next decision.** Review [5C](phase-5-communities.md#5c--switch-spaces-and-share-maps-deliberately) for switching between the beta and community Libraries, keeping drafts in the right space, creating maps privately and sharing with a named group. Keep publication separate and preserve the existing beta signup rules.
+**5C · [Community maps and sharing](phase-5c-workspaces.md), December 17.** Local implementation `f0223ef` adds a space selector, a separate Library per community, private map creation, named sharing confirmation and one-step withdrawal. A community map can include nodes, attached Philosophy wording, co-signs and independent copies. The three community migrations remain separate from Phase 4. Entry is off by default.
+
+All 130 local release checks and six preview cases passed. The [PostgreSQL rehearsal](phase-5c-workspaces.md#what-was-verified) checked eight concurrent sessions, 100,000 unrelated maps and a selected workspace with 1,204 maps.
+
+**Next decision.** Review [5D](phase-5-communities.md#5d--offer-a-questionnaire-and-a-community-compass) for offering the existing optional U.S. questionnaire in selected communities and showing only eligible shared maps on each group’s Compass. Keep publication separate and preserve the existing beta signup rules. The proposed former-member view remains open for 5F.
 
 ### Consensus pods as a view
 
