@@ -129,6 +129,11 @@ try{
   assert.notEqual(nodeFor(1).parent,nodeFor(2).parent);
   await phone.locator('#questionnaire-view-map').click();
   await phone.locator('#editor-main [data-outline-node="'+nodeFor(1).id+'"]:focus').waitFor();
+  await phone.locator('#discover-mode').click();
+  await phone.locator('#home-explore').click();
+  await phone.getByText('No other shared maps are available yet.',{exact:true}).waitFor();
+  await btn(phone,'← Map Library').click();
+  await btn(phone,'Open map').click();
 
   const ravi=await signUp(desktop,'Ravi');
   assert(!(await workspace(ravi)).maps.some(map=>map.id===original.id));
@@ -160,7 +165,7 @@ try{
   await btn(results,'Compare with my map').waitFor();
   assert.equal(await search.inputValue(),'Lena');
   assert(await search.evaluate(el=>document.activeElement===el));
-  await btn(desktop.locator('#library-results'),'Compare with my map').click();
+  await btn(results,'Compare with my map').click();
   await desktop.locator('#compare-map-a').selectOption({index:1});
   assert.match(await desktop.locator('#comparison-map-help').innerText(),/Only you can read/);
   await desktop.locator('#start-comparison').click();
@@ -232,6 +237,23 @@ try{
   await desktop.locator('#home-explore').waitFor();
   assert.match(await desktop.locator('#workspace-message').innerText(),/Could not check access/);
   assert.equal(await btn(results,'Compare with my map').count(),0);
+
+  // Sharing can change before the connection returns. Retry must use the
+  // new audience and clear the outdated connection warning.
+  await phone.locator('#discover-mode').click();
+  await btn(phone,'Open map').click();
+  await phone.locator('#map-questionnaire').click();
+  await btn(phone,'Make map and answers private').click();
+  await btn(phone,'Share map and questionnaire answers').waitFor();
+  assert.equal((await firstMap(lena)).visibility,'private');
+  await desktop.locator('#home-explore').click();
+  await search.fill('Lena');
+  await results.getByText(/No shared maps match/).waitFor();
+  assert(await desktop.locator('#workspace-message').isHidden());
+  assert.equal(await btn(results,'View map').count(),0);
+  const after=await workspace(ravi);
+  assert(!after.maps.some(m=>m.id===original.id&&!m.unavailable));
+  assert.equal(after.discussions.length,0);
   assert.deepEqual(errors,[]);
   console.log('First visit passed from signup and private draft to sharing, a question and a reply citing a different node.');
 }finally{

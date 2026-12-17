@@ -6,6 +6,7 @@ import {comparisonPairKey,comparisonConsensus,comparisonProposalVersions} from '
 import {DefinitionsUI} from './definitions-ui.mjs';
 import {libraryMapOrder,libraryComparisonOrder} from './library-summary.mjs';
 const libUI=id=>document.getElementById(id);
+const accessCheckError='Could not check access. Finish any pending changes or check your connection and try again.';
 const libEl=(tag,text='',className='')=>{const el=document.createElement(tag);el.textContent=text;el.className=className;return el;};
 const libButton=(text,action,className='',key=null)=>{
   const button=libEl('button',text,className);button.type='button';button.onclick=action;
@@ -285,7 +286,7 @@ export class LibraryUI{
     this.restorePosition(place,place.kind==='individual'?'editor-main':place.kind==='argument'?'argument-workspace':'comparison-workspace');
   }
   navigationError(){
-    if(libUI('workspace-message').hidden)this.c.message('Could not check access. Finish any pending changes or check your connection and try again.');
+    if(libUI('workspace-message').hidden)this.c.message(accessCheckError);
   }
   async readSharedMap(id){
     const place=this.captureLocation(),url=location.href,c=this.c;
@@ -481,6 +482,7 @@ export class LibraryUI{
     const from=this.captureLocation();
     this.checkingShares=from;
     if(!this.openDiscovery('list',{from})){this.checkingShares=null;return;}
+    if(libUI('workspace-message').textContent===accessCheckError)this.c.message();
     const ok=await this.c.account.refreshForNavigation();
     if(this.checkingShares!==from)return;
     this.checkingShares=null;
