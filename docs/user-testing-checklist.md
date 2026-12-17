@@ -1,5 +1,16 @@
 # Harmonious: what to check on your next visit
 
+## Phase 4F · First visit
+
+Use fictional material and an isolated workspace. Have a second test member ready with a shared map. Give the person trying Harmonious a goal and let them choose the route. Keep the [walkthrough screenshots](phase-4f-first-visit.md) for the observer.
+
+- [ ] Make a map about something you would like to change. Stop partway through, return and find what you saved. Who can see it?
+- [ ] Find an idea on the other member’s map and ask about it. Before you press the final button, what do you expect the other member to see? What could someone joining tomorrow see?
+- [ ] What would change if you shared your map later? Record the prediction before explaining the choices. Allow the participant to keep their map private.
+- [ ] On a shared fictional pair, find the other member’s question. Reply using an idea you already mapped. Can the recipient distinguish the question’s subject from the idea used in the answer?
+
+Record any step that required a hint and any surprise about who could read something. Omit inbox details, codes, names and message text.
+
 ## Phase 4D · Accessibility walkthrough
 
 Use only fictional names, maps and replies. Start with a normal screen, then enlarge the text and repeat the difficult steps. Use **Outline** on phones. The [accessibility notes](phase-4d-accessibility.md) explain which checks need an isolated installation.

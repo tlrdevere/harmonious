@@ -121,7 +121,11 @@ All 117 local release checks and six Chromium previews passed. The additional co
 
 **4F · Interrupted saves, December 17.** On `feature/phase-4-public-readiness` at `28fb951`, a lost connection while saving questionnaire answers now leaves the form open with guidance for retrying. Phone-sized Chromium checks interrupted the request before delivery and after the server saved the answers. Retrying kept the note and rating, produced one node per answer and preserved privacy. Focused form, account, questionnaire, Canvas, Outline, Worker build and fallback checks passed. These checks used fictional accounts. The changed bundles need full release verification before deployment.
 
-**Product work.** Continue the first-time member walkthrough locally from account creation to a private map, sharing and a node-linked conversation. Access to the live site is independent of local development.
+**4F · [First-time member walkthrough](phase-4f-first-visit.md), December 17.** On `feature/phase-4-public-readiness` through `ee7c3ea`, two fictional members completed signup, private map creation, sharing and a node-linked exchange. Explore refreshes access when opened. Compare now offers a way to ask about the selected idea. Activity brings the question into view, and the reply identifies each node’s frame. Making the map private again removed access to the conversation. Map and conversation permissions are unchanged.
+
+All 121 local release checks and six preview checks passed, including new coverage for two fresh accounts. The [verification notes](phase-4f-first-visit.md#evidence-and-limits) record additional checks after the retry change. No live changes or spending.
+
+**Product work.** The next question for [participant testing](user-testing-checklist.md#phase-4f--first-visit) is whether a newcomer can predict who can read a saved question now and after sharing a map. Keep local development independent of live access.
 
 **Before publication.** Identify the deployed and most recently uploaded versions of `harmonious-beta` and check automatic builds. Establish access to observe the running site and manage an interruption before applying the nine changes. Keep the existing domain, audience and provider plans. Leave report intake off. Do not create a testing site or export participant data.
 

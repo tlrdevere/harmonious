@@ -53,6 +53,8 @@ The owner connected [projectharmonious.app](https://projectharmonious.app/) to t
 
 ## 4F · Operations and release decision
 
+The [first-time member walkthrough](phase-4f-first-visit.md) follows two fictional accounts from signup to a private map, a deliberate sharing decision and a question with a node-linked reply. It includes phone screenshots and the next question for participant testing.
+
 **Hold the upgrade pending hosted verification.** At `1993b77` the [new release pair](phase-4-release-readiness.md) preserves blocks when switching to stricter saves. The designated owner can inspect current shared maps separately from the report inbox. All nine pending changes, including the later service permission correction, passed a fictional rehearsal. Worker 73 and the earlier fallback still ignore blocks.
 
 The owner deferred the testing site and one-time backup. Leave the [free staging database](phase-4-staging.md#staging-database-verification) separate. The [beta preflight](phase-4-release-readiness.md#beta-preflight) identifies the Cloudflare checks needed next. Physical devices, actual mail delivery, [monitoring](phase-4-monitoring.md) and live recovery remain unverified for this release. Keep the current audience and avoid any expense without owner approval.
