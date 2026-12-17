@@ -119,7 +119,11 @@ All 117 local release checks and six Chromium previews passed. The additional co
 
 **4F · [Beta preflight](phase-4-release-readiness.md#beta-preflight), December 17.** The owner skipped both the separate testing site and the one-time backup. The beta remains at 22 migrations. All nine pending files passed local tests with writes to pre-existing tables blocked at `ea23651`. No live recovery point is verified.
 
-**Next step.** Identify the deployed and most recently uploaded versions of `harmonious-beta` and check automatic builds. Establish access to observe the running site and manage an interruption before applying the nine changes. Keep the existing domain, audience and provider plans. Leave report intake off. Do not create a testing site or export participant data.
+**4F · Interrupted saves, December 17.** On `feature/phase-4-public-readiness` at `28fb951`, a lost connection while saving questionnaire answers now leaves the form open with guidance for retrying. Phone-sized Chromium checks interrupted the request before delivery and after the server saved the answers. Retrying kept the note and rating, produced one node per answer and preserved privacy. Focused form, account, questionnaire, Canvas, Outline, Worker build and fallback checks passed. These checks used fictional accounts. The changed bundles need full release verification before deployment.
+
+**Product work.** Continue the first-time member walkthrough locally from account creation to a private map, sharing and a node-linked conversation. Access to the live site is independent of local development.
+
+**Before publication.** Identify the deployed and most recently uploaded versions of `harmonious-beta` and check automatic builds. Establish access to observe the running site and manage an interruption before applying the nine changes. Keep the existing domain, audience and provider plans. Leave report intake off. Do not create a testing site or export participant data.
 
 ### Consensus pods as a view
 
