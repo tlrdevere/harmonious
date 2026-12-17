@@ -137,7 +137,11 @@ All 121 local release checks and six preview checks passed, including new covera
 
 All 124 local release checks and six Chromium previews passed. The [permission matrix and verification record](phase-5a-isolation.md#permission-matrix) cover the previous application, membership changes, failed batches and concurrent saves.
 
-**Next decision.** Review [5B](phase-5-communities.md#5b--create-invite-join-and-leave) for community creation, invitations and membership controls. Keep publication separate and preserve the existing beta signup rules.
+**5B · [Community membership](phase-5b-membership.md), December 17.** Local implementation `135c1f3` adds the signed-in Communities menu, selected creators, invitations tied to verified addresses, facilitator controls, accepted ownership transfers, departure and archive. Two concurrent uses of a code produced exactly one membership. Previously issued invitations and old forms could not restore withdrawn access. Both community migrations remain outside the Phase 4 release. The feature is off by default.
+
+All 127 local release checks, six Chromium preview cases and the PostgreSQL 17.7 concurrency rehearsal passed. See the [walkthrough and verification results](phase-5b-membership.md#verification).
+
+**Next decision.** Review [5C](phase-5-communities.md#5c--switch-spaces-and-share-maps-deliberately) for switching between the beta and community Libraries, keeping drafts in the right space, creating maps privately and sharing with a named group. Keep publication separate and preserve the existing beta signup rules.
 
 ### Consensus pods as a view
 
