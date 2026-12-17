@@ -29,9 +29,21 @@ The [Phase 1 review](production-readiness.md) on `feature/phase-1-scalability` a
 3. Develop the visual direction with the owner. Explore profile visibility, onboarding, compass-led discovery, searchable directories and a simpler map chooser. The Ideas page is deferred.
 4. [Prepare for public use](phase-4-public-readiness.md). Review the audience for existing beta maps, sign-in options, the new domain, account controls, reporting and blocking, accessibility, service monitoring and a separate testing environment.
 5. Design [invite-only communities](phase-5-communities.md) with scoped maps, questionnaires, compasses, conversations, facilitator roles and membership controls.
-6. Explore additional questionnaires, authoring tools, scoring versions and participant feedback on how accurately the compass represents them.
+6. Explore [questionnaire choices, authoring and scoring](phase-6-questionnaires.md), including whether participants feel their Compass point represents them.
 7. Test the interaction process and Argument canvases. Consider additional question and request types, map revision history, and ways to learn whether people understand one another more accurately after a discussion.
 8. Revisit consensus views, profile options and native phone apps after testing. Keep worldview import and export available for earlier consideration alongside mobile authoring.
+
+### Return after the roadmap
+
+**Owner decision · December 17.** Revisit these items after Phase 8, before a live community pilot or wider release. They do not block local work on Phases 6–8. Keep real invitations on hold.
+
+| Return to | What to check |
+| --- | --- |
+| [Community saves](phase-5g-pilot.md#what-needs-attention-before-invitations) | In a simultaneous burst, four of eight people needed to try again. Reduce conflicts between independent saves. Explain when the group is busy and give a clear retry action. Check for lost drafts, duplicate nodes, stale overwrites and changes to access. |
+| [Retention and deletion](phase-5f-safety.md#leaving-removal-and-rejoining) | Decide how long to keep former members’ work, closed conversations, invitation and moderation records. Confirm what happens to both sides of a conversation when one person deletes past work or closes an account. Explain provider retention and protect independent copies. |
+| [Phase 4 release readiness](phase-4-release-readiness.md#progress-on-the-five-steps) and [pilot decision](phase-5g-pilot.md#release-decision) | Recheck the live version, automatic deployments, database changes, permissions, maintenance and fallback, monitoring, email, real devices, moderation and recovery risk. Decide separately on the beta upgrade, a small invited group and wider publication. |
+
+The one-time backup, ongoing backup activation and separate testing site remain deferred. Revisit the risk of having no verified recovery point before any live changes. These notes authorize no purchases, exports, invitations or deployments.
 
 ### Phase 2 — Mobile Outline and conversations
 
@@ -161,7 +173,17 @@ All 141 local release checks and six preview cases passed. The [verification rec
 
 All 143 local release checks and six desktop and phone preview cases passed. The [verification record](phase-5g-pilot.md#verification) includes the additional database and rollback tests.
 
-**Next decision.** Hold [real invitations](phase-5g-pilot.md#release-decision). Clarify the busy-save warning and review retention and deletion before a pilot. Resolve the Phase 4 release and hosted checks separately. Community access and reports remain off by default. Phase 6 covers questionnaires and scoring and can be planned separately.
+**Deferred until [after the roadmap](#return-after-the-roadmap).** Keep community access and reports off by default. Address simultaneous saves, retention and release readiness before inviting people.
+
+### Phase 6 — Questionnaires and Compass feedback
+
+[Phase 6 exploration](phase-6-questionnaires.md) on `feature/phase-6-questionnaires` starts from [Phase 5G at 90a716d](https://github.com/tlrdevere/harmonious/tree/90a716def5b7dc0cd7d3ebba6abf9fe12d07bb46). The offline study compares a 12-statement starter, the 30-statement U.S. pilot and four statements about local participation without a score. It includes a questionnaire editor, separate scoring versions and optional feedback kept in the current tab. The account application still uses the original pilot.
+
+**6A · [Offline study](phase-6-questionnaires.md#what-to-try), December 17.** At `57e0098`, both U.S. paths match the existing pilot across all 46,656 combinations of ratings and skips on the six scored statements. The [analysis](../scripts/analyze-questionnaire.mjs) found 361 different sets of complete ratings that land at the exact center. Showing the underlying answers helps readers interpret the result.
+
+All 145 local release checks and six preview cases passed. Both Worker builds match the Phase 5G artifacts. See the [verification notes](phase-6-questionnaires.md#verification) for the study’s limits.
+
+**Next decision.** Review [the proposed account implementation](phase-6-questionnaires.md#implementation-plan). Begin with preserving old maps and scoring rules. Choose the first new questionnaire before adding it to accounts. Questionnaire publication, live collection of feedback and any database changes remain separate decisions.
 
 ### Consensus pods as a view
 
@@ -274,7 +296,7 @@ The owner's subsequent [code and view-consistency review](code-review-2026-09-27
 ### Deferred work
 
 - **Cross-depth counterpart placement:** explicitly deferred by the owner. Keep the radial solver and current placement policy; retain the [representative study](design/counterpart-depth-study.html) for a later decision based on concrete visual feedback.
-- **Compass self-placement and questionnaire extensions:** manual adjustments, attaching a questionnaire to an already populated map, and additional questionnaires remain future work. The [pilot feature branch](questionnaire-pilot.md) implements score-based discovery for new maps.
+- **Compass self-placement and questionnaire extensions:** manual adjustments and attaching a questionnaire to an already populated map remain open. [Phase 6](phase-6-questionnaires.md) explores additional questionnaires separately. The [pilot feature branch](questionnaire-pilot.md) implements score-based discovery for new maps.
 - **Philosophy mapping mode:** explicitly deferred by the owner. A separate, potentially more free-form canvas for mapping philosophical ideas and their relationships may be explored later. The existing Philosophy bank and node attachments remain available.
 - **Broader return-visit catch-up:** the proposed “What changed since my last visit?” comparison digest and source-wording change summaries remain deferred. The newly requested [activity inbox](notifications-plan.md), its per-item unread state and links to new interactions are now live in Worker 72; they do not activate the broader digest.
 - **Public/private pods and the future pod model:** explicitly deferred October 23. Preserve the requirements for user/facilitator creation, private invite-only groups, server-enforced membership and content isolation, public visibility choices, group convergence and eventual larger scale. The existing derived-pod prototype remains available. Resume product design before implementing a new pod model.

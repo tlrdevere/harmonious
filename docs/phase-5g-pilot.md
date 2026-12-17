@@ -6,6 +6,8 @@ December 17, 2026 · `feature/phase-5-communities` · [Phase 5 plan](phase-5-com
 
 This was a local rehearsal with fictional accounts. The public site, signup rules, hosted database and release controls stayed unchanged. No mail, invitations to real people, participant exports, backups, new services or purchases were involved.
 
+**Scheduling update.** The owner deferred the [save, retention and release follow-ups](next-work-plan.md#return-after-the-roadmap) until after Phase 8. Real invitations remain on hold.
+
 ## Follow Sam and Lee
 
 1. **Join without sharing.** Alice creates two communities. Sam already has a personal map and adds a private one to River Club. Sam [reviews the invitation](phase-5g/invitation.png) to Oak Street. The review identifies Alice, describes who can see shared work and explains how to leave. Sam accepts and sees an [empty library](phase-5g/arrival.png) with a choice of questionnaire, blank map or browsing.
