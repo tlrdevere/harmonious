@@ -276,7 +276,8 @@ try{
   const warning=await pop.locator('.interaction-audience').innerText();
   assert.match(warning,/Alice/);assert.match(warning,/private/i);assert.match(warning,/later|if you share/i);
   await pop.locator('#interaction-comment').fill('What contributes to the delays?');
-  await button('Send request').tap();await saved();
+  assert.equal(await button('Send request').count(),0);
+  await button('Save for myself').tap();await saved();
   await includes(pop.locator('.interaction-context'),alice.name,originMap.name,other.title);
   await includes(pop.locator('.discussion-byline'),'Asked by '+bob.name);
   await includes(pop.locator('.interaction-audience'),warning);

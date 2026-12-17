@@ -37,7 +37,7 @@ export class LibraryUI{
     this.questionnaireButton=libButton('Choose a questionnaire',()=>this.c.account.home.choose(),'primary');
     this.questionnaireButton.id='library-questionnaire';
     this.createComparisonButton=libButton('Create comparison',()=>this.createComparison());
-    this.exploreButton=libButton('Explore maps',()=>this.openDiscovery());
+    this.exploreButton=libButton('Explore maps',()=>this.exploreSharedMaps());
     this.exploreButton.id='home-explore';
     this.exploreButton.dataset.returnKey='explore';
     this.blankButton=libButton('Start from scratch',()=>this.c.account.home.begin('blank'));
@@ -100,6 +100,7 @@ export class LibraryUI{
     const podNote=libEl('p','This prototype derives shared nodes from recorded co-signs. Pod authoring will be designed separately.','field-help');libUI('pods-workspace').prepend(libButton('← Pods in Library',()=>this.open('pods')),podNote);
   }
   resetVisit(){
+    this.checkingShares=null;
     this.sourceOrigin=this.discoveryOrigin=this.setupOrigin=null;
     this.compassSelected=this.compassPoint=this.fixedSourceId=null;
     this.section='maps';this.home=true;this.browsing=false;this.query='';
@@ -299,7 +300,7 @@ export class LibraryUI{
   open(section=this.section,{home=false}={}){
     if(!this.c.showMode('library'))return false;
     this.c.message();this.section=home?'maps':section;this.home=home;this.browsing=false;
-    this.discoveryOrigin=this.sourceOrigin=this.setupOrigin=this.fixedSourceId=null;
+    this.checkingShares=this.discoveryOrigin=this.sourceOrigin=this.setupOrigin=this.fixedSourceId=null;
     this.compassPoint=this.compassSelected=null;
     this.query='';libUI('library-search').value='';this.render();
     this.route({library:this.section,...(home?{home:'1'}:{})});
@@ -403,7 +404,8 @@ export class LibraryUI{
       for(const button of card.querySelectorAll('button'))button.setAttribute('aria-describedby',ids.join(' '));
     });
     let message='';
-    if(this.query&&!this.home){
+    if(this.browsing&&this.checkingShares)message='Checking shared maps…';
+    else if(this.query&&!this.home){
       const count=this.browsing&&this.discoveryView==='compass'
         ?this.plottedCount
         :cards.length-Number(!this.browsing&&this.section==='definitions');
@@ -471,16 +473,39 @@ export class LibraryUI{
     }
     if(!host.children.length||[...host.children].every(child=>child.classList.contains('library-browse'))){const empty=libEl('div','','library-empty');empty.append(libEl('h2',this.query?'No matching work':'Choose your starting point'),libEl('p',this.query?'Try another name or clear the search.':'Create your first map. It starts private; you can share it when ready.'));if(!this.query)empty.append(libButton('Create your first map',()=>this.c.showMapDialog(),'','create-first'));host.append(empty);}
   }
+  async exploreSharedMaps(){
+    if(!this.c.account)return this.openDiscovery();
+    // The other member may have shared or withdrawn a map since our last
+    // read. Let people type immediately, but wait for current permissions
+    // before showing results. Opening a saved route already has fresh data.
+    const from=this.captureLocation();
+    this.checkingShares=from;
+    if(!this.openDiscovery('list',{from})){this.checkingShares=null;return;}
+    const ok=await this.c.account.refreshForNavigation();
+    if(this.checkingShares!==from)return;
+    this.checkingShares=null;
+    if(this.c.mode!=='library'||!this.browsing||this.discoveryOrigin!==from)return;
+    if(!ok){this.restoreLibrary(from);this.navigationError();return;}
+    this.render();
+  }
   openDiscovery(view='list',{from=this.captureLocation()}={}){
     if(!this.c.showMode('library'))return false;
     this.discoveryOrigin=from?.kind==='library'&&!from.browsing?from:null;
+    if(this.checkingShares!==this.discoveryOrigin)this.checkingShares=null;
     this.section='comparisons';this.home=false;this.browsing=true;this.discoveryView=view;
     this.compassPoint=this.compassSelected=null;this.query='';
     libUI('library-search').value='';this.render();this.route({library:'comparisons',browse:view});
     this.focusLibrary();libUI('library-search').focus({preventScroll:true});return true;
   }
   renderDiscovery(host){
+    const origin=this.discoveryOrigin;
+    const back=origin?.home||!origin?'Map Library':origin.section==='maps'?'My maps':'Comparisons';
     const heading=libEl('div','','library-discovery-heading');
+    heading.append(libButton('← '+back,()=>this.restoreLibrary(origin),'','discovery-back'));
+    if(this.checkingShares){
+      host.append(heading,libEl('p','Checking shared maps…','library-empty'));
+      return;
+    }
     const controls=libEl('div','','compass-view-switch');controls.setAttribute('role','group');controls.setAttribute('aria-label','Browse shared maps');
     for(const [view,label] of [['list','List'],['compass','Compass']]){
       const toggle=libButton(label,()=>{
@@ -489,9 +514,7 @@ export class LibraryUI{
       });
       toggle.id='discovery-'+view;toggle.setAttribute('aria-pressed',String(this.discoveryView===view));controls.append(toggle);
     }
-    const origin=this.discoveryOrigin;
-    const back=origin?.home||!origin?'Map Library':origin.section==='maps'?'My maps':'Comparisons';
-    heading.append(libButton('← '+back,()=>this.restoreLibrary(origin),'','discovery-back'),controls);
+    heading.append(controls);
     heading.append(libEl('p',this.discoveryView==='compass'?'U.S. pilot · Select a point to explore a map and its shared answers.':'Shared maps, ordered by name. Choose a map to read it or compare it with one of your own.'));
     host.append(heading);
     const actor=this.c.account?.actor?.id||this.c.participation.actorId;

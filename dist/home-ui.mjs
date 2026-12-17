@@ -155,8 +155,8 @@ export class HomeUI{
     homeElement('account-signup-help').textContent=[betaSignupNotice(account.signup),'Your first map is private. If you share it, people who join later can see it too.'].filter(Boolean).join(' ');
     account.setAuthIntent(start?'signup':'signin');
     const feedback=homeElement('account-feedback');
-    if(start===PILOT_VERSION)feedback.textContent='Sign in to resume a U.S. pilot draft or start on a private map.';
-    else if(start)feedback.textContent='Nodes you add in replies go on a shared map. Conversations stay between map owners.';
+    if(start===PILOT_VERSION)feedback.textContent='After you verify your email, you can start the questionnaire or resume a saved draft.';
+    else if(start)feedback.textContent='After you verify your email, you can add your first idea to a blank map.';
     else feedback.textContent=account.signup?.mode==='public'?'Enter your email to sign in, or choose Create account.':'Enter your invited email to sign in, or choose Create account.';
     const config=account.signup?.turnstile;
     if(config&&!this.mounting){

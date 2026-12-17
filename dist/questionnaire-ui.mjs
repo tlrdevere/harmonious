@@ -276,7 +276,7 @@ export class QuestionnaireUI{
     const first=map.nodes.find(node=>node.questionnaireItem);
     const philosophy=map.philosophyNodes.some(node=>node.questionnaireItem);
     const next=qEl('section','','questionnaire-next');
-    const state=this.c.fileMode?'Keep the downloaded workspace file safe. Anyone with it can read your answers.':map.visibility==='shared'?'Your map is shared with beta participants.':'Your map is private. You can share it later.';
+    const state=this.c.fileMode?'Keep the downloaded workspace file safe. Anyone with it can read your answers.':map.visibility==='shared'?'Your map is shared with beta participants.':this.c.accountMode?'Your map is private. To share it later, open Map settings.':'Your map is private. You can share it later.';
     const edit=first?'Open a node to edit it.'+(philosophy?' Your Philosophy answers are in a separate section.':''):'Your answers are in Philosophy. Edit them there or add ideas to your map.';
     next.append(qEl('h3','Your map is ready'),qEl('p',state+' '+edit));
     const view=qButton('View my map',()=>{

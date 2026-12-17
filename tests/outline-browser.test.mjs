@@ -294,6 +294,41 @@ try{
   await moreConnections.press('Enter');
   const firstEndpoint=connections.locator('[data-edge-id]').nth(80).getByRole('button').first();
   await focused(firstEndpoint);await onScreen(firstEndpoint);await noOverflow(reader);
+
+  // The three visible frames can mean an empty map or a collapsed tree.
+  // Only an editor on an empty map should receive the first-idea prompt.
+  let emptyId;
+  await edit(store,bob,ws=>{
+    const map=createOwnedMap(ws,{name:'Blank start',ownerId:bob.id});
+    map.visibility='shared';emptyId=map.id;
+  });
+  const starter=await context('bob',320),guest=await context('alice',320);
+  await guest.goto(origin+'/#source='+emptyId+'&layout=outline');
+  await guest.locator('#outline-source').waitFor();
+  assert.doesNotMatch(await guest.locator('#outline-source').innerText(),/Add child node/);
+  await starter.goto(origin+'/#map='+emptyId);
+  const guidance=outline(starter).locator(':scope > [role=status]');
+  await guidance.waitFor();await noOverflow(starter);
+  assert.match(await guidance.innerText(),/Add child node/);
+  await outline(starter).getByRole('searchbox').fill('no matches');
+  assert.match(await guidance.innerText(),/^0 nodes matching/);
+  await outline(starter).getByRole('searchbox').clear();
+  await starter.setViewportSize({width:1280,height:800});
+  await choose(starter,'canvas');
+  const hint=starter.locator('.canvas-hint');
+  assert.match(await hint.innerText(),/add an idea/);
+  await starter.getByRole('button',{name:'Add a child to “Status Quo”'}).click();
+  await starter.locator('#child-title').fill('A first idea');
+  await starter.locator('#child-submit').click();await saved(starter);
+  await starter.goto(origin+'/?reopen#map='+emptyId+'&layout=canvas');
+  const expand=starter.getByRole('button',{name:'Expand Status Quo, 1 child node'});
+  await expand.waitFor();
+  assert.match(await hint.innerText(),/explore its branches/);
+  await expand.click();
+  await starter.getByRole('button',{name:'Select node: A first idea'}).waitFor();
+  assert(await hint.isHidden());
+  await choose(starter,'outline');
+  assert.doesNotMatch(await guidance.innerText(),/Add child node/);
   assert.deepEqual(errors,[]);
   console.log('Outline browser checks passed: desktop/mobile defaults, routing and data identity, draft handoff, inline touch editing and siblings, retry, focus and navigation, node confidence, explicit counterparts and unlink, shared argument replies/standstill, source and pod permissions, narrow layout and private-source isolation.');
 }catch(error){for(const [index,page]of browser.contexts().flatMap(c=>c.pages()).entries()){await page.screenshot({path:'build/design-review/outline-failure-'+index+'.png',fullPage:true});console.error((await page.locator('body').innerText()).slice(-5000));}console.error('Browser errors:',errors);throw error;}

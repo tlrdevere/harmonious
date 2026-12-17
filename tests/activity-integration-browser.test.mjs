@@ -78,6 +78,29 @@ try{
  await card(endorsement.id).locator('button:focus').waitFor();
  assert.equal(actions(),opened);
  await activity.getByRole('button',{name:'Close',exact:true}).click();
+ // Opening an answer on a phone must reveal the conversation itself. The
+ // Outline filters alone can fill the viewport above the selected answer.
+ const question=await publish(a,alice,{kind:'interaction',action:'request_reason',target:{type:'node',mapId:refs.Bob.mapId,nodeId:refs.Bob.nodeId},body:'Why does this matter?',interaction:{mode:'inquiry',options:[]}});
+ const answer=await publish(b,bob,{kind:'interaction',action:'respond',target:{type:'entry',entryId:question.id},body:'It includes everyone.',interaction:{mode:'inquiry',options:['answer']}});
+ const event=(await api(a,'/api/activity')).items.find(item=>item.recordId===answer.id);
+ await page.setViewportSize({width:375,height:755});
+ await page.goto(origin+'/#library=maps&layout=outline');
+ await page.locator('#activity-open').waitFor();await openInbox();
+ await card(event.id).getByRole('button',{name:'Open activity'}).press('Enter');
+ await activity.waitFor({state:'hidden'});await idle();
+ const panel=page.locator('#outline-comparison .discussion-popover');
+ assert.match(await panel.innerText(),/Why does this matter\?/);
+ assert.match(await panel.innerText(),/It includes everyone/);
+ await page.evaluate(()=>new Promise(requestAnimationFrame)); // Panel reveal scrolls on the next frame.
+ assert(await panel.locator('header button').evaluate(el=>{
+   const r=el.getBoundingClientRect();
+   return document.activeElement===el&&r.top>=0&&r.bottom<=innerHeight;
+ }),'Opening Activity must bring the selected answer into view with keyboard focus');
+ assert(await panel.getByText(answer.body,{exact:true}).evaluate(el=>{
+   const r=el.getBoundingClientRect();return r.height>0&&r.top>=0&&r.bottom<=innerHeight;
+ }),'A short response should be visible without scrolling past the search filters');
+ assert.equal(await readState(event.id),true);
+ await page.setViewportSize({width:1400,height:960});
  // A draft started after Open was sent must still win over its held response.
  await api(a,'/api/activity/read',{ids:[replyEvent.id],read:false});await page.goto(mapURL('outline'));await page.locator('#outline-map').waitFor();await openInbox();holdOpen=true;await card(replyEvent.id).getByRole('button',{name:'Open activity',exact:true}).click();for(let n=0;n<100&&!openWaiting;n++)await new Promise(r=>setTimeout(r,20));assert(openWaiting);await activity.getByRole('button',{name:'Close',exact:true}).click();await addChild();holdOpen=false;openRelease();await idle();assert.equal(await page.locator('#child-title').inputValue(),'Keep this unfinished child');assert.equal(await readState(replyEvent.id),false);assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('map'),refs.Alice.mapId);await page.locator('#cancel-child').click();
  // The list was authorized for Alice; replacing the cookie with Bob before Open

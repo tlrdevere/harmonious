@@ -104,7 +104,12 @@ function syncCards(){
   $('all').disabled=result.positions.size===renderNodes().length;
   $('next').disabled=![...result.positions.keys()].some(id=>result.children.get(id).length&&!expanded.has(id));
   $('collapse').disabled=result.positions.size===3;
-  document.querySelector('.canvas-hint').hidden=result.positions.size!==3;
+  // A collapsed tree and an empty map both show only the three frames.
+  // The numbered + expands a branch. On an empty frame + adds a child.
+  const empty=nodes.length===roots.length;
+  $('canvas-add-hint').hidden=!empty||!workspaceController.canEditMap(workspaceController.activeMap());
+  $('canvas-expand-hint').hidden=empty;
+  document.querySelector('.canvas-hint').hidden=result.positions.size!==roots.length;
   topicFocus.apply();
   if(selected){renderConnections();$('shared-node-note').textContent=workspaceController.sharedNodeNote(nodeById(selected));$('shared-node-note').hidden=!nodeById(selected)?.ideaId;}
 }

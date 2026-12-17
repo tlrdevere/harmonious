@@ -160,7 +160,18 @@ export class ActivityUI{
  }
  async openItem(item){
   if(!this.eligible()||this.inflight||this.mutating)return;const epoch=this.epoch,identity=this.identity();this.mutating=true;this.renderBusy();let opened=false,unavailable=false;
-  try{opened=await this.a.openActivity(item.id);if(!this.valid(epoch,identity))return;if(opened)this.close({restore:false});else this.error='Activity was not opened. Your current work and unread status are unchanged.';}
+  try{
+   opened=await this.a.openActivity(item.id);if(!this.valid(epoch,identity))return;
+   if(opened){
+    this.close({restore:false});
+    // The modal kept the destination inert and the comparison may still
+    // be hidden. Mount it before focusing the selected conversation.
+    if(this.c.mode==='compare'&&!this.c.discussion.host.hidden){
+     this.c.presentation?.refresh();
+     this.c.discussion.interactions.showPanel(true);
+    }
+   }else this.error='Activity was not opened. Your current work and unread status are unchanged.';
+  }
   catch(error){if(this.valid(epoch,identity)){if(error.status===404||error.status===403){unavailable=true;this.items=this.items.filter(record=>record.id!==item.id);this.snapshots.delete(item.id);this.error='This activity is no longer available.';}else if(error.status===401)this.clearUnavailable('Your session needs attention. Sign in again to read activity.');else this.error=error.message;}}
   finally{if(this.valid(epoch,identity)){this.mutating=false;this.render();}}
   if(opened&&this.valid(epoch,identity)){await this.setRead([item],true);if(this.error)this.c.message('Activity opened, but its read status could not be updated. Use Activity to retry.');}

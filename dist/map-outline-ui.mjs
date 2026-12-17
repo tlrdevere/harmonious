@@ -158,7 +158,9 @@ export class MapOutlineUI{
    return pathOpen;
   });
   const count=visible.length-(query&&chosen&&!matches(chosen)?1:0);
-  const status=`${count} ${count===1?'node':'nodes'} ${query?'matching your search':'in this outline'}${topic?.active?' · Other topic branches are excluded by focus.':''}`;
+  const emptyEditor=this.kind==='map'&&!selected&&!query&&!topic?.active&&rows.length===projection.frames.length&&this.c.canEditMap(map);
+  const status=emptyEditor?'To add an idea, choose “Add child node” under a frame.':
+   `${count} ${count===1?'node':'nodes'} ${query?'matching your search':'in this outline'}${topic?.active?' · Other topic branches are excluded by focus.':''}`;
   if(this.status.textContent!==status)this.status.textContent=status;
   if(topic?.active)this.list.append(mapOutlineButton('Clear focus',()=>{this.revealed=null;topic.set([]);this.render(true);this.search.focus();}));
   if(chosen&&query&&!matches(chosen))this.list.append(mapOutlineButton('Show selected node (clear search)',()=>{this.search.value=this.state.query='';this.reveal(selected);}));

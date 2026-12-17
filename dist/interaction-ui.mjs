@@ -5,7 +5,7 @@ import {validateWorkspace} from './workspace.mjs';
 import {synchronizeIdeas} from './adoption.mjs';
 import {questionnaireNodeSummary} from './questionnaire-model.mjs';
 import {stableJSON} from './account-model.mjs';
-import {interactionContext,InteractionNodesUI,referencePreview,messageAudience} from './interaction-nodes-ui.mjs';
+import {interactionContext,InteractionNodesUI,referencePreview,messageAudience,hasPrivateSource} from './interaction-nodes-ui.mjs';
 import {InteractionApplicationUI} from './interaction-application-ui.mjs';
 import {interactionPresentation,conversationThreads} from './interaction-presentation.mjs';
 
@@ -29,6 +29,14 @@ export class InteractionUI{
     if(ordinary&&!own){
       const actions=interactionActions(d.mode()).filter(action=>action.id!=='dispute'||interactionOptions(ws,target,'dispute').length>0);
       d.actionGroup({compare:'Your position',inquiry:'Ask or offer',argument:'Critique'}[d.mode()],actions.map(action=>interactionButton(action.label,()=>this.compose(action.id))));
+      if(d.mode()==='compare'&&target.type==='node'){
+        // Use the same mode switch as the toolbar, retaining this exact
+        // source even when two questionnaire items have the same wording.
+        d.actionGroup('Inquiry',[interactionButton('Ask a question',()=>{
+          d.reasoning.setFocus('inquiry');
+          this.showPanel(true);
+        })]);
+      }
       if(d.mode()==='argument'&&!actions.length)d.host.append(interactionEl('p','This is an organizational connection. Select a node or a typed reasoning connection to dispute.','field-help'));
     }
     if(own&&target.type==='node'&&ordinary){
@@ -159,10 +167,12 @@ export class InteractionUI{
     // Keyboard users can tab directly into a response. Associate the
     // original node and addressed contribution with that first group.
     // Refer to the visible text so withdrawing access also removes it.
-    const context=[...box.querySelectorAll(':scope > strong,.interaction-addressed > small,.interaction-addressed > p,.interaction-addressed summary')];
+    const context=[...box.querySelectorAll(':scope > small,:scope > strong,.interaction-addressed > small,.interaction-addressed > p,.interaction-addressed summary')];
     const first=form.querySelector('fieldset')||comment;
     if(context.length)first.setAttribute('aria-describedby',context.map((el,i)=>el.id='interaction-context-'+i).join(' '));
-    const label=old?'Save changes':continuation?'Send reply':action==='respond'?'Send response':mode==='compare'?'Record position':'Send '+(action==='dispute'?'dispute':action==='offer_reason'?'offer':action==='propose_alternative'?'proposal':'request');
+    const label=old?'Save changes':mode==='compare'?'Record position':
+      hasPrivateSource(d)?'Save for myself':continuation?'Send reply':action==='respond'?'Send response':
+      'Send '+(action==='dispute'?'dispute':action==='offer_reason'?'offer':action==='propose_alternative'?'proposal':'request');
     const submit=interactionButton(label,null,'primary');
     const nodes=new InteractionNodesUI(d,form,old?.interaction.reference?.target,creating=>{
       submit.textContent=creating?label+(this.c.accountMode?' and add shared node':' and add node'):label;

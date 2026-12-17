@@ -4,7 +4,7 @@ import {interactionReferenceChoices} from './interaction-grammar.mjs';
 import {interactionPresentation} from './interaction-presentation.mjs';
 import {questionnaireNodeSummary} from './questionnaire-model.mjs';
 import {stableJSON} from './account-model.mjs';
-import {RELATION_TYPES} from './model.mjs';
+import {RELATION_TYPES,frameOf} from './model.mjs';
 import {startComparisonThread} from './workspace.mjs';
 
 const frames={status:'Status Quo',action:'Transformative Action',goal:'Goal State'};
@@ -30,7 +30,9 @@ export function interactionContext(d,target,{record,replyTo,dispute=false}={}){
   box.setAttribute('aria-label','Conversation context');
   if(!source){box.append(el('p','Original source unavailable','review-warning'));return {box,anchor:null};}
   const edge=anchor.type==='edge',type=edge?RELATION_TYPES[source.item.type]?.label||'Connection':'Worldview node';
-  box.append(el('small',type+' · '+d.name(source.map.ownerId)+' · '+source.map.name),el('strong',source.label));
+  // Two questionnaire items can have the same wording in different frames.
+  const frame=!edge&&frames[frameOf(source.map.nodes,source.item.id)];
+  box.append(el('small',[type,d.name(source.map.ownerId),source.map.name,frame].filter(Boolean).join(' · ')),el('strong',source.label));
   const summary=edge?source.item.note:questionnaireNodeSummary(source.item);
   wording(box,summary,dispute&&!edge?'disputed-node-description':'');
   if(target.type==='entry'||target.type==='inference'){
@@ -106,6 +108,10 @@ function pickerChoices(d){
   return interactionReferenceChoices(preview,pair.id);
 }
 
+export function hasPrivateSource(d,maps=comparisonMaps(d,d.c.workspace)){
+  return d.c.accountMode&&!d.c.fileMode&&maps.some(map=>map?.visibility!=='shared');
+}
+
 export function messageAudience(d){
   if(d.c.fileMode)return 'This comparison and its messages stay in the workspace file. Anyone with the file can read them.';
   if(!d.c.accountMode)return 'The message stays in this workspace with the comparison.';
@@ -113,7 +119,7 @@ export function messageAudience(d){
   if(!maps.every(Boolean)||other&&other.visibility!=='shared')return 'Access to this comparison depends on both maps.';
   if(!other)return 'Only you can read this comparison.';
   const name=d.name(other.ownerId);
-  if(maps.some(m=>m.visibility!=='shared'))return 'Only you can read this comparison while your map is private. If you share it later, '+name+' can read earlier messages too.';
+  if(hasPrivateSource(d,maps))return 'Only you can read this comparison while your map is private. If you share it later, '+name+' can read earlier messages too.';
   return 'Only you and '+name+' can read messages in this comparison.';
 }
 

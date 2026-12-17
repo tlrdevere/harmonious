@@ -337,6 +337,7 @@ export class AccountWorkspace{
     accountUI('account-use-code').disabled=locked||this.sending||!!pending||challengeNeeded||!accountUI('account-email').validity.valid;
     accountUI('account-send').disabled=locked||this.sending||wait>0||challengeNeeded;
     accountText('account-send',signup?'Email me an account code':'Email me a sign-in code');
+    accountText('account-verify',signup?'Verify code and continue':'Verify code and sign in');
     accountUI('account-resend').disabled=locked||this.sending||!pending||wait>0||challengeNeeded;
     accountUI('account-verify').disabled=locked||this.sending||!pending||verifyWait>0;accountUI('account-change-email').disabled=locked;
     accountText('account-code-destination',pending?'Enter the code sent to '+pending.email+'.':'');

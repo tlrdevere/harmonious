@@ -11,7 +11,10 @@
 <div id="viewport" tabindex="0" aria-label="Interactive worldview map" aria-describedby="map-controls-help" role="region">
 <span id="map-controls-help" class="visually-hidden">Pan with arrow keys or drag empty space. Zoom with plus and minus, the zoom controls or the mouse wheel. Press F to fit the map. On a node, press Enter for actions.</span>
 <div id="world"><svg id="connections" aria-label="Map branches"></svg><svg id="relationships" aria-label="Additional map connections"></svg><div id="cards"></div></div>
-<div class="canvas-hint">Start with a frame’s <strong>＋</strong> to explore its branches.</div>
+<div class="canvas-hint">
+  <span id="canvas-add-hint" hidden>Choose <strong>＋</strong> on a frame to add an idea.</span>
+  <span id="canvas-expand-hint">Start with a frame’s <strong>＋</strong> to explore its branches.</span>
+</div>
 <div class="legend"><span><i class="frame-status"></i>Status Quo</span><span><i class="frame-action"></i>Transformative Action</span><span><i class="frame-goal"></i>Goal State</span></div>
 <div class="viewport-controls"><button id="minus" aria-label="Zoom out">−</button><button id="zoom" title="Reset zoom to 100%">100%</button><button id="plus" aria-label="Zoom in">＋</button><span class="divider"></span><button id="fit">Fit map</button></div>
 </div><footer><span>Drag the canvas to pan · Scroll to zoom · Select a node to edit</span><span id="depth-note">3 radial frames · One parent per node</span></footer>
