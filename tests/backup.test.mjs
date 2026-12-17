@@ -12,9 +12,11 @@ const schema=await migrations();
 const tables=['records','generation','activity_events','activity_recipients','activity_mutes','facilitation_audit',
   'facilitation_operations','facilitation_grants','facilitation_drafts'].map(t=>'public.harmonious_'+t);
 const counters=tables.filter(t=>t.endsWith('_events')||t.endsWith('_audit'));
+const communityTables=['public.harmonious_communities','public.harmonious_community_memberships','public.harmonious_community_maps'];
 function model(applied){
   const current=[...tables];
   if(applied.some(m=>m.name==='member_blocks'))current.push('public.harmonious_blocks');
+  if(applied.some(m=>m.name==='community_maps'))current.push(...communityTables);
   const all=[...current,'auth.users','auth.identities'];
   if(applied.some(m=>m.name==='member_reports'))current.push('public.harmonious_reports');
   return {server:'170011',snapshot:'00000003-0000001B-1',authSupported:true,
@@ -31,10 +33,13 @@ for(let end=22;end<=schema.length;end++){
   const prefix=schema.slice(0,end),{stats}=model(prefix);
   assert.deepEqual(await validateManifest({...meta,schema:prefix,stats},{source,label}),prefix);
 }
-// A snapshot from the current schema must cover safety records. Older
+// A snapshot from the current schema must cover safety and community records. Older
 // recovery points must never grow new tables when opened in this checkout.
 await assert.rejects(validateManifest({...meta,stats:state.stats},{source,label}),/inventory/);
 await assert.rejects(validateManifest({...meta,schema:schema.slice(0,22)},{source,label}),/inventory/);
+const beforeCommunities=schema.slice(0,schema.findIndex(m=>m.name==='community_maps'));
+await assert.rejects(validateManifest({...meta,stats:model(beforeCommunities).stats},{source,label}),/inventory/);
+await assert.rejects(validateManifest({...meta,schema:beforeCommunities},{source,label}),/inventory/);
 for(const changed of [{source:'drill'},{label:'other'},{schema:schema.slice(0,21)},{schema:schema.toReversed()},
   {schema:[{...schema[0],sql:'select 1;'},...schema.slice(1)]},{server:'160004'},{stats:{...state.stats,tables:{}}}]){
   await assert.rejects(validateManifest({...meta,...changed},{source,label}));
@@ -60,7 +65,7 @@ if(process.getuid){
               if(!sql.includes('rows_to_hash'))return console.log(JSON.stringify(${JSON.stringify(row)}));
               const data=${JSON.stringify(stats)};
               if(sql.includes('rollback;'))process.exit(1);
-              for(const table of ['public.harmonious_blocks','public.harmonious_reports']){
+              for(const table of ['public.harmonious_blocks','public.harmonious_reports',...${JSON.stringify(communityTables)}]){
                 if(sql.includes('from '+table+' r)')!==Object.hasOwn(data.tables,table))process.exit(1);
               }
               console.log(JSON.stringify(data));
@@ -138,6 +143,7 @@ if(process.getuid){
     const upgraded=await capture(latest);
     const checked=await verifyBackup({backupFile:upgraded.backupFile,keyFile});
     assert.deepEqual(checked.metadata.stats.tables,latest.stats.tables);
+    for(const table of communityTables)assert(checked.metadata.stats.tables[table]);
     assert(checked.metadata.stats.tables['public.harmonious_blocks']);
     assert(!checked.metadata.stats.tables['public.harmonious_reports']);
   }finally{await rm(root,{recursive:true,force:true});}

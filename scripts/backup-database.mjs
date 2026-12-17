@@ -17,6 +17,8 @@ const baselineTables=['generation','records','facilitation_grants','facilitation
 function inventory(schema){
   const publicTables=[...baselineTables];
   if(schema.some(m=>m.name==='member_blocks'))publicTables.push('public.harmonious_blocks');
+  if(schema.some(m=>m.name==='community_maps'))publicTables.push(
+    'public.harmonious_communities','public.harmonious_community_memberships','public.harmonious_community_maps');
   const tables=[...publicTables,'auth.users','auth.identities'];
   // Check that the queue and its protections exist but never archive its
   // evidence. Otherwise an old restore could resurrect a resolved report.
@@ -186,20 +188,25 @@ export async function prepareDatabase(db,schema,{empty=false}={}){
 }
 
 // A data-only restore suppresses triggers, including foreign keys. Check all
-// actual key pairs explicitly, including optional references with nulls.
+// actual key pairs explicitly. A map's community and membership must match
+// the same parent row. MATCH SIMPLE skips a reference with any null column.
 const checks=({tables,publicTables,reports})=>`
   do $$
   declare fk record; invalid boolean;
   begin
     ${reports?"if exists(select from public.harmonious_reports) then raise exception 'Restored report queue is not empty'; end if;":''}
-    for fk in select c.conrelid::regclass child,c.confrelid::regclass parent,c.conkey,ca.attname child_col,pa.attname parent_col
-      from pg_constraint c join pg_attribute ca on ca.attrelid=c.conrelid and ca.attnum=c.conkey[1]
-      join pg_attribute pa on pa.attrelid=c.confrelid and pa.attnum=c.confkey[1]
+    for fk in select c.conrelid::regclass child,c.confrelid::regclass parent,c.confmatchtype,
+        string_agg(format('c.%I is not null',ca.attname),' and ') present,
+        string_agg(format('c.%I=p.%I',ca.attname,pa.attname),' and ') matches
+      from pg_constraint c cross join lateral unnest(c.conkey,c.confkey) k(child_col,parent_col)
+      join pg_attribute ca on ca.attrelid=c.conrelid and ca.attnum=k.child_col
+      join pg_attribute pa on pa.attrelid=c.confrelid and pa.attnum=k.parent_col
       where c.contype='f' and c.conrelid in (${tables.map(t=>`'${t}'::regclass`).join(',')})
+      group by c.oid,c.conrelid,c.confrelid,c.confmatchtype
     loop
-      if cardinality(fk.conkey)<>1 then raise exception 'Unexpected compound key'; end if;
-      execute format('select exists(select 1 from %s c left join %s p on c.%I=p.%I where c.%I is not null and p.%I is null)',
-        fk.child,fk.parent,fk.child_col,fk.parent_col,fk.child_col,fk.parent_col) into invalid;
+      if fk.confmatchtype<>'s' then raise exception 'Unexpected foreign key match type'; end if;
+      execute format('select exists(select 1 from %s c where %s and not exists(select 1 from %s p where %s))',
+        fk.child,fk.present,fk.parent,fk.matches) into invalid;
       if invalid then raise exception 'Orphaned reference'; end if;
     end loop;
     if exists(select 1 from pg_class where oid in (${publicTables.map(t=>`'${t}'::regclass`).join(',')})

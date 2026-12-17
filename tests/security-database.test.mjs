@@ -17,11 +17,12 @@ const rows=async sql=>(await db.query(sql)).rows;
 const objects=`relnamespace='public'::regnamespace and starts_with(relname,'harmonious_')`;
 const browserRoles="(values ('anon'::name),('authenticated'::name)) roles(who)";
 
-// Only the nine reviewed upgrades between Worker 73 and Phase 4 are
-// schema-only. Catch even an accidental write that matches zero rows.
+// The nine Phase 4 upgrades and Phase 5A are schema-only.
+// Catch even an accidental write that matches zero rows.
 // These triggers exist in the disposable test database during DDL only.
-const protectedTables=[...originalTables,'auth.users','auth.identities'];
 async function checkSchemaOnlyUpgrade(migration,first){
+  // Include every existing table at this step, including blocks and reports.
+  const protectedTables=[...Object.keys(tableRights).map(name=>'public.harmonious_'+name),'auth.users','auth.identities'];
   await db.exec('begin');
   try{
     await db.exec(`create function public.fixture_reject_write() returns trigger language plpgsql as $$
@@ -29,8 +30,8 @@ async function checkSchemaOnlyUpgrade(migration,first){
       ${protectedTables.map(table=>`create trigger fixture_no_write
         before insert or update or delete or truncate on ${table}
         for each statement execute function public.fixture_reject_write();`).join('\n')}`);
-    if(first){
-      for(const table of ['public.harmonious_records','auth.users']){
+    if(first||migration.name==='community_maps'){
+      for(const table of protectedTables){
         await db.exec('savepoint probe');
         await assert.rejects(db.exec('delete from '+table+' where false'),/Unexpected write during upgrade/);
         await db.exec('rollback to probe; release savepoint probe');
@@ -70,6 +71,21 @@ async function checkPermissions(stage){
     where attrelid='public.harmonious_activity_recipients'::regclass and attnum>0 and not attisdropped
       and has_column_privilege('service_role',attrelid,attnum,'UPDATE') order by attname`);
   assert.deepEqual(fields.map(f=>f.attname),['read_at','suppressed'],stage);
+  if(tableRights.community_maps){
+    const communityFields=await rows(`
+      select t.relname,
+        array_agg(attname::text order by attname) filter(where has_column_privilege('service_role',t.oid,attnum,'UPDATE')) updates,
+        has_any_column_privilege('service_role',t.oid,'INSERT') inserts,
+        has_any_column_privilege('service_role',t.oid,'REFERENCES') refs
+      from pg_class t join pg_attribute a on a.attrelid=t.oid and a.attnum>0 and not a.attisdropped
+      where t.relnamespace='public'::regnamespace and t.relkind='r' and starts_with(t.relname,'harmonious_communit')
+      group by t.oid,t.relname order by t.relname`);
+    assert.deepEqual(communityFields,[
+      {relname:'harmonious_communities',updates:['revision'],inserts:false,refs:false},
+      {relname:'harmonious_community_maps',updates:['content','revision','visibility'],inserts:true,refs:false},
+      {relname:'harmonious_community_memberships',updates:['permission_revision'],inserts:false,refs:false}
+    ],stage);
+  }
   const identity=await rows(`
     select attname from pg_attribute where attrelid='auth.users'::regclass and attnum>0
       and has_column_privilege('service_role',attrelid,attnum,'SELECT')`);
@@ -110,6 +126,8 @@ try{
   assert(schema.some(m=>m.name==='sequence_permissions'));
   const end=schema.findIndex(m=>m.name==='service_table_permissions');
   assert.equal(end-start,9);
+  const community=schema.findIndex(m=>m.name==='community_maps');
+  assert.equal(community,end+1);
   for(const [index,m] of schema.entries()){
     if(m.name==='member_blocks'){
       // New safety tables should also be private when a host grants wide
@@ -129,12 +147,15 @@ try{
           'recipient_id','UPDATE') as change_recipient`);
       assert(before.truncate_records&&before.change_recipient);
     }
-    if(index>start && index<=end)await checkSchemaOnlyUpgrade(m,index===start+1);
+    if(index>start && index<=community)await checkSchemaOnlyUpgrade(m,index===start+1);
     else await db.exec(m.sql);
     if(m.name==='member_blocks')tableRights.blocks='DELETE INSERT SELECT';
     if(m.name==='member_reports')tableRights.reports='DELETE INSERT SELECT';
+    if(index===community)Object.assign(tableRights,{
+      communities:'SELECT',community_memberships:'SELECT',community_maps:'INSERT SELECT'
+    });
     if(index>=start)functions=await checkPermissions(m.name);
-    if(index===start||m.name==='member_blocks'||m.name==='member_reports'){
+    if(index===start||m.name==='member_blocks'||m.name==='member_reports'||index===community){
       // Exercise the restore checker on each supported table layout without
       // opening a database connection or creating an actual backup.
       const sandbox={async sql(sql){
@@ -146,7 +167,8 @@ try{
       const applied=schema.slice(0,index+1);
       const snapshot=await checkedSnapshotStats(sandbox,applied);
       const archived=Object.keys(tableRights).filter(table=>table!=='reports');
-      assert.equal(Object.keys(snapshot.tables).length,archived.length+2);
+      assert.deepEqual(Object.keys(snapshot.tables).sort(),
+        [...archived.map(table=>'public.harmonious_'+table),'auth.users','auth.identities'].sort());
       if(m.name==='member_reports'){
         const people=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
         await db.query('insert into auth.users(id) values($1),($2),($3)',people);
@@ -156,10 +178,30 @@ try{
         await db.query('delete from auth.users where id in ($1,$2,$3)',people);
         await checkedSnapshotStats(sandbox,applied); // Auth FK removed the evidence.
       }
+      if(index===community){
+        // Both memberships and both communities exist. A data-only restore
+        // with triggers disabled must still detect a mismatched pair.
+        const actor=crypto.randomUUID(),oak=crypto.randomUUID(),river=crypto.randomUUID();
+        const first=crypto.randomUUID(),second=crypto.randomUUID();
+        await db.query('insert into auth.users(id) values($1)',[actor]);
+        await db.query("insert into harmonious_communities(id,name) values($1,'Oak'),($2,'River')",[oak,river]);
+        await db.query(`insert into harmonious_community_memberships(id,community_id,account_id,role)
+          values($1,$2,$5,'owner'),($3,$4,$5,'owner')`,[first,oak,second,river,actor]);
+        const content={name:'Fictional map',nodes:[{id:crypto.randomUUID(),frame:'status',title:'Fictional claim'}]};
+        await db.query(`insert into harmonious_community_maps(id,community_id,membership_id,visibility,content)
+          values(gen_random_uuid(),$1,$2,'private',$3)`,[oak,first,JSON.stringify(content)]);
+        await checkedSnapshotStats(sandbox,applied);
+        const crossed={sql:sql=>sandbox.sql(`set local session_replication_role=replica;
+          update harmonious_community_maps set membership_id='${second}' where community_id='${oak}';
+          set local session_replication_role=origin;`+sql)};
+        await assert.rejects(checkedSnapshotStats(crossed,applied),/Orphaned reference/);
+        await checkedSnapshotStats(sandbox,applied); // The corruption rolled back.
+      }
     }
   }
   for(const name of ['snapshot','commit','activity','facilitate','account_snapshot','activity_snapshot',
-    'facilitation_snapshot','profile_names','commit_independent','block','block_state','report','can_review','purge_reports']){
+    'facilitation_snapshot','profile_names','commit_independent','block','block_state','report','can_review','purge_reports',
+    'community_maps','community_commit']){
     assert(functions.has('harmonious_'+name),name);
   }
 }finally{await db.close();}

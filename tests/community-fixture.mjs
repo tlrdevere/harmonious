@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import {fixture,alice,bob,organizer,outsider} from './facilitation-fixture.mjs';
+import {SupabaseStore} from '../worker/supabase-store.mjs';
+
+// Only the HTTP transport to PostgREST is replaced. The production store
+// sends its actual RPC names, parameters and JSON to a migrated database.
+export async function communityFixture(){
+  const f=await fixture(),{db,env}=f;
+  const dual=organizer;
+  const oak=crypto.randomUUID(),river=crypto.randomUUID();
+  env.COMMUNITY_MAPS='enabled';
+  await db.exec('reset role');
+  try{
+    await db.query("insert into harmonious_communities(id,name) values ($1,'Oak Street'),($2,'River Club')",[oak,river]);
+    for(const [space,owner] of [[oak,alice],[river,bob]]){
+      await db.query(`insert into harmonious_community_memberships(community_id,account_id,role)
+        values ($1,$2,'owner'),($1,$3,'member')`,[space,owner.id,dual.id]);
+    }
+  }finally{await db.exec('set role service_role');}
+
+  const calls=[];
+  const store=new SupabaseStore(env,async(url,{headers,body,method})=>{
+    assert.equal(method,'POST');
+    assert.equal(headers.apikey,env.SUPABASE_SECRET_KEY);
+    const rpc=new URL(url).pathname.split('/').at(-1);
+    const args=JSON.parse(body);
+    calls.push(rpc);
+    const read=rpc==='harmonious_community_maps';
+    assert(read||rpc==='harmonious_community_commit','Unexpected call to '+rpc);
+    const keys=['p_actor','p_community',...(read?['p_after']:[]),'p_membership','p_permission_revision',...(read?[]:['p_changes'])];
+    assert.deepEqual(Object.keys(args).sort(),[...keys].sort());
+    const params=keys.map((key,i)=>key+'=> $'+(i+1)).join(',');
+    try{
+      const result=await db.query('select public.'+rpc+'('+params+') as data',
+        keys.map(k=>k==='p_changes'?JSON.stringify(args[k]):args[k]));
+      return Response.json(result.rows[0].data);
+    }catch(error){
+      if(!/^PT(400|403|404|409)$/.test(error.code))throw error;
+      return Response.json({code:error.code,message:error.message},{status:Number(error.code.slice(2))});
+    }
+  });
+  return {...f,beta:f.store,store,oak,river,dual,alice,bob,outsider,calls};
+}

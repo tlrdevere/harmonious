@@ -33,6 +33,12 @@ export class SupabaseStore{
     const response=await this.fetcher(`${this.env.SUPABASE_URL}/rest/v1/rpc/${name}`,{method:'POST',headers:{apikey:this.env.SUPABASE_SECRET_KEY,'content-type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(15000)});
     const result=await response.json();
     if(!response.ok){
+      if(name==='harmonious_community_maps'||name==='harmonious_community_commit'){
+        if(response.status===404&&result?.code==='PT404')throw new AccountError('This community item is unavailable.',404);
+        if(response.status===409)throw new AccountError('This map changed. Reopen it before saving.',409);
+        if(response.status===400)throw new AccountError('Check the community map request.',400);
+        throw new AccountError('Community maps are temporarily unavailable.',503);
+      }
       const denied=['harmonious_block','harmonious_report'].includes(name)
         ?'This safety action is unavailable. Refresh your maps and try again.'
         :'Facilitation permission ended or changed.';
@@ -40,6 +46,14 @@ export class SupabaseStore{
       error.snapshotChanged=result.message==='snapshot_changed';throw error;
     }
     return result;
+  }
+  communityMaps(actorId,communityId,cursor){
+    return this.rpc('harmonious_community_maps',{p_actor:actorId,p_community:communityId,p_after:cursor?.after??null,
+      p_membership:cursor?.membershipId??null,p_permission_revision:cursor?.permissionRevision??null});
+  }
+  commitCommunityMaps(actorId,communityId,{membershipId,permissionRevision,changes}){
+    return this.rpc('harmonious_community_commit',{p_actor:actorId,p_community:communityId,p_membership:membershipId,
+      p_permission_revision:permissionRevision,p_changes:changes});
   }
   block(actorId,targetId,blocked){
     return this.rpc('harmonious_block',{p_actor:actorId,p_target:targetId,p_blocked:blocked});

@@ -9,11 +9,16 @@ import {synchronizeIdeas} from '../dist/adoption.mjs';
 export {alice,bob};
 export const organizer={id:'33333333-3333-4333-8333-333333333333',name:'Taylor'},outsider={id:'44444444-4444-4444-8444-444444444444',name:'Outside'};
 export const caps='comparison-reasoning-v1,comparison-adoption-v1,comparison-premise-v1,comparison-reflection-v1,interaction-grammar-v4,counterpart-integrity-v1,argument-categories-v1,argument-replies-v1,argument-dialogue-v1,argument-placement-v1,argument-standstill-v1,facilitation-v1';
-export async function fixture(){
+export async function fixture({throughMigration}={}){
  const db=new PGlite(),env={APP_ORIGIN:'https://harmonious.example',SUPABASE_URL:'https://project.supabase.co',SUPABASE_PUBLISHABLE_KEY:'public-test',SUPABASE_SECRET_KEY:'server-test',TEST_ACCOUNT_ADMIN_ID:organizer.id,SIGNUP_MODE:'public'};
  await db.exec('create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);');
  for(const a of [alice,bob,organizer,outsider])await db.query('insert into auth.users values($1)',[a.id]);
- for(const f of (await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')).sort())await db.exec(await readFile('supabase/migrations/'+f,'utf8'));
+ const migrations=(await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')).sort();
+ if(throughMigration&&!migrations.includes(throughMigration))throw Error('Unknown fixture migration: '+throughMigration);
+ for(const f of migrations){
+   await db.exec(await readFile('supabase/migrations/'+f,'utf8'));
+   if(f===throughMigration)break;
+ }
  await db.exec('set role service_role');
  const call=async(sql,args=[])=>{try{return(await db.query(sql,args)).rows[0].data;}catch(e){const error=new AccountError(e.message,e.code==='PT403'?403:e.code==='PT409'?409:400);error.snapshotChanged=e.message==='snapshot_changed';throw error;}};
  const store={
