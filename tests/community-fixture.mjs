@@ -18,26 +18,33 @@ export async function communityFixture(){
     }
   }finally{await db.exec('set role service_role');}
 
-  const calls=[];
+  return {...f,beta:f.store,...communityTransport(db,env),oak,river,dual,alice,bob,outsider};
+}
+
+export function communityTransport(db,env){
+  const calls=[],inputs=[];
   const store=new SupabaseStore(env,async(url,{headers,body,method})=>{
     assert.equal(method,'POST');
     assert.equal(headers.apikey,env.SUPABASE_SECRET_KEY);
     const rpc=new URL(url).pathname.split('/').at(-1);
     const args=JSON.parse(body);
     calls.push(rpc);
+    inputs.push(args);
     const read=rpc==='harmonious_community_maps';
-    assert(read||rpc==='harmonious_community_commit','Unexpected call to '+rpc);
-    const keys=['p_actor','p_community',...(read?['p_after']:[]),'p_membership','p_permission_revision',...(read?[]:['p_changes'])];
+    const membership=rpc==='harmonious_community_membership';
+    assert(read||membership||rpc==='harmonious_community_commit','Unexpected call to '+rpc);
+    const keys=membership?['p_actor','p_command','p_input']:
+      ['p_actor','p_community',...(read?['p_after']:[]),'p_membership','p_permission_revision',...(read?[]:['p_changes'])];
     assert.deepEqual(Object.keys(args).sort(),[...keys].sort());
     const params=keys.map((key,i)=>key+'=> $'+(i+1)).join(',');
     try{
       const result=await db.query('select public.'+rpc+'('+params+') as data',
-        keys.map(k=>k==='p_changes'?JSON.stringify(args[k]):args[k]));
+        keys.map(k=>k==='p_changes'||k==='p_input'?JSON.stringify(args[k]):args[k]));
       return Response.json(result.rows[0].data);
     }catch(error){
       if(!/^PT(400|403|404|409)$/.test(error.code))throw error;
       return Response.json({code:error.code,message:error.message},{status:Number(error.code.slice(2))});
     }
   });
-  return {...f,beta:f.store,store,oak,river,dual,alice,bob,outsider,calls};
+  return {store,calls,inputs};
 }

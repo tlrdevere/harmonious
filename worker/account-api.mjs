@@ -1,5 +1,6 @@
 import {handleSafety,safetySettings} from './member-safety.mjs';
 import {handleCommunityMaps} from './community-api.mjs';
+import {handleMembership,membershipEnabled} from './community-membership.mjs';
 import {FacilitationAPI} from './facilitation-api.mjs';
 import {handleActivity} from './activity-api.mjs';
 import {AccountError,checkBlockChanges,checkLegacyCapacity,initialAccountChanges,projectAccountWorkspace,validateAccountChanges} from './account-policy.mjs';
@@ -179,10 +180,13 @@ export async function handleAccountAPI(request,env,dependencies={}){
       return accountResponse({
         actor:actor?{id:actor.id,name:actor.name}:null,...(actor?.testAccount?{testAccount:true}:{}),
         ...(actor&&store.block&&store.report?{safety:safetySettings(env,actor)}:{}),
+        ...(membershipEnabled(env,actor)?{communities:true}:{}),
         canManageTestAccounts:canManageTestAccounts(env,actor),configured:true,signup:accountSignupConfiguration(env)
       },200,cookies);
     }
     if(!session.actor)throw new AccountError('Sign in to open your maps.',401);
+    if(path==='/api/communities'||/^\/api\/communities\/[^/]+$/.test(path))
+      return accountResponse(await handleMembership(request,env,session.actor,store,declared),200,cookies);
     if(path.startsWith('/api/communities/'))
       return accountResponse(await handleCommunityMaps(request,env,session.actor,store,declared),200,cookies);
     const participant=request.headers.get('X-Harmonious-Participant'),grantVersion=Number(request.headers.get('X-Harmonious-Grant-Version'));

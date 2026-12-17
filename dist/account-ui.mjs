@@ -1,4 +1,5 @@
 import {HomeUI,betaSignupNotice} from './home-ui.mjs';
+import {installCommunities} from './communities-ui.mjs';
 import {installMemberSafety} from './member-safety-ui.mjs';
 import {installAccountAccess} from './account-access-ui.mjs';
 import {installSharingReview} from './sharing-review-ui.mjs';
@@ -105,6 +106,7 @@ export class AccountWorkspace{
     this.safety=installMemberSafety(this,menu);
     installAccountAccess(this,menu);
     installSharingReview(this,menu);
+    this.communities=installCommunities(this,menu);
     this.home=new HomeUI(this,panel);
     this.renderAuth();
     const rename=document.createElement('button');rename.id='change-display-name';rename.type='button';rename.textContent='Change display name';controls.querySelector('.account-menu-content').prepend(rename);
@@ -189,7 +191,8 @@ export class AccountWorkspace{
   async request(path,body,method='POST'){
     const epoch=this.facilitator?.epoch,context=this.facilitator?.context,delegated=context&&(path==='/api/workspace'||path==='/api/comparisons');
     if(context&&path==='/api/workspace'&&body!==undefined)throw Error('Review this contribution before publishing it for the participant.');
-    const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1, questionnaire-v1, '+LARGE_LIBRARY_CAPABILITY+', '+LARGE_ROSTER_CAPABILITY+', '+SCOPED_RECORDS_CAPABILITY,...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)}).catch(cause=>{
+    const communityCapability=path.startsWith('/api/communities')?', community-membership-v1':'';
+    const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1, questionnaire-v1, '+LARGE_LIBRARY_CAPABILITY+', '+LARGE_ROSTER_CAPABILITY+', '+SCOPED_RECORDS_CAPABILITY+communityCapability,...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)}).catch(cause=>{
       if(path!=='/api/workspace'||!(cause instanceof TypeError))throw cause;
       const error=Error('Could not reach Harmonious. Check your connection and try again.',{cause});
       error.code='WORKSPACE_UNREACHABLE';
@@ -402,7 +405,7 @@ export class AccountWorkspace{
     const signingIn=this.verifying||this.testAccounts.signingIn;
     if(signingIn){this.home.show('loading');accountUI('home-status').textContent='Opening your account…';}
     try{
-      const session=await this.request('/api/session');this.signup=session.signup;this.testAccount=!!session.testAccount;this.safety.session(session);this.testAccounts.session(session);this.facilitator?.session(session);
+      const session=await this.request('/api/session');this.signup=session.signup;this.testAccount=!!session.testAccount;this.safety.session(session);this.communities?.session(session);this.testAccounts.session(session);this.facilitator?.session(session);
       this.renderAuth();
       if(!session.actor){
         document.body.classList.add('account-locked');
@@ -426,6 +429,7 @@ export class AccountWorkspace{
   }
   accept(data,reset=false){
     const actorChanged=!!this.actor&&this.actor.id!==data.actor.id;
+    if(actorChanged)this.communities?.sync(data.actor.id);
     if(actorChanged&&(this.controller.workspaceDirty||this.controller.comparisonDirty||this.controller.discussion?.dirty||this.controller.argument?.dirty||this.controller.editor.hasDraft())){this.blocked=true;this.controller.message('Another account is signed in. Download your unsaved work before reopening Harmonious. The current account and drafts have been kept on this page.');this.status('Account changed · Download your unsaved work');return false;}
     reset=reset||actorChanged;
     const c=this.controller,workspace=validateWorkspace(data.workspace),oldMap=c.activeMap(),oldContent=oldMap?stableJSON(oldMap):'';
@@ -435,7 +439,7 @@ export class AccountWorkspace{
     if(reset){c.argument?.reset();c.library.resetVisit();}
     if(d&&(reset||!d.dirty&&(lostConversation||!available(d.target)||!available(d.groupTarget)||d.viewId&&!visibleEntries.has(d.viewId)))){d.dirty=false;d.viewId=null;d.target=null;d.groupTarget=null;d.overview=null;d.overviewTrail=null;d.reasoning?.reset();if(d.host){d.host.hidden=true;d.host.replaceChildren();}}
     c.workspace=workspace;this.revisions=data.revisions;this.ownedKeys=data.ownedKeys;this.actor=data.actor;
-    this.renderAccountName();this.facilitator?.render();
+    this.renderAccountName();this.facilitator?.render();this.communities?.sync(this.actor.id);
     this.baseline=new Map(ownedAccountRecords(workspace,this.actor.id,this.ownedKeys).map(r=>[accountKey(r.kind,r.id),r.value]));
     c.ready=true;c.cloudLoaded=true;c.workspaceDirty=false;document.body.classList.remove('account-locked');this.activity?.sync();
     if(reset){c.activeComparisonPair=null;c.activeMapId=null;c.editor.discardDraft();c.clearComparison();c.sides={a:{mapId:null,nodeId:null},b:{mapId:null,nodeId:null}};c.mode='library';c.updateNavigation?.();}
@@ -527,7 +531,7 @@ export class AccountWorkspace{
   }
   async signOut(){
     const c=this.controller;await this.save();if((c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft())&&!confirm('Some work has not been saved. Sign out and discard it?'))return;
-    try{await this.request('/api/auth/logout',{});c.ready=false;this.actor=null;this.activity?.sync();c.workspaceDirty=false;c.comparisonDirty=false;c.editor.discardDraft();history.replaceState(null,'',location.pathname+location.search);location.reload();}catch(error){c.message(error.message);}
+    try{await this.request('/api/auth/logout',{});c.ready=false;this.actor=null;this.communities?.session({});this.activity?.sync();c.workspaceDirty=false;c.comparisonDirty=false;c.editor.discardDraft();history.replaceState(null,'',location.pathname+location.search);location.reload();}catch(error){c.message(error.message);}
   }
   async importFile(file){
     const c=this.controller;if(this.facilitator?.context){c.message('Exit facilitation before importing maps.');return;}if(!file)return;

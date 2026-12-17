@@ -33,6 +33,8 @@ export class SupabaseStore{
     const response=await this.fetcher(`${this.env.SUPABASE_URL}/rest/v1/rpc/${name}`,{method:'POST',headers:{apikey:this.env.SUPABASE_SECRET_KEY,'content-type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(15000)});
     const result=await response.json();
     if(!response.ok){
+      if(name==='harmonious_community_membership')
+        throw new AccountError('Community access is temporarily unavailable.',503);
       if(name==='harmonious_community_maps'||name==='harmonious_community_commit'){
         if(response.status===404&&result?.code==='PT404')throw new AccountError('This community item is unavailable.',404);
         if(response.status===409)throw new AccountError('This map changed. Reopen it before saving.',409);
@@ -46,6 +48,9 @@ export class SupabaseStore{
       error.snapshotChanged=result.message==='snapshot_changed';throw error;
     }
     return result;
+  }
+  communityMembership(actorId,command,input){
+    return this.rpc('harmonious_community_membership',{p_actor:actorId,p_command:command,p_input:input});
   }
   communityMaps(actorId,communityId,cursor){
     return this.rpc('harmonious_community_maps',{p_actor:actorId,p_community:communityId,p_after:cursor?.after??null,

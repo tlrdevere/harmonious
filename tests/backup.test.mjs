@@ -13,12 +13,18 @@ const tables=['records','generation','activity_events','activity_recipients','ac
   'facilitation_operations','facilitation_grants','facilitation_drafts'].map(t=>'public.harmonious_'+t);
 const counters=tables.filter(t=>t.endsWith('_events')||t.endsWith('_audit'));
 const communityTables=['public.harmonious_communities','public.harmonious_community_memberships','public.harmonious_community_maps'];
+const audit='public.harmonious_community_audit';
+const pending=['public.harmonious_community_invitations','public.harmonious_community_transfers'];
+const excluded=['public.harmonious_reports',...pending];
 function model(applied){
   const current=[...tables];
   if(applied.some(m=>m.name==='member_blocks'))current.push('public.harmonious_blocks');
   if(applied.some(m=>m.name==='community_maps'))current.push(...communityTables);
+  const membership=applied.some(m=>m.name==='community_membership');
+  if(membership)current.push(audit);
   const all=[...current,'auth.users','auth.identities'];
   if(applied.some(m=>m.name==='member_reports'))current.push('public.harmonious_reports');
+  if(membership)current.push(...pending);
   return {server:'170011',snapshot:'00000003-0000001B-1',authSupported:true,
     objects:[...current,...counters.map(t=>t+'_id_seq')],
     migrationLog:applied.map(({version,name})=>({version,name})),
@@ -40,6 +46,15 @@ await assert.rejects(validateManifest({...meta,schema:schema.slice(0,22)},{sourc
 const beforeCommunities=schema.slice(0,schema.findIndex(m=>m.name==='community_maps'));
 await assert.rejects(validateManifest({...meta,stats:model(beforeCommunities).stats},{source,label}),/inventory/);
 await assert.rejects(validateManifest({...meta,schema:beforeCommunities},{source,label}),/inventory/);
+const beforeMembership=schema.slice(0,schema.findIndex(m=>m.name==='community_membership'));
+assert.equal(beforeMembership.length,32);
+await assert.rejects(validateManifest({...meta,stats:model(beforeMembership).stats},{source,label}),/inventory/);
+await assert.rejects(validateManifest({...meta,schema:beforeMembership},{source,label}),/inventory/);
+for(const table of excluded){
+  const stats=structuredClone(latest.stats);
+  stats.tables[table]={rows:1,sha256:'0'.repeat(64)};
+  await assert.rejects(validateManifest({...meta,stats},{source,label}),/inventory/);
+}
 for(const changed of [{source:'drill'},{label:'other'},{schema:schema.slice(0,21)},{schema:schema.toReversed()},
   {schema:[{...schema[0],sql:'select 1;'},...schema.slice(1)]},{server:'160004'},{stats:{...state.stats,tables:{}}}]){
   await assert.rejects(validateManifest({...meta,...changed},{source,label}));
@@ -65,7 +80,7 @@ if(process.getuid){
               if(!sql.includes('rows_to_hash'))return console.log(JSON.stringify(${JSON.stringify(row)}));
               const data=${JSON.stringify(stats)};
               if(sql.includes('rollback;'))process.exit(1);
-              for(const table of ['public.harmonious_blocks','public.harmonious_reports',...${JSON.stringify(communityTables)}]){
+              for(const table of ${JSON.stringify(['public.harmonious_blocks',...communityTables,audit,...excluded])}){
                 if(sql.includes('from '+table+' r)')!==Object.hasOwn(data.tables,table))process.exit(1);
               }
               console.log(JSON.stringify(data));
@@ -76,7 +91,7 @@ if(process.getuid){
         assert(args.includes('--snapshot='+state.snapshot));
         assert(args.includes('--data-only'));
         assert.deepEqual(args.filter(a=>a.startsWith('--table=')).map(a=>a.slice(8)).sort(),
-          [...(change.objects||state.objects),'auth.users','auth.identities'].filter(t=>t!=='public.harmonious_reports').sort());
+          [...(change.objects||state.objects),'auth.users','auth.identities'].filter(t=>!excluded.includes(t)).sort());
         dumps++;
         return spawn(process.execPath,['-e',`console.error('private row');console.log('dummy data');process.exitCode=${exit}`]);
       }};
@@ -85,7 +100,7 @@ if(process.getuid){
     for(const change of [{authSupported:false},{migrationLog:[...state.migrationLog,{name:'unknown'}]},
       {objects:[...state.objects,'public.harmonious_attachments']},{snapshot:'bad argument'},
       {objects:latest.objects},{migrationLog:latest.migrationLog},{...latest,stats:state.stats},
-      {...latest,objects:latest.objects.filter(t=>t!=='public.harmonious_reports')}]){
+      ...excluded.map(table=>({...latest,objects:latest.objects.filter(t=>t!==table)}))]){
       await assert.rejects(capture(change));
     }
     assert.equal(dumps,0);
@@ -140,12 +155,15 @@ if(process.getuid){
     const renamed='harmonious-1999-01-01T00-00-00-000Z-0123abcd.hbk';
     await copyFile(backup.backupFile,join(directory,renamed));
     await assert.rejects(runBackup(['verify',renamed],operator),/Recovery point/);
+    const phase5a=await capture(model(beforeMembership));
+    const earlier=await verifyBackup({backupFile:phase5a.backupFile,keyFile});
+    assert.deepEqual(earlier.metadata.stats.tables,model(beforeMembership).stats.tables);
     const upgraded=await capture(latest);
     const checked=await verifyBackup({backupFile:upgraded.backupFile,keyFile});
     assert.deepEqual(checked.metadata.stats.tables,latest.stats.tables);
-    for(const table of communityTables)assert(checked.metadata.stats.tables[table]);
+    for(const table of [...communityTables,audit])assert(checked.metadata.stats.tables[table]);
     assert(checked.metadata.stats.tables['public.harmonious_blocks']);
-    assert(!checked.metadata.stats.tables['public.harmonious_reports']);
+    for(const table of excluded)assert(!checked.metadata.stats.tables[table]);
   }finally{await rm(root,{recursive:true,force:true});}
 }
 console.log('Backup scope, consistent snapshot, migration compatibility and failed dump handling passed.');

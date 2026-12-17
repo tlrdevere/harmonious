@@ -47,6 +47,9 @@ async function communityRows(){
     return (await db.query(`select
       (select jsonb_agg(c order by id) from harmonious_communities c) communities,
       (select jsonb_agg(m order by id) from harmonious_community_memberships m) memberships,
+      (select jsonb_agg(i order by id) from harmonious_community_invitations i) invitations,
+      (select jsonb_agg(t order by id) from harmonious_community_transfers t) transfers,
+      (select jsonb_agg(a order by id) from harmonious_community_audit a) audit,
       (select jsonb_agg(w order by id) from harmonious_community_maps w) maps`)).rows[0];
   }finally{await db.exec('set role service_role');}
 }
@@ -90,7 +93,26 @@ try{
     [aliceMembership,community,alice.id]);
   await db.query('insert into harmonious_community_maps(id,community_id,membership_id,content) values ($1,$2,$3,$4)',
     [alicePrivate,community,aliceMembership,JSON.stringify({name:'Alice in Oak Street',nodes:[]})]);
+  await db.exec('set role service_role');
+  assert.deepEqual(await beta(),before);
+  await db.exec('reset role');
+  await db.exec(await readFile('supabase/migrations/20261217030000_community_membership.sql','utf8'));
+  await db.exec('set role service_role');
+  const scope={communityId:community,membershipId:membership,permissionRevision:1};
+  for(const [command,params] of [
+    ['invite',{recipientHash:'a'.repeat(64),codeHash:'b'.repeat(64)}],
+    ['offer',{targetId:aliceMembership,targetRevision:1}]
+  ]){
+    const result=await db.query('select harmonious_community_membership($1,$2,$3) as data',
+      [outsider.id,command,JSON.stringify({...scope,...params})]);
+    assert(!result.rows[0].data.error);
+  }
   const protectedRows=await communityRows();
+  assert.equal(protectedRows.invitations.length,1);
+  assert.equal(protectedRows.transfers.length,1);
+  assert.equal(protectedRows.audit.length,2);
+  await request(outsider,'communities',{status:404});
+  await request(outsider,'communities/detail',{status:404,body:{...scope,actorId:outsider.id}});
   assert.equal(protectedRows.maps.length,3);
   // Verify the test data is reachable through the community read path.
   // A comparison against maps hidden even from their owner would be weak.

@@ -2,10 +2,10 @@ import {AccountError} from './account-policy.mjs';
 import {accountBody} from './account-auth.mjs';
 
 export const COMMUNITY_CAPABILITY='community-maps-v1';
-const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
-const revision=value=>Number.isSafeInteger(value)&&value>0;
-const text=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max&&!value.includes('\0');
-const fields=(value,...names)=>value&&typeof value==='object'&&!Array.isArray(value)
+export const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
+export const revision=value=>Number.isSafeInteger(value)&&value>0;
+export const text=(value,max)=>typeof value==='string'&&value.trim()&&value.length<=max&&!value.includes('\0');
+export const fields=(value,...names)=>value&&typeof value==='object'&&!Array.isArray(value)
   &&Object.keys(value).length===names.length&&names.every(name=>Object.hasOwn(value,name));
 const statement=node=>['status','action','goal'].includes(node.frame)&&text(node.title,300);
 const savedNode=node=>fields(node,'id','frame','title')&&uuid(node.id)&&statement(node);

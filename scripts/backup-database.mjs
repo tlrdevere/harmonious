@@ -19,12 +19,15 @@ function inventory(schema){
   if(schema.some(m=>m.name==='member_blocks'))publicTables.push('public.harmonious_blocks');
   if(schema.some(m=>m.name==='community_maps'))publicTables.push(
     'public.harmonious_communities','public.harmonious_community_memberships','public.harmonious_community_maps');
+  const membership=schema.some(m=>m.name==='community_membership');
+  if(membership)publicTables.push('public.harmonious_community_audit');
   const tables=[...publicTables,'auth.users','auth.identities'];
-  // Check that the queue and its protections exist but never archive its
-  // evidence. Otherwise an old restore could resurrect a resolved report.
-  const reports=schema.some(m=>m.name==='member_reports');
-  if(reports)publicTables.push('public.harmonious_reports');
-  return {publicTables,tables,reports};
+  // Check these tables and their protections but never archive the rows.
+  // A restore must not resurrect resolved reports or pending authorizations.
+  const excluded=[];
+  if(schema.some(m=>m.name==='member_reports'))excluded.push('public.harmonious_reports');
+  if(membership)excluded.push('public.harmonious_community_invitations','public.harmonious_community_transfers');
+  return {publicTables:[...publicTables,...excluded],tables,excluded};
 }
 const counters=['public.harmonious_facilitation_audit','public.harmonious_activity_events'];
 const sequences=counters.map(table=>table+'_id_seq');
@@ -190,11 +193,11 @@ export async function prepareDatabase(db,schema,{empty=false}={}){
 // A data-only restore suppresses triggers, including foreign keys. Check all
 // actual key pairs explicitly. A map's community and membership must match
 // the same parent row. MATCH SIMPLE skips a reference with any null column.
-const checks=({tables,publicTables,reports})=>`
+const checks=({tables,publicTables,excluded})=>`
   do $$
   declare fk record; invalid boolean;
   begin
-    ${reports?"if exists(select from public.harmonious_reports) then raise exception 'Restored report queue is not empty'; end if;":''}
+    ${excluded.map(table=>`if exists(select from ${table}) then raise exception 'Restored ${table} is not empty'; end if;`).join('\n')}
     for fk in select c.conrelid::regclass child,c.confrelid::regclass parent,c.confmatchtype,
         string_agg(format('c.%I is not null',ca.attname),' and ') present,
         string_agg(format('c.%I=p.%I',ca.attname,pa.attname),' and ') matches
@@ -211,7 +214,9 @@ const checks=({tables,publicTables,reports})=>`
     end loop;
     if exists(select 1 from pg_class where oid in (${publicTables.map(t=>`'${t}'::regclass`).join(',')})
       and (not relrowsecurity or has_table_privilege('anon',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
-        or has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')))
+        or has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+        or has_any_column_privilege('anon',oid,'SELECT,INSERT,UPDATE,REFERENCES')
+        or has_any_column_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,REFERENCES')))
       or exists(select 1 from pg_class where oid in (${sequences.map(t=>`'${t}'::regclass`).join(',')})
         and (has_sequence_privilege('anon',oid,'USAGE,SELECT,UPDATE')
           or has_sequence_privilege('authenticated',oid,'USAGE,SELECT,UPDATE')
