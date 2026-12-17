@@ -157,7 +157,11 @@ All 135 local release checks and six preview cases passed. The [verification rec
 
 All 141 local release checks and six preview cases passed. The [verification record](phase-5f-safety.md#verification) covers stale links, revoked access, simultaneous deletions, ownership changes, both Worker builds and earlier beta versions.
 
-**Next decision.** Review [5G](phase-5-communities.md#5g--rehearse-a-small-pilot-and-decide-whether-to-release) for the fictional pilot rehearsal. Confirm what to retain after departure and when to delete it before any real invitations. Keep reports and community access off by default, preserve beta signup rules and decide on publication separately.
+**5G · [Oak Street pilot rehearsal](phase-5g-pilot.md), December 17.** Local checks at `ce3787d` followed fictional members through two communities, private maps, sharing, a node conversation and departure. Personal downloads stayed separate. Both current builds and the Phase 4 version preserved blocks with communities off. Four of eight simultaneous saves in one community needed another request. All eight maps were saved exactly once.
+
+All 143 local release checks and six desktop and phone preview cases passed. The [verification record](phase-5g-pilot.md#verification) includes the additional database and rollback tests.
+
+**Next decision.** Hold [real invitations](phase-5g-pilot.md#release-decision). Clarify the busy-save warning and review retention and deletion before a pilot. Resolve the Phase 4 release and hosted checks separately. Community access and reports remain off by default. Phase 6 covers questionnaires and scoring and can be planned separately.
 
 ### Consensus pods as a view
 

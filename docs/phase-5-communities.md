@@ -1,6 +1,6 @@
 # Phase 5 · Invite-only communities
 
-**Phases 5A through 5F implemented locally** · December 17, 2026 · `feature/phase-5-communities` from [Phase 4 at 5ac881b](https://github.com/tlrdevere/harmonious/tree/5ac881b2ddb107c53a74bb9c9f02b543e66e466f)
+**Phases 5A through 5G complete locally · Real invitations on hold** · December 17, 2026 · `feature/phase-5-communities` from [Phase 4 at 5ac881b](https://github.com/tlrdevere/harmonious/tree/5ac881b2ddb107c53a74bb9c9f02b543e66e466f)
 
 ## What a community should make possible
 
@@ -14,9 +14,9 @@ Imagine Sam belongs to both **Oak Street** and **River Club**. Sam also has a pe
 4. Lee selects one of Sam’s nodes and asks a question. Sam answers with an existing node or creates one. Lee and Sam can read the exchange. Other members can see nodes shared on a map, including a new node added during a reply.
 5. Sam leaves Oak Street. Sam’s map disappears from the community and the comparison closes. Lee retains material already independently copied onto Lee’s own map. Sam’s other spaces are unaffected.
 
-**Current milestone** · [5F walkthrough and verification](phase-5f-safety.md). A block stopped ordinary contact while the site administrator could still review a shared node through a separate, logged view. A former member could read and delete work from a previous membership. Account closure remains a fictional rehearsal.
+**Current milestone** · [5G walkthrough and release decision](phase-5g-pilot.md). The fictional Oak Street pilot passed from invitation through departure. The organizer could see a shared node without reading the private reply that created it. An earlier build preserved blocks and personal saves with communities disabled. Review simultaneous saves and retention before a real pilot.
 
-[5A](phase-5a-isolation.md) established isolation, [5B](phase-5b-membership.md) added membership, [5C](phase-5c-workspaces.md) introduced separate spaces and sharing, [5D](phase-5d-questionnaires.md) added questionnaires and Compass, and [5E](phase-5e-conversations.md) kept discussions between the two map owners. Community entry remains off by default. The next decision is [5G](#5g--rehearse-a-small-pilot-and-decide-whether-to-release).
+[5A](phase-5a-isolation.md) established isolation, [5B](phase-5b-membership.md) added membership, [5C](phase-5c-workspaces.md) introduced separate spaces and sharing, [5D](phase-5d-questionnaires.md) added questionnaires and Compass, [5E](phase-5e-conversations.md) kept discussions between the two map owners, and [5F](phase-5f-safety.md) verified blocks, admin inspection and former members’ access. Community entry remains off by default. Account closure remains a fictional rehearsal.
 
 [Pilot decisions](#recommended-pilot-decisions) · [Milestones](#delivery-sequence) · [Leaving and privacy](#when-access-changes) · [Engineering](#engineering-plan) · [Verification](#verification-and-release)
 
@@ -183,4 +183,4 @@ Register new application and account cases in [package.json](../package.json). A
 
 A community controls access. A future [consensus view](next-work-plan.md#consensus-pods-as-a-view) can find agreement among people and ideas the viewer already has permission to see. A search never adds members or changes sharing.
 
-Leave new questionnaire authoring and scoring versions to Phase 6, broader interaction experiments to Phase 7 and the proposed consensus tools to Phase 8. Keep public communities, group discussions, follower audiences, cross-community transfers, the Ideas page and onboarding follow-up separate. Local development is approved through **5F**.
+Leave new questionnaire authoring and scoring versions to Phase 6, broader interaction experiments to Phase 7 and the proposed consensus tools to Phase 8. Keep public communities, group discussions, follower audiences, cross-community transfers, the Ideas page and onboarding follow-up separate. The [first real pilot](phase-5g-pilot.md#release-decision) requires a separate decision.
