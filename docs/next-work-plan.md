@@ -145,7 +145,11 @@ All 127 local release checks, six Chromium preview cases and the PostgreSQL 17.7
 
 All 130 local release checks and six preview cases passed. The [PostgreSQL rehearsal](phase-5c-workspaces.md#what-was-verified) checked eight concurrent sessions, 100,000 unrelated maps and a selected workspace with 1,204 maps.
 
-**Next decision.** Review [5D](phase-5-communities.md#5d--offer-a-questionnaire-and-a-community-compass) for offering the existing optional U.S. questionnaire in selected communities and showing only eligible shared maps on each group’s Compass. Keep publication separate and preserve the existing beta signup rules. The proposed former-member view remains open for 5F.
+**5D · [Community questionnaires and Compass](phase-5d-questionnaires.md), December 17.** Local implementation `8b674c0` lets owners and facilitators offer the existing U.S. questionnaire in each group. Drafts and first submissions stay private. Each community’s Compass shows only eligible shared maps. Turning off new starts preserves existing work and sharing choices. The fourth community migration remains separate from Phase 4.
+
+All 132 local release checks and six preview cases passed. The [verification record](phase-5d-questionnaires.md#verification) covers interrupted saves, simultaneous setting changes, edits and withdrawal, earlier application versions and both Worker builds.
+
+**Next decision.** Review [5E](phase-5-communities.md#5e--ask-and-respond-on-an-idea) for two-person conversations tied to worldview nodes in the selected community. Keep each exchange private to its participants, even when a reply adds a node to a shared map. Keep publication separate and preserve the existing beta signup rules. The proposed former-member view remains open for 5F.
 
 ### Consensus pods as a view
 
