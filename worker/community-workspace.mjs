@@ -5,7 +5,8 @@ import {fields,revision,uuid,text} from './community-api.mjs';
 import {membershipConfigured,membershipEnabled} from './community-membership.mjs';
 import {validateCommunityChanges,projectCommunityWorkspace} from './community-policy.mjs';
 import {accountKey,mapFingerprint,stableJSON} from '../dist/account-model.mjs';
-import {PILOT_VERSION} from '../dist/questionnaire-model.mjs';
+import {PILOT_VERSION} from '../dist/questionnaire-catalog.mjs';
+import {validateQuestionnaireMap} from '../dist/questionnaire-model.mjs';
 
 const unavailable=()=>new AccountError('This community is unavailable.',404);
 const invalid=()=>new AccountError('Check the community workspace request.',400);
@@ -135,6 +136,11 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
     if(changes.every(change=>{
       const row=owned.get(accountKey(change.kind,change.id));
       if(row?.revision!==change.expectedRevision+1)return false;
+      // Exact retries skip normal change validation. Never acknowledge an
+      // unrecognized saved version or participant-supplied definition.
+      if(change.kind==='map'){
+        try{validateQuestionnaireMap(row.value);}catch{throw invalid();}
+      }
       if(stableJSON(row.value)===stableJSON(change.value))return true;
       // After withdrawal, a retained copy can have protected provenance
       // absent from the author's form. Compare the exact visible edit too.
@@ -150,9 +156,8 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
     for(const change of changes){
       if(change.kind!=='map'||change.value.ownerId!==membershipId||!change.value.questionnaire)continue;
       const prior=owned.get(accountKey('map',change.id))?.value.questionnaire;
-      if(change.value.questionnaire.version!==PILOT_VERSION)throw invalid();
       if(prior)continue;
-      if(body.questionnaireRevision===undefined)throw invalid();
+      if(change.value.questionnaire.version!==questionnaireSetting.version||body.questionnaireRevision===undefined)throw invalid();
       if(!questionnaireSetting.enabled||body.questionnaireRevision!==questionnaireSetting.revision)
         throw new AccountError('Questionnaire availability changed. Reopen this community before starting.',409);
     }

@@ -2,7 +2,8 @@ import {AccountError} from './account-policy.mjs';
 import {accountBody} from './account-auth.mjs';
 import {fields,uuid,text} from './community-api.mjs';
 import {membershipConfigured,membershipEnabled} from './community-membership.mjs';
-import {PILOT_ITEMS,questionnaireAnswers,questionnaireRatingLabel} from '../dist/questionnaire-model.mjs';
+import {questionnaireDefinition} from '../dist/questionnaire-catalog.mjs';
+import {questionnaireAnswers,questionnaireRatingLabel,validateQuestionnaireMap} from '../dist/questionnaire-model.mjs';
 import {exampleMap} from '../dist/data.mjs';
 
 const validRevision=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
@@ -34,6 +35,7 @@ function retainedMap(value,simple,membershipId){
     return map;
   }
   verify(value.ownerId===membershipId&&Array.isArray(value.relations));
+  try{validateQuestionnaireMap(value);}catch{verify(false);}
   const children=new Map(),visible=new Set();
   for(const n of [...value.nodes,...value.philosophyNodes||[]]){
     if(n.parent===null){
@@ -48,10 +50,9 @@ function retainedMap(value,simple,membershipId){
   }
   if(value.questionnaire){
     map.status=value.questionnaire.status;
-    verify(['draft','submitted'].includes(map.status));
     if(map.status==='draft'){
       const answers=questionnaireAnswers(value);
-      for(const {id,frame,statement} of PILOT_ITEMS){
+      for(const {id,frame,statement} of questionnaireDefinition(value.questionnaire.version).items){
         const answer=answers[id];
         if(answer)map.nodes.push({frame,depth:0,title:statement,summary:'',details:answer.note,rating:answer.rating});
       }
@@ -74,8 +75,7 @@ function retainedMap(value,simple,membershipId){
     verify(['original','adapted'].includes(n.reuseMode)||frame==='philosophy');
     visible.add(n.id);
     const rating=n.questionnaireRating??null;
-    verify(rating===null||Number.isInteger(rating)&&rating>=1&&rating<=5);
-    const duplicateLabel=n.questionnaireItem&&n.summary===questionnaireRatingLabel(rating);
+    const duplicateLabel=n.questionnaireItem!==undefined&&n.summary===questionnaireRatingLabel(rating,value.questionnaire.version);
     map.nodes.push({frame,depth,title:plain(n.title),summary:duplicateLabel?'':plain(n.summary),
       details:plain(n.details),rating,...(n.deletedSource===true?{deletedSource:true}:{})});
   }

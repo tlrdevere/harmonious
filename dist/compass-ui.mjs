@@ -1,4 +1,5 @@
-import {PILOT_ITEMS,PILOT_VERSION,questionnaireAnswers,questionnaireRatingLabel,scoreQuestionnaire} from './questionnaire-model.mjs';
+import {PILOT_VERSION,questionnaireDefinition} from './questionnaire-catalog.mjs';
+import {questionnaireAnswers,questionnaireRatingLabel,scoreQuestionnaire} from './questionnaire-model.mjs';
 
 function element(tag,text='',className=''){
   const el=document.createElement(tag);
@@ -52,12 +53,15 @@ function plotGroups(groups,onSelect,selectedKey,selectedPoint=null){
 
 export function renderCompassDiscovery(host,library,maps){
   const community=library.c?.account?.community;
+  // This discovery view is for the U.S. pilot only. Never combine points
+  // from a different version, even when its question numbers match.
+  const definition=questionnaireDefinition(PILOT_VERSION),{x,y}=definition.scoring.axes;
   const panel=element('section','','compass-discovery');
   panel.append(element('h2','U.S. pilot political compass'+(community?' for '+community.name:''),'visually-hidden'));
   const points=[],byMap=new Map();
   for(const map of maps){
-    if(map.unavailable||map.deletedAt||map.visibility!=='shared'||map.questionnaire?.version!==PILOT_VERSION||map.questionnaire.status!=='submitted')continue;
-    const answers=questionnaireAnswers(map),score=scoreQuestionnaire(answers);
+    if(map.unavailable||map.deletedAt||map.visibility!=='shared'||map.questionnaire?.version!==definition.version||map.questionnaire.status!=='submitted')continue;
+    const answers=questionnaireAnswers(map),score=scoreQuestionnaire(answers,map.questionnaire.version);
     if(!score.plottable)continue;
     const point={mapId:map.id,label:map.name+' · '+library.name(map),x:score.x,y:score.y};
     points.push(point);byMap.set(map.id,{map,point,answers,score});
@@ -100,7 +104,7 @@ export function renderCompassDiscovery(host,library,maps){
     owner.id='compass-map-owner';title.setAttribute('aria-describedby',owner.id);
     detail.replaceChildren(title,owner);
     detail.append(element('p','Economic '+coordinate(score.x)+' · Social '+coordinate(score.y),'compass-coordinates'),
-      element('p','Coverage: economic '+score.xCount+'/3 · social '+score.yCount+'/3','field-help'));
+      element('p','Coverage: economic '+score.xCount+'/'+x.items.length+' · social '+score.yCount+'/'+y.items.length,'field-help'));
     const open=button('Open worldview map',()=>library.readSharedMap(id),'compass-view:'+id);
     open.className='primary';
     const actions=element('div','','library-actions');actions.append(open);
@@ -110,13 +114,13 @@ export function renderCompassDiscovery(host,library,maps){
     }
     detail.append(actions);
     const responseList=element('details','','compass-answers');
-    const answered=PILOT_ITEMS.filter(item=>answers[item.id]);
+    const answered=definition.items.filter(item=>answers[item.id]);
     const summary=element('summary','Shared answers ('+answered.length+')');
     summary.dataset.returnKey='compass-answers:'+id;responseList.append(summary);
     for(const item of answered){
       const answer=answers[item.id],row=element('div','','compass-answer');
       row.dataset.returnKey='compass-answer:'+id+':'+item.id;
-      row.append(element('p',item.id+'. '+item.statement),element('strong',questionnaireRatingLabel(answer.rating)));
+      row.append(element('p',item.id+'. '+item.statement),element('strong',questionnaireRatingLabel(answer.rating,definition.version)));
       if(answer.note)row.append(element('p',answer.note,'compass-note'));
       responseList.append(row);
     }

@@ -15,11 +15,26 @@ const secret='private test note on public transit',belief='private test note on 
 const answers={4:{rating:5,note:secret},5:{rating:2,note:''},6:{rating:2,note:belief},9:{rating:1,note:''},11:{rating:null,note:'I would need further details.'}};
 const own=(ws,actor)=>ws.maps.find(m=>m.ownerId===actor.id);
 const mutate=async(actor,fn)=>saveAccountChanges(store,actor.id,await f.changes(actor,fn));
+async function rejectMetadata(batch,fields,reason){
+  const altered=structuredClone(batch);
+  Object.assign(altered.find(c=>c.kind==='map').value.questionnaire,fields);
+  await assert.rejects(()=>saveAccountChanges(store,alice.id,altered),e=>e.status===400&&reason.test(e.message));
+}
 try{
   const id=own((await read(alice)).workspace,alice).id;
   await f.command(organizer,'grant',{participantId:alice.id,expectedVersion:0,attested:true});
-  await mutate(alice,ws=>saveQuestionnaireDraft(startQuestionnaire(own(ws,alice)),answers));
+  const start=await f.changes(alice,ws=>saveQuestionnaireDraft(startQuestionnaire(own(ws,alice)),answers));
+  for(const version of ['other-v1','__proto__',['us-pilot-v1']])
+    await rejectMetadata(start,{version},/version/);
+  await rejectMetadata(start,{items:[{id:4,statement:'Replacement'}]},/Unexpected/);
+  const ordinary=structuredClone(start);
+  const plainMap=ordinary.find(c=>c.kind==='map').value;
+  delete plainMap.questionnaire;
+  plainMap.questionnaireDefinition={version:'us-pilot-v1',items:[]};
+  await assert.rejects(()=>saveAccountChanges(store,alice.id,ordinary),e=>e.status===400&&/Unexpected/.test(e.message));
+  await saveAccountChanges(store,alice.id,start);
   const readDraft=await read(alice);
+  assert.equal(own(readDraft.workspace,alice).questionnaire.version,'us-pilot-v1');
   assert.equal(own(readDraft.workspace,alice).questionnaire.answers[4].note,secret);
   assert(!JSON.stringify(await read(bob)).includes(secret));
   assert(!JSON.stringify(await f.api(organizer).workspace(alice.id,1)).includes(secret));
@@ -30,6 +45,11 @@ try{
   await assert.rejects(async()=>store.commit(alice.id,(await store.snapshot()).revision,[draftWrite]),/privately/);
 
   const submit=await f.changes(alice,ws=>submitQuestionnaire(own(ws,alice),answers));
+  await rejectMetadata(submit,{version:'other-v1'},/cannot change versions/);
+  await rejectMetadata(submit,{scoring:{axes:{}}},/Unexpected/);
+  const keyed=structuredClone(submit);
+  keyed.find(c=>c.kind==='map').value.nodes.find(n=>n.questionnaireItem===4).scoringKey='untrusted';
+  await assert.rejects(()=>saveAccountChanges(store,alice.id,keyed),e=>e.status===400&&/Unexpected/.test(e.message));
   const tampered=structuredClone(submit);
   tampered.find(c=>c.kind==='map').value.nodes.find(n=>n.questionnaireItem===4).parent='goal';
   await assert.rejects(()=>saveAccountChanges(store,alice.id,tampered),/child/);
@@ -52,6 +72,8 @@ try{
   const complete=values=>f.changes(alice,ws=>addQuestionnaireAnswers(own(ws,alice),values));
   const note='My later note';
   const additions=await complete({2:{rating:3},14:{note}});
+  await rejectMetadata(additions,{version:'other-v1'},/cannot change versions/);
+  await rejectMetadata(additions,{score:{x:10,y:10}},/Unexpected/);
   const concurrent=await complete({2:{rating:4}});
   const wrongFrame=structuredClone(additions);
   wrongFrame.find(c=>c.kind==='map').value.nodes.find(n=>n.questionnaireItem===2).parent='action';
@@ -70,6 +92,7 @@ try{
   assert((await saveAccountChanges(store,alice.id,additions)).replayed);
   await assert.rejects(()=>saveAccountChanges(store,alice.id,concurrent),e=>e.status===409);
   const completed=own((await read(alice)).workspace,alice);
+  assert.deepEqual(completed.questionnaire,{version:'us-pilot-v1',status:'submitted'});
   assert.equal(completed.id,id);assert.equal(completed.visibility,'private');
   assert.deepEqual(completed.nodes.slice(0,prior.nodes.length),prior.nodes);
   assert.deepEqual(completed.philosophyNodes.slice(0,prior.philosophyNodes.length),prior.philosophyNodes);

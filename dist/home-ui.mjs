@@ -1,7 +1,9 @@
 import {libraryMapOrder} from './library-summary.mjs';
-import {canStartQuestionnaire,PILOT_ITEMS,PILOT_VERSION,RATING_LABELS} from './questionnaire-model.mjs';
+import {PILOT_VERSION,questionnaireDefinition} from './questionnaire-catalog.mjs';
+import {canStartQuestionnaire} from './questionnaire-model.mjs';
 
-const pilotCore=PILOT_ITEMS.filter(item=>item.core).length;
+const pilotForm=questionnaireDefinition(PILOT_VERSION);
+const pilotCore=pilotForm.items.filter(item=>item.core).length;
 const homeElement=id=>document.getElementById(id);
 const homeFrames=[
   ['Status Quo','What’s happening now?','Describe something you notice about the world. Add what led you to see it that way.'],
@@ -91,14 +93,14 @@ export class HomeUI{
       </header>
       <article aria-labelledby="chooser-name">
         <h3 id="chooser-name">Worldview questionnaire <span>U.S. pilot</span></h3>
-        <p class="chooser-counts">${pilotCore} core statements · ${PILOT_ITEMS.length-pilotCore} additional</p>
+        <p class="chooser-counts">${pilotCore} core statements · ${pilotForm.items.length-pilotCore} additional</p>
         <h4>As you go</h4>
         <p>Rate statements from 1 to 5 or add notes in your own words. Choose <strong>Save draft</strong> to pause. You can answer skipped questions even after you submit.</p>
         <details id="chooser-preview">
           <summary>Preview a statement</summary>
           <blockquote></blockquote>
           <p>How accurately does this describe the present?</p>
-          <div class="chooser-scale"><span>1 · ${RATING_LABELS[1]}</span><span>5 · ${RATING_LABELS[5]}</span></div>
+          <div class="chooser-scale"><span>1 · ${pilotForm.ratingLabels[1]}</span><span>5 · ${pilotForm.ratingLabels[5]}</span></div>
         </details>
         <h4>When you submit</h4>
         <p>Each response becomes an editable idea on your private map. With enough ratings, you’ll see a political compass estimate. If you share the map, everyone in the beta, including people who join later, can read its nodes, answers and notes. Conversations stay between map owners.</p>
@@ -106,7 +108,7 @@ export class HomeUI{
         ${member?'':'<p class="chooser-signin">Next, sign in or create an account.</p>'}
       </article>
       <button type="button" id="chooser-blank">Start from scratch</button>`;
-    picker.querySelector('blockquote').textContent=PILOT_ITEMS.find(item=>item.frame==='status').statement;
+    picker.querySelector('blockquote').textContent=pilotForm.items.find(item=>item.frame==='status').statement;
     const proceed=choice=>{
       picker.close();
       if(member)this.begin(choice);
@@ -175,6 +177,7 @@ export class HomeUI{
   begin(start){
     const c=this.account.controller;
     if(!this.account.actor||!c.ready||this.account.facilitator?.context)return;
+    if(start!=='blank'&&start!==PILOT_VERSION)return;
     const maps=c.library.ownedMaps(),pilot=start===PILOT_VERSION;
     const drafts=pilot?maps.filter(map=>map.questionnaire?.version===start&&map.questionnaire.status==='draft'):[];
     if(drafts.length>1){

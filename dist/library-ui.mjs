@@ -1,4 +1,5 @@
-import {PILOT_VERSION,canStartQuestionnaire} from './questionnaire-model.mjs';
+import {PILOT_VERSION,questionnaireDefinition} from './questionnaire-catalog.mjs';
+import {canStartQuestionnaire} from './questionnaire-model.mjs';
 import {presentationRoute} from './presentation-route.mjs';
 import {interactionReferenceChoices} from './interaction-grammar.mjs';
 import {renderCompassDiscovery} from './compass-ui.mjs';
@@ -7,6 +8,8 @@ import {DefinitionsUI} from './definitions-ui.mjs';
 import {libraryMapOrder,libraryComparisonOrder} from './library-summary.mjs';
 import {communityShareAction,communitySharingReview} from './community-sharing-ui.mjs';
 const libUI=id=>document.getElementById(id);
+const libraryPilot=questionnaireDefinition(PILOT_VERSION);
+const libraryCoreCount=libraryPilot.items.filter(item=>item.core).length;
 const accessCheckError='Could not check access. Finish any pending changes or check your connection and try again.';
 const libEl=(tag,text='',className='')=>{const el=document.createElement(tag);el.textContent=text;el.className=className;return el;};
 const libButton=(text,action,className='',key=null)=>{
@@ -343,7 +346,8 @@ export class LibraryUI{
   }
   mapCard(map,{compact=false}={}){
     const c=this.c,draft=map.questionnaire?.status==='draft',resume=draft&&c.questionnaire?.editable(map);
-    const kind=map.mapType==='reference'?'Reference map':draft?'Questionnaire draft':map.questionnaire?'U.S. questionnaire':'Personal worldview';
+    const kind=map.mapType==='reference'?'Reference map':draft?'Questionnaire draft':
+      map.questionnaire?.version===PILOT_VERSION?'U.S. questionnaire':map.questionnaire?'Questionnaire':'Personal worldview';
     const updated=map.updatedAt?' · Updated '+new Date(map.updatedAt).toLocaleDateString():'';
     const community=c.account?.community;
     const visibility=community?(map.visibility==='shared'?'Shared with '+community.name:'Only me'):
@@ -481,7 +485,7 @@ export class LibraryUI{
       (owned.length===0||owned.length===1&&canStartQuestionnaire(owned[0]));
     const intro=section.querySelector('.library-heading p');
     intro.hidden=!suggest;
-    intro.textContent=suggest?'The U.S. questionnaire has 12 core statements and 18 optional ones. Save a private draft or turn your answers into an editable map. If you share your map, everyone in the beta can read its nodes, including ones you add in replies. Conversations stay between map owners.':'';
+    intro.textContent=suggest?`The U.S. questionnaire has ${libraryCoreCount} core statements and ${libraryPilot.items.length-libraryCoreCount} optional ones. Save a private draft or turn your answers into an editable map. If you share your map, everyone in the beta can read its nodes, including ones you add in replies. Conversations stay between map owners.`:'';
     this.createMapButton.classList.toggle('primary',!suggest);
     // The signed-out homepage has no Explore control. Keep navigation and
     // these entry points independent from questionnaire eligibility.
@@ -516,13 +520,14 @@ export class LibraryUI{
   }
   communityQuestionnaireSettings(){
     const account=this.c.account,space=account.community;
-    const {enabled,revision}=space.questionnaireSetting;
+    const {enabled,revision,version}=space.questionnaireSetting;
+    if(version!==PILOT_VERSION)return;
     const dialog=libEl('dialog','','community-panel-dialog'),header=libEl('header'),body=libEl('div','','sharing-body');
     const title=libEl('h2','Questionnaire settings'),close=libButton('Close',()=>dialog.close());
     dialog.id='community-questionnaire-dialog';title.id=dialog.id+'-title';title.tabIndex=-1;title.autofocus=true;
     dialog.setAttribute('aria-labelledby',title.id);
     const audience=libEl('section','','community-audience'),status=libEl('p');
-    audience.append(libEl('h3',space.name),libEl('p','U.S. worldview questionnaire · '+(enabled?'On':'Off')));
+    audience.append(libEl('h3',space.name),libEl('p',libraryPilot.title+' · '+(enabled?'On':'Off')));
     status.setAttribute('role','status');status.tabIndex=-1;
     const confirm=libButton(enabled?'Disable new starts':'Enable questionnaire',async()=>{
       confirm.disabled=close.disabled=true;
@@ -601,7 +606,7 @@ export class LibraryUI{
     const pilot=this.communityPilot??=libEl('section','','community-pilot');
     pilot.setAttribute('aria-label','Community questionnaire');
     const intro=libEl('div'),actions=libEl('div','','library-actions');
-    intro.append(libEl('h2','U.S. worldview questionnaire'),libEl('p',setting.enabled?
+    intro.append(libEl('h2',libraryPilot.title),libEl('p',setting.enabled?
       'Turn your answers into a private map. You choose whether to share it.':
       'New starts are off. Members can still finish existing drafts.'));
     if(setting.enabled){

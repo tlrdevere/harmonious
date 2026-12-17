@@ -139,6 +139,14 @@ try{
   await command(guest,'retained/delete',{membershipId:b.membershipId},400);
   await command(guest,'retained/open',{membershipId:b.membershipId,visibility:'shared'},400);
   await erase(guest,{...group,revision:'0'.repeat(64)},409);
+  for(const status of ['draft','submitted']){
+    const backend={...store,async communitySafety(...args){
+      const result=await store.communitySafety(...args);
+      result.records.find(r=>r.value.questionnaire?.status===status).value.questionnaire.version='other-v1';
+      return result;
+    }};
+    await open(guest,b.membershipId,503,{backend});
+  }
   const retained=await open(guest,b.membershipId);
   assert.equal(group.revision,retained.revision);
   const map=name=>retained.maps.find(m=>m.name===name);
@@ -151,8 +159,10 @@ try{
   assert.equal(copy.nodes.find(n=>n.frame==='goal').details,'Personal frame details');
   without(copy,'Hidden citation');
   assert.deepEqual(map('Private answers').nodes.map(n=>[n.rating,n.details]),[[3,'Only in my draft']]);
+  assert.equal(map('Private answers').nodes[0].title,'Hourly workers at large companies can turn down a last-minute shift change without losing future shifts.');
   assert.deepEqual(map('Submitted answers').nodes.map(n=>[n.frame,n.rating,n.details]),
     [['action',1,'Another answer'],['philosophy',4,'My principle']]);
+  assert.deepEqual(map('Submitted answers').nodes.map(n=>n.summary),['','']);
   assert.deepEqual(retained.definitions,[{title:'My definition',body:'Private meaning'}]);
   without(retained,thread,'Private question',mine.nodeId,a.membershipId,c.membershipId,'citation.example.test',original.mapId,owner.email);
   const fresh=await join(a,guest);

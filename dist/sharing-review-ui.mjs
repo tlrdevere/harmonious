@@ -69,7 +69,7 @@ export function installSharingReview(account,menu){
         if(map.questionnaire?.status==='submitted'){
           const answers=questionnaireAnswers(map);
           details.push(count(Object.keys(answers).length,'answer'),count(Object.values(answers).filter(a=>a.note?.trim()).length,'note'));
-          if(scoreQuestionnaire(answers).plottable)details.push('On the Compass');
+          if(scoreQuestionnaire(answers,map.questionnaire.version)?.plottable)details.push('On the Compass');
         }else details.push(count(map.nodes.filter(n=>n.parent!==null).length,'node'));
         const description=element('p',details.join(' · '));description.id='sharing-map-'+list.childElementCount;
         info.append(element('h4',map.name),description);

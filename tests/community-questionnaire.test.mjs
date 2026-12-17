@@ -144,6 +144,19 @@ try{
   await save(sam,badAnswer,400,1);
   await save(sam,start,200,1);
   assert.equal((await save(sam,start,200,1)).replayed,true);
+  // Even an exact replay must fail when the stored definition cannot be trusted.
+  for(const extra of [{version:'other-v1'},{scoring:{axes:{}}}]){
+    const retry=structuredClone(start);
+    Object.assign(retry[0].value.questionnaire,extra);
+    const backend={...store,async communitySnapshot(...args){
+      const snapshot=await store.communitySnapshot(...args);
+      const row=snapshot.records.find(r=>r.kind==='map'&&r.id===oakId);
+      Object.assign(row.value.questionnaire,extra);
+      assert.deepEqual(row.value,retry[0].value);
+      return snapshot;
+    }};
+    await save(sam,retry,400,1,{backend});
+  }
   const draft=await read(sam);
   assert.equal(questionnaireAnswers(mapIn(draft,oakId))[4].rating,5);
   assert.equal(questionnaireAnswers(mapIn(await read(samRiver),riverId))[4].rating,1);
@@ -180,6 +193,9 @@ try{
   await save(sam,edit(paused,oakId,m=>saveQuestionnaireDraft(m,answers)));
   const resumed=await read(sam);
   const submit=edit(resumed,oakId,m=>submitQuestionnaire(m,questionnaireAnswers(m)));
+  const switched=structuredClone(submit);
+  switched.find(c=>c.kind==='map').value.questionnaire.version='other-v1';
+  await save(sam,switched,400);
   const premature=structuredClone(submit);
   premature.find(c=>c.kind==='map').value.visibility='shared';
   await save(sam,premature,403);
@@ -236,6 +252,9 @@ try{
   // this map. Another tab cannot silently overwrite the completed work.
   const shared=await read(sam);
   const additions=edit(shared,oakId,m=>addQuestionnaireAnswers(m,{10:{rating:1},14:{note:'Added after sharing'}}));
+  const injected=structuredClone(additions);
+  injected.find(c=>c.kind==='map').value.questionnaire.items=[];
+  await save(sam,injected,400);
   const stale=edit(shared,oakId,m=>changeQuestionnaireAnswer(m,4,1,'An older tab'));
   await save(sam,additions);
   assert.equal((await save(sam,additions)).replayed,true);

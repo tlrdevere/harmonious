@@ -8,7 +8,8 @@ import {accountKey,accountClone,stableJSON,LARGE_LIBRARY_CAPABILITY,LARGE_ROSTER
 import {validateArgumentEdit} from '../dist/argument.mjs';
 import {validateAdoptionBatch} from '../dist/adoption-fulfillment.mjs';
 import {validateReflections,isReflectionOutcome} from '../dist/reflection.mjs';
-import {PILOT_ITEMS,questionnaireRatingLabel,canStartQuestionnaire,validateQuestionnaireMap} from '../dist/questionnaire-model.mjs';
+import {questionnaireDefinition} from '../dist/questionnaire-catalog.mjs';
+import {questionnaireRatingLabel,canStartQuestionnaire,validateQuestionnaireMap} from '../dist/questionnaire-model.mjs';
 
 export class AccountError extends Error{constructor(message,status=400){super(message);this.status=status;}}
 // Older readers count every map in their view (including placeholders) and
@@ -213,12 +214,12 @@ function validateEndorsement(candidate,old,value,actorId,latestVersions){
   check(equal(value.context,selectionContext(source,ids))&&equal(value.scopeNodeIds,scopeNodeIds(source,value.scope,value.anchorId)),'The selected map structure changed. Review the selection again.',409);
 }
 function validateQuestionnaireChange(previous,map){
-  if(!previous?.questionnaire&&!map.questionnaire&&!map.philosophyNodes)return;
-  try{validateQuestionnaireMap(map);}catch(error){throw new AccountError(error.message);}
-  if(!map.questionnaire){
-    check(!previous?.questionnaire,'A questionnaire cannot be detached from its original map.');
-    return;
+  if(previous?.questionnaire){
+    check(map.questionnaire,'A questionnaire cannot be detached from its original map.');
+    check(map.questionnaire.version===previous.questionnaire.version,'A saved questionnaire cannot change versions.');
   }
+  try{validateQuestionnaireMap(map);}catch(error){throw new AccountError(error.message);}
+  if(!map.questionnaire)return;
   if(!previous?.questionnaire&&previous)check(canStartQuestionnaire(previous),'Start the questionnaire on a new, empty private map.',409);
   const submitted=previous?.questionnaire?.status==='submitted';
   if(submitted){
@@ -232,7 +233,8 @@ function validateQuestionnaireChange(previous,map){
   // New answers start under their assigned frame even on an established map.
   // Existing nodes can have custom wording and placement after submission.
   const prior=submitted?new Map([...previous.nodes,...previous.philosophyNodes].map(n=>[n.id,n.questionnaireItem])):null;
-  const items=new Map(PILOT_ITEMS.map(item=>[item.id,item]));
+  const definition=questionnaireDefinition(map.questionnaire.version);
+  const items=new Map(definition.items.map(item=>[item.id,item]));
   for(const n of [...map.nodes,...map.philosophyNodes]){
     if(n.parent===null)continue;
     if(prior){
@@ -240,7 +242,7 @@ function validateQuestionnaireChange(previous,map){
       check(!prior.has(n.id),'A new questionnaire answer needs its own node.');
     }
     const item=items.get(n.questionnaireItem);
-    check(item&&n.parent===item.frame&&n.title===item.statement&&n.summary===questionnaireRatingLabel(n.questionnaireRating),'Each submitted answer must be a child of its questionnaire frame.');
+    check(item&&n.parent===item.frame&&n.title===item.statement&&n.summary===questionnaireRatingLabel(n.questionnaireRating,definition.version),'Each submitted answer must be a child of its questionnaire frame.');
     check(n.questionnaireRating!==null||typeof n.details==='string'&&n.details.trim(),'Enter a rating or note for each new answer.');
   }
 }

@@ -1,15 +1,17 @@
 import {stableJSON} from './account-model.mjs';
 import {synchronizeIdeas} from './adoption.mjs';
 import {validateWorkspace} from './workspace.mjs';
-import {PILOT_ITEMS,RATING_LABELS,questionnaireNodeSummary,questionnaireRatingLabel,canStartQuestionnaire,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,addQuestionnaireAnswers,questionnaireAnswers,scoreQuestionnaire,changeQuestionnaireAnswer} from './questionnaire-model.mjs';
+import {PILOT_VERSION,findQuestionnaire,questionnaireDefinition} from './questionnaire-catalog.mjs';
+import {questionnaireNodeSummary,questionnaireRatingLabel,canStartQuestionnaire,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,addQuestionnaireAnswers,questionnaireAnswers,scoreQuestionnaire,changeQuestionnaireAnswer} from './questionnaire-model.mjs';
 import {compassPlot} from './compass-ui.mjs';
 import {betaSignupNotice} from './home-ui.mjs';
 import {communityMapAudience,communityQuestionnaireOffered,communityShareAction} from './community-sharing-ui.mjs';
 
 const qFrames={status:'Status Quo',action:'Transformative Action',goal:'Goal State',philosophy:'Philosophy'};
 const qPrompts={status:'How accurately does this describe the present?',action:'How much do you agree with this action or its expected effect?',goal:'Would this describe a future you want?',philosophy:'How much do you agree with this underlying belief or principle?'};
-const qCoreCount=PILOT_ITEMS.filter(item=>item.core).length;
-const qOptionalCount=PILOT_ITEMS.length-qCoreCount;
+const qPilot=questionnaireDefinition(PILOT_VERSION);
+const qCoreCount=qPilot.items.filter(item=>item.core).length;
+const qOptionalCount=qPilot.items.length-qCoreCount;
 const qAnswered=answer=>answer.rating!==null||!!answer.note.trim();
 const qById=id=>document.getElementById(id);
 function qEl(tag,text='',cls=''){
@@ -32,10 +34,10 @@ function qField(label,control,id,item){
   if(item)qItemControl(control,label,item);
   control.id=id;caption.htmlFor=id;field.append(caption,control);return field;
 }
-function qRating(item,answer){
+function qRating(item,answer,labels){
   const select=qEl('select'),skip=qEl('option','Skip / unanswered');skip.value='';select.append(skip);
   select.setAttribute('aria-describedby','questionnaire-statement-'+item.id+' questionnaire-prompt-'+item.id);
-  for(const [value,label] of Object.entries(RATING_LABELS)){
+  for(const [value,label] of Object.entries(labels)){
     const option=qEl('option',value+' · '+label);option.value=value;select.append(option);
   }
   select.value=answer?.rating??'';
@@ -43,7 +45,7 @@ function qRating(item,answer){
   // A native select cannot wrap. At large text sizes also show the selected
   // wording beneath it without duplicating the screen reader announcement.
   const value=qEl('span','','questionnaire-rating-value');value.setAttribute('aria-hidden','true');
-  const sync=()=>{value.textContent=RATING_LABELS[select.value]||'';};
+  const sync=()=>{value.textContent=labels[select.value]||'';};
   select.addEventListener('input',sync);sync();field.append(value);return field;
 }
 function qNote(item,answer){
@@ -93,7 +95,8 @@ export class QuestionnaireUI{
     const s=this.session;
     if(s){
       const current=c.workspace.maps.find(m=>m.id===s.mapId);
-      if(!this.readable(current)||s.actor!==(c.account?.actor?.id||null)||!s.readOnly&&!this.editable(current))this.close();
+      if(!this.readable(current)||s.actor!==(c.account?.actor?.id||null)||!s.readOnly&&!this.editable(current)||
+        current.questionnaire&&current.questionnaire.version!==s.definition?.version)this.close();
       else if(s.readOnly&&s.baseline!==stableJSON(current)){
         const focus=document.activeElement?.id,top=this.content.scrollTop,outer=this.dialog.scrollTop;
         s.baseline=stableJSON(current);this.render();
@@ -130,7 +133,11 @@ export class QuestionnaireUI{
       return c.showMapDialog(false,{questionnaire:true,startOnMapId:map.id});
     if(dest==='philosophy'&&!map.philosophyNodes||['results','answer','skipped'].includes(dest)&&map.questionnaire?.status!=='submitted')return;
     const opener=document.activeElement?.closest('[data-outline-node]')?.dataset.outlineNode;
-    this.session={mapId,actor:c.account?.actor?.id||null,readOnly,page:dest,itemId,opener,baseline:stableJSON(map),dirty:false};
+    // Only a new intake gets the default. A copied Philosophy section can
+    // legitimately exist without a questionnaire or scoring identity.
+    const definition=map.questionnaire?findQuestionnaire(map.questionnaire.version):dest==='intake'?qPilot:null;
+    if(map.questionnaire&&!definition)return c.message('This questionnaire version is unavailable.');
+    this.session={mapId,definition,actor:c.account?.actor?.id||null,readOnly,page:dest,itemId,opener,baseline:stableJSON(map),dirty:false};
     this.render();if(!this.dialog.open)this.dialog.showModal();
     this.heading.focus();
   }
@@ -181,7 +188,7 @@ export class QuestionnaireUI{
     const row=qEl('fieldset','','questionnaire-row');
     const statement=qEl('p',item.statement,'questionnaire-statement'),prompt=qEl('p',qPrompts[item.frame],'field-help');
     statement.id='questionnaire-statement-'+item.id;prompt.id='questionnaire-prompt-'+item.id;
-    row.append(qEl('legend','Question '+item.id+' · '+qFrames[item.frame]),qEl('small',item.topic),statement,prompt,qRating(item,answer));
+    row.append(qEl('legend','Question '+item.id+' · '+qFrames[item.frame]),qEl('small',item.topic),statement,prompt,qRating(item,answer,this.session.definition.ratingLabels));
     const notes=qEl('details'),toggle=qItemControl(qEl('summary','Add a note'),'Add a note',item);
     toggle.setAttribute('aria-describedby',statement.id);notes.open=!!answer?.note;notes.append(toggle,qNote(item,answer));
     row.append(notes);return row;
@@ -227,19 +234,20 @@ export class QuestionnaireUI{
     this.alert.scrollIntoView({block:'nearest'});
   }
   intake(map){
+    const {items,version}=this.session.definition;
     this.heading.textContent='Worldview questionnaire';
     const saveHelp=this.c.fileMode
       ?'Save draft or submit to download your workspace. Keep the file private.'
       :'Save a draft or submit to build your private map. You can answer skipped questions later.';
     this.content.append(qEl('p','Rate 1–5, write a note or skip. '+saveHelp,'questionnaire-intro'));
     const missing='Enter at least one rating or note before submitting, or save a draft.';
-    this.questions(PILOT_ITEMS,questionnaireAnswers(map),missing);
+    this.questions(items,questionnaireAnswers(map),missing);
     this.content.append(qEl('p','Each answer creates one editable node. Six statements contribute to the U.S. pilot compass. Open Questionnaire results to revise answers or return to skipped questions.','field-help'));
     const save=submit=>{
-      const entries=Object.fromEntries(PILOT_ITEMS.map(({id})=>[id,qReadAnswer(id)]));
+      const entries=Object.fromEntries(items.map(({id})=>[id,qReadAnswer(id)]));
       if(submit&&!Object.values(entries).some(qAnswered)){this.missingAnswer(missing);return;}
       this.write([submit?'submit':'draft',entries],candidate=>{
-        if(!candidate.questionnaire)startQuestionnaire(candidate);
+        if(!candidate.questionnaire)startQuestionnaire(candidate,version);
         (submit?submitQuestionnaire:saveQuestionnaireDraft)(candidate,entries);
       },()=>{if(submit){this.session.revealOnClose=true;this.navigate('results');}else{this.close();this.c.message(this.c.fileMode?'Draft downloaded. Open the workspace file to resume.':'Questionnaire draft saved.');}});
     };
@@ -254,7 +262,7 @@ export class QuestionnaireUI{
     const notice=qEl('p',text,'questionnaire-audience');notice.id='questionnaire-audience';this.content.append(notice);
   }
   skipped(map){
-    const answers=questionnaireAnswers(map),items=PILOT_ITEMS.filter(item=>!answers[item.id]);
+    const answers=questionnaireAnswers(map),items=this.session.definition.items.filter(item=>!answers[item.id]);
     if(this.session.readOnly||!items.length){this.navigate('results');return;}
     this.heading.textContent='Skipped questions';
     this.content.append(qEl('p','Give a rating or write a note. Each answer adds a node. Leave the rest for later.','questionnaire-intro'));
@@ -338,16 +346,20 @@ export class QuestionnaireUI{
   }
   results(map){
     this.heading.textContent='Questionnaire results';
-    const answers=questionnaireAnswers(map),score=scoreQuestionnaire(answers),shared=map.visibility==='shared';
+    const {items,version,scoring}=this.session.definition;
+    const answers=questionnaireAnswers(map),shared=map.visibility==='shared';
     if(!this.session.readOnly&&this.session.revealOnClose&&this.c.activeMapId===map.id&&this.c.mode==='individual')this.nextSteps(map);
-    const remaining=PILOT_ITEMS.length-Object.keys(answers).length;
+    const remaining=items.length-Object.keys(answers).length;
     if(!this.session.readOnly&&remaining)this.content.append(qButton(`Answer skipped questions (${remaining})`,()=>this.navigate('skipped'),'questionnaire-skipped'));
-    this.content.append(qEl('h3','Political compass'));
-    if(score.plottable)this.content.append(compassPlot([{mapId:map.id,label:map.name,x:score.x,y:score.y}],null));
-    const value=n=>n===null?'Insufficient answers':Number(n.toFixed(1)).toString();
-    this.content.append(qEl('p','Economic '+value(score.x)+' ('+score.xCount+'/3) · Social '+value(score.y)+' ('+score.yCount+'/3)'));
-    if(!score.plottable)this.content.append(qEl('p','A point appears when at least two of the three scored questions on each axis have ratings.','field-help'));
-    this.content.append(qEl('p','The U.S. pilot estimates a position from six questions. The other answers describe the map in more detail.','field-help'));
+    if(scoring){
+      const score=scoreQuestionnaire(answers,version),{x,y}=scoring.axes;
+      this.content.append(qEl('h3','Political compass'));
+      if(score.plottable)this.content.append(compassPlot([{mapId:map.id,label:map.name,x:score.x,y:score.y}],null));
+      const value=n=>n===null?'Insufficient answers':Number(n.toFixed(1)).toString();
+      this.content.append(qEl('p','Economic '+value(score.x)+' ('+score.xCount+'/'+x.items.length+') · Social '+value(score.y)+' ('+score.yCount+'/'+y.items.length+')'));
+      if(!score.plottable)this.content.append(qEl('p','A point appears when at least two of the three scored questions on each axis have ratings.','field-help'));
+      this.content.append(qEl('p','The U.S. pilot estimates a position from six questions. The other answers describe the map in more detail.','field-help'));
+    }
     if(!this.session.readOnly&&this.c.account?.community)this.communitySharing(map);
     else if(!this.session.readOnly){
       const privacy=qEl('section','','questionnaire-privacy');
@@ -368,18 +380,18 @@ export class QuestionnaireUI{
       this.content.append(privacy);
     }
     this.content.append(qEl('h3','Answers ('+Object.keys(answers).length+')'));
-    for(const item of PILOT_ITEMS){
+    for(const item of items){
       const answer=answers[item.id];if(!answer)continue;
       const card=qEl('article','','questionnaire-answer');
       const statement=qEl('h4',item.statement);
-      card.append(qEl('small',qFrames[item.frame]+' · '+item.topic),statement,qEl('p',questionnaireRatingLabel(answer.rating)));
+      card.append(qEl('small',qFrames[item.frame]+' · '+item.topic),statement,qEl('p',questionnaireRatingLabel(answer.rating,version)));
       if(answer.note)card.append(qEl('p',answer.note,'questionnaire-note'));
       if(!this.session.readOnly)card.append(this.answerButton(item,statement));
       this.content.append(card);
     }
   }
   answerEditor(map){
-    const item=PILOT_ITEMS.find(i=>i.id===this.session.itemId),answer=item&&questionnaireAnswers(map)[item.id];
+    const item=this.session.definition.items.find(i=>i.id===this.session.itemId),answer=item&&questionnaireAnswers(map)[item.id];
     if(!answer||this.session.readOnly){this.navigate('results');return;}
     this.heading.textContent='Change my answer';
     this.audience(map);
@@ -399,13 +411,13 @@ export class QuestionnaireUI{
       const card=qEl('article','','questionnaire-answer');card.dataset.philosophyNode=node.id;
       if(node.parent===null)card.append(qEl('small','Frame'));
       const title=qEl('h3',node.title);card.append(title);
-      const summary=questionnaireNodeSummary(node);if(summary)card.append(qEl('p',summary));
+      const summary=questionnaireNodeSummary(node,this.session.definition?.version);if(summary)card.append(qEl('p',summary));
       if(node.details)card.append(qEl('p',node.details,'questionnaire-note'));
       if(!this.session.readOnly){
         const wording=qButton(node.parent===null?'Edit frame details':'Edit wording',()=>this.navigate('wording',node.id),'questionnaire-wording-'+node.id);
         card.append(wording);
         if(node.questionnaireItem){
-          const item=PILOT_ITEMS.find(item=>item.id===node.questionnaireItem);
+          const item=this.session.definition.items.find(item=>item.id===node.questionnaireItem);
           card.append(this.answerButton(item,title));
           qItemControl(wording,'Edit wording',item);wording.setAttribute('aria-describedby',title.id);
         }
