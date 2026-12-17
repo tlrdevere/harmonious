@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
 import {checkedSnapshotStats,migrations} from '../scripts/backup-database.mjs';
 
-// Model repository grants and, before the corrective migration, simulate
-// broader sequence grants from a hosted installation.
+// Model repository grants and simulate hosted defaults immediately before
+// each permission correction.
 const tableRights={
   records:'INSERT SELECT UPDATE',generation:'INSERT SELECT UPDATE',
   facilitation_grants:'INSERT SELECT UPDATE',facilitation_drafts:'INSERT SELECT UPDATE',
@@ -11,6 +11,7 @@ const tableRights={
   activity_events:'INSERT SELECT',activity_recipients:'INSERT SELECT',activity_mutes:'DELETE INSERT SELECT'
 };
 const sequences=['harmonious_activity_events_id_seq','harmonious_facilitation_audit_id_seq'];
+const originalTables=Object.keys(tableRights).map(name=>'public.harmonious_'+name);
 const db=new PGlite();
 const rows=async sql=>(await db.query(sql)).rows;
 const objects=`relnamespace='public'::regnamespace and starts_with(relname,'harmonious_')`;
@@ -19,10 +20,10 @@ async function checkPermissions(stage){
   const tables=await rows(`
     select relname, relrowsecurity,
       (select string_agg(priv,' ' order by priv) from unnest(array[
-        'DELETE','INSERT','REFERENCES','SELECT','TRIGGER','TRUNCATE','UPDATE']) priv
+        'DELETE','INSERT','MAINTAIN','REFERENCES','SELECT','TRIGGER','TRUNCATE','UPDATE']) priv
         where has_table_privilege('service_role',oid,priv)) worker,
       exists(select from ${browserRoles}
-        where has_table_privilege(who,oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        where has_table_privilege(who,oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
            or has_any_column_privilege(who,oid,'SELECT,INSERT,UPDATE,REFERENCES')) browser
     from pg_class where ${objects} and relkind in ('r','p','v','m','f')`);
   assert.deepEqual(tables.map(t=>t.relname).sort(),Object.keys(tableRights).map(t=>'harmonious_'+t).sort(),stage);
@@ -76,6 +77,7 @@ try{
   assert.equal(start,21);
   let functions;
   assert(schema.some(m=>m.name==='sequence_permissions'));
+  assert(schema.some(m=>m.name==='service_table_permissions'));
   for(const [index,m] of schema.entries()){
     if(m.name==='member_blocks'){
       // New safety tables should also be private when a host grants wide
@@ -86,6 +88,14 @@ try{
       await db.exec(`grant all on sequence public.harmonious_facilitation_audit_id_seq to public,anon,authenticated;
         grant update on sequence public.harmonious_facilitation_audit_id_seq,
           public.harmonious_activity_events_id_seq to service_role;`);
+    }
+    if(m.name==='service_table_permissions'){
+      await db.exec('grant all privileges on table '+originalTables.join(',')+' to service_role');
+      const [before]=await rows(`select has_table_privilege('service_role',
+        'public.harmonious_records','TRUNCATE') as truncate_records,
+        has_column_privilege('service_role','public.harmonious_activity_recipients',
+          'recipient_id','UPDATE') as change_recipient`);
+      assert(before.truncate_records&&before.change_recipient);
     }
     await db.exec(m.sql);
     if(m.name==='member_blocks')tableRights.blocks='DELETE INSERT SELECT';
