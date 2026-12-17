@@ -1,6 +1,6 @@
 # Phase 5 · Invite-only communities
 
-**Phases 5A through 5D implemented locally** · December 17, 2026 · `feature/phase-5-communities` from [Phase 4 at 5ac881b](https://github.com/tlrdevere/harmonious/tree/5ac881b2ddb107c53a74bb9c9f02b543e66e466f)
+**Phases 5A through 5E implemented locally** · December 17, 2026 · `feature/phase-5-communities` from [Phase 4 at 5ac881b](https://github.com/tlrdevere/harmonious/tree/5ac881b2ddb107c53a74bb9c9f02b543e66e466f)
 
 ## What a community should make possible
 
@@ -14,7 +14,9 @@ Imagine Sam belongs to both **Oak Street** and **River Club**. Sam also has a pe
 4. Lee selects one of Sam’s nodes and asks a question. Sam answers with an existing node or creates one. Lee and Sam can read the exchange. Other members can see nodes shared on a map, including a new node added during a reply.
 5. Sam leaves Oak Street. Sam’s map disappears from the community and the comparison closes. Lee retains material already independently copied onto Lee’s own map. Sam’s other spaces are unaffected.
 
-**Current milestone** · [5D walkthrough and verification](phase-5d-questionnaires.md). A fictional member answered the same question differently in two groups. Only the group she chose to share with saw her map and Compass point. [5A](phase-5a-isolation.md) established isolation, [5B](phase-5b-membership.md) added membership and [5C](phase-5c-workspaces.md) introduced separate spaces and sharing. Community entry remains off by default. The next decision is [5E](#5e--ask-and-respond-on-an-idea).
+**Current milestone** · [5E walkthrough and verification](phase-5e-conversations.md). Two fictional members discussed a node. The community owner could see the new shared node added in a reply. The messages, search results and Activity stayed between the two map owners.
+
+[5A](phase-5a-isolation.md) established isolation, [5B](phase-5b-membership.md) added membership, [5C](phase-5c-workspaces.md) introduced separate spaces and sharing, and [5D](phase-5d-questionnaires.md) added questionnaires and Compass. Community entry remains off by default. The next decision is [5F](#5f--verify-safety-departure-and-account-lifecycle).
 
 [Pilot decisions](#recommended-pilot-decisions) · [Milestones](#delivery-sequence) · [Leaving and privacy](#when-access-changes) · [Engineering](#engineering-plan) · [Verification](#verification-and-release)
 
@@ -181,4 +183,4 @@ Register new application and account cases in [package.json](../package.json). A
 
 A community controls access. A future [consensus view](next-work-plan.md#consensus-pods-as-a-view) can find agreement among people and ideas the viewer already has permission to see. A search never adds members or changes sharing.
 
-Leave new questionnaire authoring and scoring versions to Phase 6, broader interaction experiments to Phase 7 and the proposed consensus tools to Phase 8. Keep public communities, group discussions, follower audiences, cross-community transfers, the Ideas page and onboarding follow-up separate. Local development is approved through **5D**.
+Leave new questionnaire authoring and scoring versions to Phase 6, broader interaction experiments to Phase 7 and the proposed consensus tools to Phase 8. Keep public communities, group discussions, follower audiences, cross-community transfers, the Ideas page and onboarding follow-up separate. Local development is approved through **5E**.

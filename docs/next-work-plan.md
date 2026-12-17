@@ -149,7 +149,11 @@ All 130 local release checks and six preview cases passed. The [PostgreSQL rehea
 
 All 132 local release checks and six preview cases passed. The [verification record](phase-5d-questionnaires.md#verification) covers interrupted saves, simultaneous setting changes, edits and withdrawal, earlier application versions and both Worker builds.
 
-**Next decision.** Review [5E](phase-5-communities.md#5e--ask-and-respond-on-an-idea) for two-person conversations tied to worldview nodes in the selected community. Keep each exchange private to its participants, even when a reply adds a node to a shared map. Keep publication separate and preserve the existing beta signup rules. The proposed former-member view remains open for 5F.
+**5E · [Conversations about a worldview node](phase-5e-conversations.md), December 17.** Local implementation `c61d61c` keeps each comparison, its messages, search results and Activity between the two map owners within the selected community. A reply can link an existing node or add a node to the respondent’s shared map. The composer names the audience for each. Private saves send no alert. Sharing later can make earlier messages readable by the comparison partner.
+
+All 135 local release checks and six preview cases passed. The [verification record](phase-5e-conversations.md#verification) covers concurrent starts, interrupted saves, third-party access, revoked permissions, both Worker builds and earlier beta clients. The fifth community migration has only run on disposable data.
+
+**Next decision.** Review [5F](phase-5-communities.md#5f--verify-safety-departure-and-account-lifecycle) for blocks, administrator inspection of shared content, member departures and account closure. The [former-member view](phase-5-communities.md#when-access-changes) remains open. Keep reports off, preserve beta signup rules and consider publication separately.
 
 ### Consensus pods as a view
 
