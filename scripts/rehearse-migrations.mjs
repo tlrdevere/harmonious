@@ -1,6 +1,6 @@
 // Local only. No connection arguments, migration overrides or persistent data.
-// Measure a populated Worker 73 upgrade, a strict-save fallback on the upgraded
-// schema and recovery into the sandbox's second (empty) database.
+// Measure a populated Worker 73 upgrade and a strict-save fallback. Unless
+// --upgrade-only is set, also test backup, restore and fictional sign-ins.
 import assert from 'node:assert/strict';
 import {mkdir,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -15,6 +15,7 @@ import {captureBackup,checkedSnapshotStats,checkRestore,migrations,prepareDataba
 import {withRecoverySandbox} from './recovery-sandbox.mjs';
 
 const baseline=22;
+const participants={alice:'Alice',bob:'Bob',organizer:'Taylor',outsider:'Outside'};
 const ledgerRow=({version,name})=>`('${version}','${name}')`; // validated checkout filenames
 
 // Add 70 private maps and 139 ideas to the 17-record recovery fixture.
@@ -98,10 +99,57 @@ async function testFallback(store,{outsider:owner,bob}){
   return {privateMaps:101,independentCommits:2,strictCommits:1,staleRejected:true};
 }
 
-async function rehearse(){
+async function seedBaseline(source,original,actors){
+  await prepareDatabase(source,original);
+  await source.sql(`create schema supabase_migrations;
+    create table supabase_migrations.schema_migrations(version text primary key,name text);
+    insert into supabase_migrations.schema_migrations values ${original.map(ledgerRow).join(',')};`);
+  const legacy=recoveryStore(source,{legacy:true});
+  await seedPrivateLibrary(legacy,actors.organizer);
+  return seedRecovery(legacy,actors);
+}
+
+async function verifyUpgrade(source,pending,metadata,actors,expected){
+  assert.equal(metadata.schema.length,baseline);
+  assert.equal(metadata.stats.generation,String(expected.revision));
+  const records=metadata.stats.tables['public.harmonious_records'].rows;
+  assert.equal(records,226);
+  const timings=await upgrade(source,pending,metadata);
+  const scoped=recoveryStore(source);
+  await verifyRecovery(scoped,actors,expected);
+  const fallback=await testFallback(scoped,actors);
+  return {records,generation:expected.revision,migrations:timings,fallback};
+}
+
+// Phase 5G checks the migration and fallback without starting Auth, creating
+// user credentials or exporting data. Stub only the identity rows used by the
+// database. This mode makes no claim about recovery or real sign-in.
+async function upgradeOnly(original,pending){
+  return withRecoverySandbox(async ({source})=>{
+    const version=await source.sql('show server_version;');
+    assert.match(version,/^17\./);
+    const actors=Object.fromEntries(Object.entries(participants).map(([role,name])=>
+      [role,{id:crypto.randomUUID(),name}]));
+    await source.sql(`create schema auth;
+      create table auth.users(id uuid primary key,email text,raw_app_meta_data jsonb);
+      create table auth.identities(id uuid primary key,user_id uuid references auth.users);
+      insert into auth.users(id) values ${Object.values(actors).map(a=>`('${a.id}')`).join(',')};
+      insert into auth.identities(id,user_id) select gen_random_uuid(),id from auth.users;`);
+    const expected=await seedBaseline(source,original,actors);
+    const stats=await checkedSnapshotStats(source,original);
+    const result=await verifyUpgrade(source,pending,{schema:original,stats},actors,expected);
+    return {mode:'upgrade-only',version,baseline,through:baseline+pending.length,...result};
+  });
+}
+
+async function rehearse(onlyUpgrade){
   const schema=await migrations(),pending=schema.slice(baseline),original=schema.slice(0,baseline);
   assert.equal(original.at(-1).name,'questionnaire_consent');
   assert(pending.some(m=>m.name==='independent_saves'));
+  if(onlyUpgrade){
+    assert.equal(schema[36]?.name,'community_safety');
+    return upgradeOnly(original,pending);
+  }
   const scratch=await mkdtemp(join(tmpdir(),'harmonious-migration-drill-'));
   try{
     const directory=join(scratch,'archives'),keyFile=join(scratch,'drill.key');
@@ -111,25 +159,13 @@ async function rehearse(){
       const {source,restored,startAuth,stopAuth,createUser}=sandbox;
       await startAuth(source);
       const actors={};
-      for(const [role,name] of Object.entries({alice:'Alice',bob:'Bob',organizer:'Taylor',outsider:'Outside'}))
+      for(const [role,name] of Object.entries(participants))
         actors[role]=await createUser(name);
       await stopAuth();
-      await prepareDatabase(source,original);
-      await source.sql(`create schema supabase_migrations;
-        create table supabase_migrations.schema_migrations(version text primary key,name text);
-        insert into supabase_migrations.schema_migrations values ${original.map(ledgerRow).join(',')};`);
-      const legacy=recoveryStore(source,{legacy:true});
-      await seedPrivateLibrary(legacy,actors.organizer);
-      const expected=await seedRecovery(legacy,actors);
+      const expected=await seedBaseline(source,original,actors);
       const origin={source:'drill',label:'fictional'};
       const {backupFile,metadata}=await captureBackup({database:source,directory,keyFile,...origin});
-      assert.equal(metadata.schema.length,baseline);
-      assert.equal(metadata.stats.generation,String(expected.revision));
-      assert.equal(metadata.stats.tables['public.harmonious_records'].rows,226);
-      const timings=await upgrade(source,pending,metadata);
-      const scoped=recoveryStore(source);
-      await verifyRecovery(scoped,actors,expected);
-      const fallback=await testFallback(scoped,actors);
+      const result=await verifyUpgrade(source,pending,metadata,actors,expected);
       const start=performance.now();
       const recovery=await checkRestore({backupFile,keyFile,tempDir:scratch,...origin,sandbox});
       assert.equal(recovery.startedAt,metadata.startedAt);
@@ -139,19 +175,18 @@ async function rehearse(){
       for(const actor of [actors.bob,actors.organizer,actors.outsider])await sandbox.verifyLogin(actor);
       await stopAuth();
       await verifyRecovery(recoveryStore(restored,{legacy:true}),actors,expected);
-      return {recovery,restoreAndVerifyMs:Math.round(performance.now()-start),
-        records:metadata.stats.tables['public.harmonious_records'].rows,
-        generation:expected.revision,migrations:timings,fallback};
+      return {recovery,restoreAndVerifyMs:Math.round(performance.now()-start),...result};
     });
   }finally{await rm(scratch,{recursive:true,force:true});}
 }
 
 if(import.meta.main){
-  if(process.argv.length!==2){
-    console.error('Usage: node scripts/rehearse-migrations.mjs');
+  const onlyUpgrade=process.argv.length===3&&process.argv[2]==='--upgrade-only';
+  if(process.argv.length!==2&&!onlyUpgrade){
+    console.error('Usage: node scripts/rehearse-migrations.mjs [--upgrade-only]');
     process.exitCode=2;
   }else try{
-    console.log(JSON.stringify(await rehearse()));
+    console.log(JSON.stringify(await rehearse(onlyUpgrade)));
   }catch{
     // Keep the mock credentials, user rows and process diagnostics private.
     console.error('Isolated migration rehearsal failed. No upgrade confirmed.');

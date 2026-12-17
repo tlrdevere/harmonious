@@ -1,4 +1,4 @@
-// Phase 5E. Race independent PostgreSQL 17 sessions against disposable
+// Phases 5E and 5G. Race independent PostgreSQL 17 sessions against disposable
 // fictional records. No hosted API, participant export or delivery service.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -103,7 +103,39 @@ const result=await withRecoverySandbox(async({source:db})=>{
   assert.equal(await db.sql(save(bob,pending,...withNode,bad)),'PT403');
   assert.deepEqual(await view(bob),pending);
   assert.deepEqual(await counts(),[1,1,1]);
+
+  // A reply can add a node to the author's shared map. If the recipient
+  // withdraws or blocks first, no part of that combined save may survive.
+  // Inspect storage directly because a hidden row could still be present.
+  const replyState=()=>call(`jsonb_build_object(
+    'mapRevision',(select revision from public.harmonious_community_records where kind='map' and id='${b.id}'),
+    'nodes',(select count(*) from public.harmonious_community_records, jsonb_array_elements(content->'nodes') node
+      where kind='map' and id='${b.id}' and node->>'id'='${cited.nodeId}'),
+    'ideas',(select count(*) from public.harmonious_community_records where kind='idea' and id='${withNode[1].id}'),
+    'replies',(select count(*) from public.harmonious_community_records where kind='discussion' and id='${reply.id}'),
+    'alerts',(select count(*) from public.harmonious_community_events where record_id='${reply.id}'),
+    'thirdPartyAlerts',(select count(*) from public.harmonious_community_events where recipient_id='${third.id}'))`);
+  const unchanged={mapRevision:2,nodes:0,ideas:0,replies:0,alerts:0,thirdPartyAlerts:0};
+  const postReply=async()=>save(bob,await view(bob),...withNode,answer);
+  const rejectReply=async(label,change)=>{
+    assert.deepEqual(await race(label,hold(change),[await postReply()]),['PT409']);
+    assert.deepEqual(await replyState(),unchanged);
+    assert.equal(await db.sql(await postReply()),'PT403');
+    assert.deepEqual(await replyState(),unchanged);
+    assert.deepEqual(await counts(),[1,1,1]);
+    assert.deepEqual(await alerts(alice),[]);
+    await assertHidden(bob);
+    await assertHidden(third);
+  };
+  await rejectReply('withdraw_before_reply',
+    `public.harmonious_community_save(${batch(alice,await view(alice),mapEdit(a,2,'private'))})`);
+  await apply(alice,mapEdit(a,3,'shared'));
+  await rejectReply('block_before_reply',`public.harmonious_block('${alice.actor}','${bob.actor}',true)`);
+  await call(`public.harmonious_block('${alice.actor}','${bob.actor}',false)`);
+
+  // With access restored, the exact same reply must commit once.
   await apply(bob,...withNode,answer);
+  assert.deepEqual(await replyState(),{mapRevision:3,nodes:1,ideas:1,replies:1,alerts:1,thirdPartyAlerts:0});
   assert.deepEqual(await counts(),[1,2,2]);
   assert.deepEqual((await alerts(alice)).map(e=>e.recordId),[reply.id]);
   const observer=await view(third);
@@ -136,10 +168,10 @@ const result=await withRecoverySandbox(async({source:db})=>{
   // counterpart. An unlink still needs the exact original endpoints.
   const other=addNode(a,'Safe drinking water is important.');
   const link=makeDiscussion(ws,{comparisonId:thread.id,kind:'correspondence',action:'counterpart_link',target,other},alice.id);
-  await apply(alice,row('map',a,2),row('idea',ws.ideas.at(-1)),message(link,'counterpart_linked',bob.id));
+  await apply(alice,row('map',a,4),row('idea',ws.ideas.at(-1)),message(link,'counterpart_linked',bob.id));
   ws.discussions.push(link);
   a.nodes=a.nodes.filter(n=>n.id!==other.nodeId);
-  await apply(alice,row('map',a,3));
+  await apply(alice,row('map',a,5));
   const receipt=makeDiscussion(ws,counterpartUnlinkInput(ws,thread.id,other,target),bob.id);
   const unlink=message(receipt,'counterpart_unlinked',alice.id);
   const unrelated=structuredClone(unlink);
@@ -159,6 +191,7 @@ const result=await withRecoverySandbox(async({source:db})=>{
   assert.deepEqual(await counts(),[1,4,4]);
   assert.equal(await db.sql('select deadlocks from pg_stat_database where datname=current_database();'),'0');
   return {version,pairStarts:2,winningPairs:1,duplicateQuestions:0,duplicateEvents:0,invalidDeliveriesRolledBack:1,
-    rejectedAfterWithdrawal:1,rejectedAfterBlock:1,rejectedAfterRemoval:2,unlinkedMissingSource:1,thirdPartyEvents:0,deadlocks:0};
+    rejectedAfterWithdrawal:2,rejectedAfterBlock:2,partialReplies:0,repliesAfterRestoringAccess:1,
+    rejectedAfterRemoval:2,unlinkedMissingSource:1,thirdPartyEvents:0,deadlocks:0};
 });
 console.log(JSON.stringify(result));
