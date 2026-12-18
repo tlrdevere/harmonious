@@ -36,8 +36,38 @@ const htmlResponse=await get('/'),html=await htmlResponse.text();assert.equal(ht
 assert(html.includes('Overall comparisons'));assert(html.includes('comparison-back'));
 const styles=body=>[...body.matchAll(/<link rel="stylesheet" href="\.\/([^"]+)">/g)].map(m=>m[1]);
 assert(html.includes('<body class="accounts account-locked"><main id="account-gate"'));
-const standalone=(await clientAssets({accounts:false}))['/'].body;
+const portableAssets=await clientAssets({accounts:false}),standalone=portableAssets['/'].body;
 assert(!standalone.includes('account-locked'));
+assert(!standalone.includes('rel="manifest"')&&!standalone.includes('apple-touch-icon'));
+assert(html.includes('<link rel="manifest" href="/harmonious.webmanifest">'));
+assert(html.includes('<link rel="apple-touch-icon" sizes="180x180" href="/harmonious-180.png">'));
+const manifestResponse=await get('/harmonious.webmanifest'),manifest=await manifestResponse.json();
+assert.equal(manifestResponse.headers.get('content-type'),'application/manifest+json; charset=utf-8');
+for(const field of ['id','start_url','scope'])assert.equal(manifest[field],'/');
+assert.equal(manifest.name,'Harmonious');
+assert.equal(manifest.display,'standalone');
+assert(html.includes(`<meta name="theme-color" content="${manifest.theme_color}">`));
+assert.deepEqual(manifest.icons,[
+  {src:'/harmonious-192.png',sizes:'192x192',type:'image/png'},
+  {src:'/harmonious-512.png',sizes:'512x512',type:'image/png'},
+  {src:'/harmonious-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}
+]);
+for(const size of [180,192,512]){
+  const path=`/harmonious-${size}.png`,response=await get(path);
+  assert.equal(response.headers.get('content-type'),'image/png');
+  const bytes=Buffer.from(await response.arrayBuffer());
+  assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(bytes.readUInt32BE(16),size);
+  assert.equal(bytes.readUInt32BE(20),size);
+}
+for(const path of ['/harmonious.webmanifest','/harmonious-180.png','/harmonious-192.png','/harmonious-512.png']){
+  assert(!Object.hasOwn(portableAssets,path));
+  const head=await worker.fetch(new Request(origin+path,{method:'HEAD'}),{});
+  checkHeaders(head,path);
+  assert.equal(head.status,200);
+  assert.equal(head.body,null);
+  assert.equal((await worker.fetch(new Request(origin+path,{method:'POST'}),env)).status,405);
+}
 const shared=styles(standalone);
 assert.equal(shared[0],'fonts.css');
 assert.equal(shared.at(-1),'design.css');
@@ -47,7 +77,15 @@ const fonts=await get('/fonts.css');
 assert.equal(fonts.headers.get('content-type'),'text/css; charset=utf-8');
 assert.equal((await fonts.text()).replaceAll('\r\n','\n'),await fontStylesheet(),'Run node scripts/embed-fonts.mjs after changing fonts or licenses.');
 assert(htmlResponse.headers.get('content-security-policy').includes("script-src 'self'"));assert.equal(htmlResponse.headers.get('x-frame-options'),'DENY');
-for(const [path,asset] of Object.entries(await clientAssets())){const response=await get(path);assert.equal(response.status,200,path);const body=await response.text();assert.equal(body,asset.body,path+' must match the current source');for(const match of body.matchAll(/from ['"]\.\/([^'"]+)['"]/g))assert(clientFiles.includes(match[1]),`${path} imports a missing module: ${match[1]}`);assert(!body.includes('sb_secret_never_in_a_response'));}
+for(const [path,asset] of Object.entries(await clientAssets())){
+ const response=await get(path);assert.equal(response.status,200,path);
+ const bytes=Buffer.from(await response.arrayBuffer());
+ assert(bytes.equals(Buffer.from(asset.body)),path+' must match the current source');
+ assert(!bytes.includes('sb_secret_never_in_a_response'));
+ if(!Buffer.isBuffer(asset.body))for(const match of asset.body.matchAll(/from ['"]\.\/([^'"]+)['"]/g)){
+  assert(clientFiles.includes(match[1]),`${path} imports a missing module: ${match[1]}`);
+ }
+}
 assert.equal((await get('/api/workspace')).status,401);assert.equal((await (await get('/api/session')).json()).actor,null);assert.equal((await get('/.dev.vars')).status,404);assert.equal((await get('/.openai/hosting.json')).status,404);
 assert.equal((await get('/api/activity')).status,401);
 for(const path of ['/api/activity/open','/api/activity/read','/api/activity/mute','/api/auth/code']){

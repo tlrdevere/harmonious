@@ -6,13 +6,24 @@ import {clientAssets} from './client-assets.mjs';
 export async function cloudflareBundle({strictSaves=false}={}){
   if(typeof strictSaves!=='boolean')throw Error('Choose a boolean save mode.');
   const assets=await clientAssets();
+  // Serialize binary icons compactly. Decode only a requested icon, never
+  // a workspace response, and skip decoding entirely on HEAD.
+  for(const asset of Object.values(assets)){
+    if(Buffer.isBuffer(asset.body)){
+      asset.body=asset.body.toString('base64');
+      asset.base64=true;
+    }
+  }
   const entry=`import {handleAccountAPI} from './worker/account-api.mjs';\nconst betaAssets=${JSON.stringify(assets)};
 export default {async fetch(request,env){
   const url=new URL(request.url);let response;
   if(url.pathname.startsWith('/api/'))response=await handleAccountAPI(request,env);
   else {const asset=betaAssets[url.pathname];if(!asset)response=new Response('Not found',{status:404});
     else if(!['GET','HEAD'].includes(request.method))response=new Response('Method not allowed',{status:405});
-    else response=new Response(request.method==='HEAD'?null:asset.body,{headers:{'content-type':asset.type,'cache-control':'no-cache'}});}
+    else {
+      const body=request.method==='HEAD'?null:asset.base64?Uint8Array.from(atob(asset.body),c=>c.charCodeAt(0)):asset.body;
+      response=new Response(body,{headers:{'content-type':asset.type,'cache-control':'no-cache'}});
+    }}
   const headers=new Headers(response.headers);
   headers.set('x-content-type-options','nosniff');headers.set('referrer-policy','no-referrer');headers.set('x-frame-options','DENY');
   headers.set('content-security-policy',"default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");

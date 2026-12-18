@@ -15,10 +15,26 @@ export async function clientAssets({accounts=true}={}){
       const gate='<main id="account-gate" class="account-gate"><p class="home-status" role="status">Opening Harmonious…</p><noscript>Turn on JavaScript to use Harmonious.</noscript></main>';
       body=body.replace('<link rel="stylesheet" href="./design.css">',
         styles.map(name=>`<link rel="stylesheet" href="./${name}">`).join(''))
+        .replace('</head>', '<link rel="manifest" href="/harmonious.webmanifest">'+
+          '<link rel="apple-touch-icon" sizes="180x180" href="/harmonious-180.png">'+
+          '<meta name="apple-mobile-web-app-title" content="Harmonious">'+
+          '<meta name="theme-color" content="#0c594b"></head>')
         .replace('<body>','<body class="accounts account-locked">'+gate)
         .replace('src="./app.mjs"','src="./beta-boot.mjs"');
     }
     assets['/'+file]={body,type:file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'};
+  }
+  // Only the online account application has a stable launch origin.
+  // Keep the portable files and the older Sites demo independent of it.
+  if(accounts){
+    assets['/harmonious.webmanifest']={
+      body:await readFile(new URL('../dist/harmonious.webmanifest',import.meta.url),'utf8'),
+      type:'application/manifest+json; charset=utf-8'
+    };
+    for(const size of [180,192,512]){
+      const path=`/harmonious-${size}.png`;
+      assets[path]={body:await readFile(new URL('../dist'+path,import.meta.url)),type:'image/png'};
+    }
   }
   assets['/']=assets['/index.html'];
   return assets;
