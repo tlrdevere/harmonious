@@ -42,14 +42,17 @@ try{
   await control('#activity-open[data-unread="2"]').waitFor();
   await enter('#activity-open');
   const inbox=page.getByRole('dialog',{name:'Activity'});
-  await inbox.locator('.activity-group > summary').first().waitFor();
+  // Cached groups can be visible before the refresh enables the filters.
+  await control('#activity-dialog[aria-busy=false] .activity-group > summary').first().waitFor();
   // Native summary names are exposed by Chromium as disclosure controls.
   const activityTree=await ax.send('Accessibility.getFullAXTree');
   for(const name of ['Maya Chen','Noah Reed']){
     assert(activityTree.nodes.some(node=>node.name?.value.includes('evening shifts · 1 event · '+name)));
   }
-  await inbox.getByRole('button',{name:'Unread',exact:true}).press('Enter');
+  const unread=inbox.getByRole('button',{name:'Unread',exact:true});
+  await unread.press('Enter');
   await page.locator('#activity-dialog[aria-busy=false] .activity-group').first().waitFor();
+  assert.equal(await unread.getAttribute('aria-pressed'),'true');
   await inbox.locator('summary').first().press('Enter');
   await inbox.getByRole('button',{name:'Mark read',exact:true}).first().press('Enter');
   await control('#activity-feedback').filter({hasText:'1 item shown'}).waitFor();
@@ -85,6 +88,9 @@ try{
   await enter('#discover-mode');
   await enter('#home-explore');
   await control('#library-search').waitFor();
+  // Search is usable while sharing permissions are still being checked.
+  // Read the accessibility tree once the shared map buttons have rendered.
+  await page.getByRole('button',{name:'View map',exact:true}).first().waitFor();
   const shared=await descriptions('View map');
   assert(shared.some(s=>/My worldview.*Maya Chen/.test(s)));
   assert(shared.some(s=>/My worldview.*Noah Reed/.test(s)));

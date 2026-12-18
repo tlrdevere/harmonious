@@ -2,6 +2,12 @@
 
 Updated December 18, 2026 (America/New_York).
 
+## December 18 · Accessibility check on the testing release
+
+At `9e8318b` all 168 local checks passed. [GitHub Preview](https://github.com/tlrdevere/harmonious/actions/runs/50337622482) passed the full suite and the six phone and desktop examples, published the samples and verified both pages. [Deploy beta · check](https://github.com/tlrdevere/harmonious/actions/runs/50340118039) then stopped in the accessibility test at line 89 before the provider step ran.
+
+With a delayed response in the fictional practice session, the search field appeared while map permissions were still being checked. The test saw no map descriptions. A delayed Activity refresh also showed cached groups before the Unread filter was enabled. The test now waits for available controls, checks that Unread is selected and still requires both author descriptions. This changes only test timing and coverage. No change to the reviewed Worker, database or deployment permissions.
+
 ## December 18 · First GitHub release check
 
 Both `main` and `feature/post-roadmap-readiness` advanced to `4134e62` after all 168 local checks and six preview cases passed. [GitHub Preview](https://github.com/tlrdevere/harmonious/actions/runs/50334127153) stopped during the release checks before publishing. The workspace could read the exit code but could not retrieve the failing test log or dispatch the protected check. At 16:22 UTC, the Cloudflare read-only check still found Worker 74 active at 100% and latest, with the original module and settings.
