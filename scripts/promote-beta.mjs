@@ -3,6 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {appendFileSync, readFileSync} from 'node:fs';
 import {betaOrigin} from './beta-origin.mjs';
+import * as worker74 from './worker-74.mjs';
 
 const repository = 'tlrdevere/harmonious';
 const release73 = 'e0c9edb060f97d4c084350148f6ab625a194429c';
@@ -63,11 +64,15 @@ export async function promoteBeta(env, checkout, {primary, fallback}, request = 
   requireState(env.GH_TOKEN, 'GitHub read token required to check main.');
 
   // Never echo provider response bodies, authorization headers or binding values.
-  async function api(url, key, options) {
+  async function provider(url, key, options) {
     const response = await request(url, {...options, redirect: 'error', signal: AbortSignal.timeout(30_000),
       headers: {'User-Agent': 'harmonious-beta-release', Authorization: 'Bearer ' + key, ...options?.headers}})
       .catch(() => { throw new Error('Release API request failed. Inspect provider status before retrying.'); });
-    requireState(response.ok, 'Release API returned HTTP ' + response.status + '. Check access and provider status.');
+    requireState(response.ok && !response.redirected, 'Release API returned HTTP ' + response.status + '. Check access and provider status.');
+    return response;
+  }
+  async function api(url, key, options) {
+    const response = await provider(url, key, options);
     return response.json().catch(() => { throw new Error('Invalid release API response.'); });
   }
   async function checkMain() {
@@ -79,9 +84,9 @@ export async function promoteBeta(env, checkout, {primary, fallback}, request = 
     return 'Main revision, migration baseline and Worker digest passed. Cloudflare was not checked. Configure both production environment secrets to enable deployment.';
   }
   requireState(/^[0-9a-f]{32}$/.test(account) && token, 'Set both Cloudflare production environment secrets.');
+  const script = 'https://api.cloudflare.com/client/v4/accounts/' + account + '/workers/scripts/harmonious-beta';
   async function cloudflare(path, options) {
-    const result = await api('https://api.cloudflare.com/client/v4/accounts/' + account +
-      '/workers/scripts/harmonious-beta' + path, token, options);
+    const result = await api(script + path, token, options);
     requireState(result.success && result.result, 'Cloudflare rejected the release request.');
     return result.result;
   }
@@ -98,21 +103,42 @@ export async function promoteBeta(env, checkout, {primary, fallback}, request = 
     requireState(validId(items?.[0]?.id), 'Cannot determine the most recent upload.');
     return items[0].id;
   }
+  const taggedRelease = v => Number.isSafeInteger(v.number) && v.number > 74 &&
+    v.metadata?.source !== 'dash' && v.annotations?.['workers/tag'] === 'harmonious-main';
   const before = await current();
   const live = await cloudflare('/versions/' + before.version);
-  requireState(live.id === before.version && (live.id === worker73 ||
-    (live.number > 73 && live.annotations?.['workers/tag'] === 'harmonious-main')),
-  'Unrecognized live Worker. Review its provenance and settings before deploying.');
-  // Only the original baseline lacks the explicit inspection permission.
-  // Never infer a moderation grant from the organizer binding alone.
-  checkSettings(live.resources, admin, live.id === worker73);
+  const transition = before.version === worker74.version;
+  const baseline = transition || live.id === worker73;
+  requireState(live.id === before.version && (baseline || taggedRelease(live)),
+    'Unrecognized live Worker. Review its provenance and settings before deploying.');
+  if (transition) {
+    requireState(before.deployment === worker74.deployment && worker74.dashboardChange(live),
+      'Unexpected Worker 74 deployment or dashboard change. Review provenance before continuing.');
+  }
+  // Both original versions lack inspection permission. Require the protected
+  // designation before the first upload and verify it again on the staged Worker.
+  checkSettings(live.resources, admin, baseline);
   const labels = hash => ({'workers/tag': 'harmonious-main', 'workers/commit_sha': sha,
     'workers/message': 'Verified Worker SHA-256 ' + hash});
   const annotations = labels(digest);
   const sameBuild = (v, expected = annotations) => Object.entries(expected).every(([key, value]) => v.annotations?.[key] === value);
-  requireState(!strict || (live.id !== worker73 && (sameBuild(live, labels(primaryDigest)) || sameBuild(live))),
+  requireState(!strict || (!baseline && (sameBuild(live, labels(primaryDigest)) || sameBuild(live))),
     'Fallback requires the matching verified release to be live. Review the active version.');
   let candidate = await latest();
+  if (transition) {
+    // /content/v2 has no version selector. Even a matching interrupted upload
+    // would make the content ambiguous while the dashboard version is active.
+    const stagedWarning = 'Unexpected staged upload over Worker 74. Reconcile versions before retrying.';
+    requireState(candidate === live.id, stagedWarning);
+    const response = await provider(script + '/content/v2', token, {method: 'GET', cache: 'no-store', credentials: 'omit'});
+    requireState(response.status === 200 && await worker74.contentDigest(response) === worker74.moduleDigest,
+      'Worker 74 content differs from the reviewed module.');
+    const after = await current();
+    requireState(after.deployment === before.deployment && after.version === before.version,
+      'Active Worker changed during content verification.');
+    candidate = await latest();
+    requireState(candidate === live.id, stagedWarning);
+  }
   if (candidate === live.id && sameBuild(live)) return 'Verified Worker already live at 100%. Version ' + live.id;
   if (candidate === live.id) {
     if (operation === 'check') return 'Release checks passed. Cloudflare runtime, bindings and designated moderator match. No upload or deployment.';
@@ -128,12 +154,13 @@ export async function promoteBeta(env, checkout, {primary, fallback}, request = 
   }
   // Resume a prior interrupted upload only for the same revision and verified bytes.
   const staged = await cloudflare('/versions/' + candidate);
-  requireState(staged.id === candidate && sameBuild(staged),
+  requireState(staged.id === candidate && taggedRelease(staged) && sameBuild(staged),
     'Unexpected staged Worker. Review uploads and bindings before continuing.');
   checkSettings(staged.resources, admin);
   if (operation === 'check') return 'A matching verified Worker is staged. No changes made.';
   await checkMain();
-  requireState(await latest() === candidate && (await current()).deployment === before.deployment,
+  const latestUpload = await latest(), active = await current();
+  requireState(latestUpload === candidate && active.deployment === before.deployment && active.version === before.version,
     'Another release changed Cloudflare. Review deployments before continuing.');
   const deployment = await cloudflare('/deployments', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({strategy: 'percentage', versions: [{version_id: candidate, percentage: 100}],

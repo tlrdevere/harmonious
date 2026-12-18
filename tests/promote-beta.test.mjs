@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import * as worker74 from '../scripts/worker-74.mjs';
 import {promoteBeta,reviewedMigrations} from '../scripts/promote-beta.mjs';
 import {migrationInventory,checkPair} from '../scripts/check-release-readiness.mjs';
 
@@ -55,7 +59,7 @@ const bindings = ['SIGNUP_MODE', 'SUPABASE_CAPTCHA_ENABLED', 'SUPABASE_PUBLISHAB
 bindings.unshift({name: 'APP_ORIGIN', type: 'plain_text', text: 'https://projectharmonious.app'});
 bindings.push({name: 'TEST_ACCOUNT_ADMIN_ID', type: 'plain_text', text: owner});
 const inspection = {name: 'MODERATION_ADMIN_ID', type: 'plain_text', text: owner};
-function fixture() {
+function fixture(promote = promoteBeta) {
   const live = {id: 'b5d9f156-4830-46e3-a472-2398f85ba194', number: 73, resources: {
     script_runtime: {compatibility_date: '2026-09-08', usage_model: 'standard'}, bindings: structuredClone(bindings)}};
   const state = {main: checkout.head, writes: [], live, latest: live, deployment: randomUUID()};
@@ -70,6 +74,18 @@ function fixture() {
     assert(url.startsWith(base));
     assert.equal(options.headers.Authorization, 'Bearer fixture-worker');
     const path = url.slice(base.length);
+    if (path === '/content/v2') {
+      assert.equal(options.method, 'GET');
+      assert.equal(options.cache, 'no-store');
+      assert.equal(options.credentials, 'omit');
+      state.duringContent?.(state);
+      if (state.response) return state.response();
+      const parts = new FormData();
+      const file = new Blob([state.source], {type: state.mime ?? 'application/javascript+module'});
+      parts.append('worker.mjs', file, 'worker.mjs');
+      if (state.extra) parts.append('extra.mjs', file, 'extra.mjs');
+      return new Response(parts);
+    }
     if (options.method === 'POST') {
       state.writes.push(path);
       if (path === '/versions?bindings_inherit=strict') {
@@ -83,7 +99,7 @@ function fixture() {
         const expected = state.strict ? strictBytes : bytes;
         assert.equal(await options.body.get(metadata.main_module).text(), expected.toString());
         assert.equal(metadata.annotations['workers/message'],'Verified Worker SHA-256 ' + createHash('sha256').update(expected).digest('hex'));
-        state.latest = {...structuredClone(state.live), id: randomUUID(), number: state.live.number+1, annotations: metadata.annotations};
+        state.latest = {...structuredClone(state.live), metadata: {source: 'api'}, id: randomUUID(), number: Math.max(74, state.live.number) + 1, annotations: metadata.annotations};
         state.latest.resources.bindings = structuredClone([...bindings, inspection]);
         state.afterUpload?.(state);
         return ok(state.latest);
@@ -103,7 +119,7 @@ function fixture() {
   }
   state.run = (options = {}, revision = checkout, primary = bytes, fallback = strictBytes) => {
     state.strict = options.RELEASE_OPERATION === 'fallback';
-    return promoteBeta({...env, ...options}, revision, {primary, fallback}, request);
+    return promote({...env, ...options}, revision, {primary, fallback}, request);
   };
   return state;
 }
@@ -192,6 +208,17 @@ unexpected.latest = {...unexpected.live, id: randomUUID()};
 await assert.rejects(unexpected.run(), /Unexpected staged/);
 assert.deepEqual(unexpected.writes, []);
 
+// A dashboard upload cannot masquerade as a release by copying its labels.
+// Version number 74 is already assigned to the specific dashboard change.
+for (const mutate of [v => v.metadata.source = 'dash', v => v.number = 74]) {
+  const staged = fixture();
+  staged.afterUpload = state => mutate(state.latest);
+  await assert.rejects(staged.run(), /Unexpected staged/);
+  await assert.rejects(staged.run(check), /Unexpected staged/);
+  staged.live = staged.latest;
+  await assert.rejects(staged.run(), /Unrecognized live Worker/);
+  assert.deepEqual(staged.writes, [upload]);
+}
 const interrupted = fixture();
 interrupted.afterUpload = state => { state.main = 'changed'; };
 await assert.rejects(interrupted.run(), /Main moved/);
@@ -216,4 +243,79 @@ assert.match(await normal.run(), /100%/);
 assert.deepEqual(normal.writes, [upload, '/deployments', upload, '/deployments', upload, '/deployments']);
 normal.live.resources.bindings.pop();
 await assert.rejects(normal.run(fallback), /bindings/);
-console.log('Beta release guards, read-only checks, strict inheritance, promotion and recovery passed.');
+
+// The production job has no digest override. Test the real pin first, then
+// exercise success with a small module in a disposable copy of the job.
+const source = Buffer.from('export default {}\r\n');
+function dashboard(promote) {
+  const f = fixture(promote);
+  Object.assign(f.live, {id: 'eee8597c-ca5a-4d8b-85c0-ebd89723abb2', number: 74,
+    metadata: {source: 'dash'}, annotations: {'workers/message': 'Updated APP_ORIGIN'}});
+  f.deployment = 'eac85c21-72e8-4a97-84be-d7f2acf79dbc';
+  f.source = source;
+  return f;
+}
+assert.equal(worker74.moduleDigest, '2fcffe8c21b56cd6d6ee5be0c55ab059334781aec4b4b715e7b04d39748e6160');
+const pinned = dashboard();
+await assert.rejects(pinned.run(), /differs from the reviewed module/);
+await assert.rejects(pinned.run(fallback), /matching verified release/);
+await assert.rejects(pinned.run({...check, MODERATION_ADMIN_ID: randomUUID()}), /moderation/);
+assert.deepEqual(pinned.writes, []);
+
+async function fixturePromoter() {
+  const dir = mkdtempSync(join(tmpdir(), 'harmonious-release-'));
+  try {
+    for (const file of ['promote-beta.mjs', 'beta-origin.mjs']) {
+      copyFileSync(new URL('../scripts/' + file, import.meta.url), join(dir, file));
+    }
+    const pins = readFileSync(new URL('../scripts/worker-74.mjs', import.meta.url), 'utf8');
+    writeFileSync(join(dir, 'worker-74.mjs'), pins.replace(worker74.moduleDigest, digest(source)));
+    return (await import(pathToFileURL(join(dir, 'promote-beta.mjs')))).promoteBeta;
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+}
+const simulate = await fixturePromoter();
+for (const [change, message] of [
+  [f => f.live.id = randomUUID(), /Unrecognized/],
+  [f => f.deployment = randomUUID(), /Unexpected Worker 74/],
+  [f => f.live.number++, /Unexpected Worker 74/],
+  [f => f.live.metadata.source = 'api', /Unexpected Worker 74/],
+  [f => f.live.annotations['workers/tag'] = 'harmonious-main', /Unexpected Worker 74/],
+  [f => f.live.annotations['workers/commit_sha'] = checkout.head, /Unexpected Worker 74/],
+  [f => f.live.annotations['workers/message'] = 'other', /Unexpected Worker 74/],
+  [f => f.live.resources.bindings[0].text = 'https://example.invalid', /origin/],
+  [f => f.live.resources.bindings.push(inspection), /bindings/],
+  [f => f.live.resources.bindings.push({...inspection, name: 'REPORT_ADMIN_ID'}), /bindings/],
+  [f => f.live.resources.script_runtime.compatibility_flags = ['other'], /runtime/],
+  [f => f.source = source.subarray(1), /differs/],
+  [f => f.extra = true, /single JavaScript module/],
+  [f => f.mime = 'text/plain', /single JavaScript module/],
+  [f => f.response = () => new Response('private text'), /single JavaScript module/],
+  [f => f.response = () => new Response('private text', {status: 403}), /HTTP 403/],
+  [f => f.response = () => { throw Error('private text'); }, /request failed/],
+  [f => f.latest = {id: randomUUID()}, /staged upload/],
+  [f => f.duringContent = s => s.deployment = randomUUID(), /changed during/],
+  [f => f.duringContent = s => s.live.id = randomUUID(), /changed during/],
+  [f => f.duringContent = s => s.latest = {id: randomUUID()}, /staged upload/]
+]) {
+  const f = dashboard(simulate);
+  change(f);
+  await assert.rejects(f.run(), error => message.test(error.message) && !error.message.includes('private text'));
+  assert.deepEqual(f.writes, []);
+}
+const exact = dashboard(simulate);
+assert.match(await exact.run(check), /No upload/);
+assert.deepEqual(exact.writes, []);
+assert.match(await exact.run(), /100%/);
+assert.match(await exact.run(), /already live/);
+assert.match(await exact.run(fallback), /100%/);
+assert.deepEqual(exact.writes, [upload, '/deployments', upload, '/deployments']);
+
+const stopped = dashboard(simulate);
+stopped.afterUpload = f => f.main = 'changed';
+await assert.rejects(stopped.run(), /Main moved/);
+stopped.main = checkout.head;
+for (const options of [check, {}]) await assert.rejects(stopped.run(options), /staged upload/);
+assert.deepEqual(stopped.writes, [upload]);
+console.log('Beta release guards, pinned Worker 74 transition, strict inheritance, promotion and recovery passed.');

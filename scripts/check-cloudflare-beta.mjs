@@ -1,12 +1,9 @@
 // Read-only comparison with the December 16 dashboard change. This diagnostic
 // cannot upload, authorize a release, or change the promotion allowlist.
-import {createHash} from 'node:crypto';
+import {version, deployment, moduleDigest, dashboardChange, contentDigest} from './worker-74.mjs';
 import {betaOrigin} from './beta-origin.mjs';
 
 const worker = 'harmonious-beta';
-const version = 'eee8597c-ca5a-4d8b-85c0-ebd89723abb2';
-const deployment = 'eac85c21-72e8-4a97-84be-d7f2acf79dbc';
-const worker73 = '2fcffe8c21b56cd6d6ee5be0c55ab059334781aec4b4b715e7b04d39748e6160';
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value);
 const identifier = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const secrets = ['SIGNUP_MODE','SUPABASE_CAPTCHA_ENABLED','SUPABASE_PUBLISHABLE_KEY',
@@ -27,7 +24,7 @@ function settings({bindings, script_runtime: runtime}) {
 
 // Only report fixed labels, validated release IDs, counts and comparison
 // results. Even errors, annotations and plain-text bindings can contain secrets.
-export async function inspectBeta(token, send, expectedDigest = worker73) {
+export async function inspectBeta(token, send, expectedDigest = moduleDigest) {
   let stage = 'credentials', status;
   async function get(label, path, content = false) {
     stage = label;
@@ -41,11 +38,7 @@ export async function inspectBeta(token, send, expectedDigest = worker73) {
       await response.body?.cancel();
       throw Error();
     }
-    if (content) {
-      const parts = [...(await response.formData()).values()];
-      if (parts.length !== 1 || !(parts[0] instanceof File) || !parts[0].type.includes('javascript')) throw Error();
-      return createHash('sha256').update(new Uint8Array(await parts[0].arrayBuffer())).digest('hex');
-    }
+    if (content) return contentDigest(response);
     const data = await response.json();
     if (data.success !== true || data.result == null) throw Error();
     // A partial list cannot prove a unique account or the absence of triggers.
@@ -81,9 +74,7 @@ export async function inspectBeta(token, send, expectedDigest = worker73) {
     const live = await get('version', script + '/versions/' + version);
     if (live.id !== version || live.number !== 74) throw Error();
     const checks = settings(live.resources);
-    checks.dashboard = live.metadata?.source === 'dash' &&
-      live.annotations?.['workers/message']?.includes('APP_ORIGIN') === true &&
-      !live.annotations?.['workers/tag'] && !live.annotations?.['workers/commit_sha'];
+    checks.dashboard = dashboardChange(live);
     // Content is not version-addressed. Bracket the read and discard it on any change.
     const sha256 = await get('content', script + '/content/v2', true);
     const after = await snapshot();
