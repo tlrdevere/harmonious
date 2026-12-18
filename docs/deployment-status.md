@@ -2,6 +2,22 @@
 
 Updated December 18, 2026 (America/New_York).
 
+## Worker 75 live for testing
+
+On December 18 at 17:42 UTC the [owner deployment](https://github.com/tlrdevere/harmonious/actions/runs/50350198452) released [`13a64c0`](https://github.com/tlrdevere/harmonious/commit/13a64c0b0140465b3913ed4a64e469835d1cd254) from `main` to [projectharmonious.app](https://projectharmonious.app). Cloudflare confirmed the newest upload was active at 100% both before and after an independent read of the module. Its bytes, release annotations, runtime, origin, ten binding names and types, and matching administrator IDs passed verification.
+
+| Release record | Verified value |
+| --- | --- |
+| Worker version | `f27755fd-4b4a-43ee-99e8-dc82c9251876` |
+| Deployment | `8d98f1ad-25ac-4bcc-bd53-e86f5dcad1a4` |
+| Live primary SHA-256 | `210246ec452e617cbf9a9fc93db135cc711a8524a0c9b15bbcf0651a07c3de5b` |
+| Tested strict fallback SHA-256 | `b549e21ba5f50f2eb259e321344cfe63b642b6406fc8ceebbb9315888b3879bb` |
+| Database | [40 verified migrations](post-roadmap/migration-review.md#hosted-verification) |
+
+**Checks.** All 168 checks passed locally and in [Preview](https://github.com/tlrdevere/harmonious/actions/runs/50343740257), the [protected check](https://github.com/tlrdevere/harmonious/actions/runs/50346662590) and deployment. Preview also tested six layouts and verified both published sample pages. The protected job explicitly confirmed Cloudflare and the moderator. The live workflow checked all 114 client paths, sign-in configuration, access boundaries and headers. Separate signed-out checks verified the homepage, four client modules, session and workspace behavior, and both www redirects.
+
+**Next.** Use approved test accounts to check private editing, reload and access. No authenticated live test was performed. Keep communities, report intake and backups off for this testing release. For a save-mode issue use the matching [strict fallback](cloud-deployment.md#check-or-release) from the pinned revision. Never revert to Workers 73 or 74 after member blocks become available. The read-only Worker 74 comparison is historical and will report a different version after this release.
+
 ## December 18 · Community switch prompt
 
 At `f31895a`, [Preview](https://github.com/tlrdevere/harmonious/actions/runs/50341940757) and the [owner check](https://github.com/tlrdevere/harmonious/actions/runs/50342087622) passed the accessibility step, then both stopped at line 296 of the community workspace test. Neither reached publication or promotion. The test could request a second switch before the first dialog's close event had removed it. Delaying the close event reproduced the missing prompt locally. The corrected test waits for removal and checks that the discard choice appears before waiting for the new workspace. The original draft, selection and isolation assertions remain. The phone and desktop walkthrough passed, as did isolated trials with 0, 50 and 600 ms of additional delay.
@@ -94,7 +110,7 @@ The [Phase 4 release assessment](phase-4-release-readiness.md) covers the develo
 
 <a id="current-release--worker-73"></a>
 
-## Last recorded application release — Worker 73
+## Previous application release — Worker 73
 
 The [questionnaire pilot and political compass](questionnaire-pilot.md) went live on December 9, 2026 at 18:45 UTC from [e0c9edb](https://github.com/tlrdevere/harmonious/commit/e0c9edb060f97d4c084350148f6ab625a194429c) on `feature/questionnaire-compass`. All 79 local checks and [79 hosted checks](https://github.com/tlrdevere/harmonious/actions/runs/48365528583) passed. Verification confirmed the deployment and preservation of all 226 existing records during the consent migration.
 

@@ -1,8 +1,8 @@
 # Release the beta from GitHub
 
-**Current target · live testing.** Follow the [testing release sequence](post-roadmap-readiness.md#release-sequence). The migration guard covers the [verified 40-file beta](post-roadmap/migration-review.md#hosted-verification). The development branch recognizes the verified Worker 74 transition. Keep backups and broader launch preparations separate from this release.
+**[Worker 75 is live for testing](deployment-status.md#worker-75-live-for-testing).** Follow the [testing release sequence](post-roadmap-readiness.md#release-sequence). The migration guard covers the [verified 40-file beta](post-roadmap/migration-review.md#hosted-verification). Keep backups and broader launch preparations separate from testing releases.
 
-The owner can run [Deploy beta](https://github.com/tlrdevere/harmonious/actions/workflows/deploy-beta.yml) from any device once the reviewed workflow reaches `main`. Only manual **deploy** and **fallback** operations change traffic. Before merging, verify that no separate Cloudflare build trigger can deploy automatically. Use the [current 18-file migration review](post-roadmap/migration-review.md) for this candidate.
+The owner can run [Deploy beta](https://github.com/tlrdevere/harmonious/actions/workflows/deploy-beta.yml) from any device. Only manual **deploy** and **fallback** operations change traffic. Before merging, verify that no separate Cloudflare build trigger can deploy automatically.
 
 ## One-time setup
 
@@ -19,6 +19,8 @@ Open **Actions → Deploy beta → Run workflow**, choose `main`, then choose an
 - **deploy** repeats verification, uploads the tested primary Worker, checks the staged settings and directs 100% of traffic to it. Record the commit, both digests, release IDs and outcomes in [deployment status](deployment-status.md).
 - **fallback** switches the same release to the stricter save operation. Use it for problems with independent saves. It requires the matching verified build already serving traffic and the same revision on `main`. Check for a successful deployment even if the post-deployment step failed. Repeating the operation recognizes the active fallback. **Deploy** can return to the primary after the issue is understood. Both operations run the full checks again, so plan for that delay.
 
+The **Cloudflare check passed** notice in the GitHub job confirms that the read-only check matched the runtime, bindings and designated moderator. A green job without that notice can mean that Cloudflare credentials were absent. Read the summary and resolve any skipped checks before deployment. The job can also report that the same build is already live.
+
 The [paired rehearsal](../scripts/check-fallback.mjs) runs both bundles against the same migrated fixture. [Packaging](../scripts/verify-release-pair.mjs) checks the digests and ensures that only the save function differs. CI transfers both files from the same run. Its one-day artifact retention is temporary. Preserve a restricted copy of the tested pair, revision and digests before approving the release. If `main` moved, the active build cannot be identified or both builds share a defect, keep maintenance in place and prepare a verified repair. Do not switch to an arbitrary older version.
 
 The release job runs on a fresh runner. Tests, dependency installation and builds receive no production credentials. Avoid parallel dashboard or Wrangler changes while the workflow is running.
@@ -28,8 +30,6 @@ The release job runs on a fresh runner. Tests, dependency installation and build
 Cloudflare manages the custom domain, the origin and the test administrator setting. The root [Wrangler configuration](../wrangler.jsonc) keeps dashboard variables on upload. Do not paste the dashboard's generated variable list into Git. A Wrangler dry run has no access to the actual values.
 
 The release job uses the Cloudflare versions API independently of Wrangler. It inherits nine settings and explicitly adds the verified moderation ID as a tenth server binding. The origin and both matching administrator IDs are plain text on the Worker. Seven other bindings remain secrets. Only the original Worker 73 ID and the verified Worker 74 transition can start without the moderation binding. Both require the explicit protected designation before the first upload. The job verifies the [expected address](../scripts/beta-origin.mjs) and identity on both versions. The [post-deployment check](../scripts/check-live-release.mjs) rejects redirects so the old host cannot stand in for the new one.
-
-The **Cloudflare check passed** notice in the GitHub job confirms that the read-only check matched the runtime, bindings and designated moderator. A green job without that notice can mean that Cloudflare credentials were absent. Read the summary and resolve any skipped checks before deployment.
 
 ## Worker 74 transition
 

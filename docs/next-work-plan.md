@@ -2,11 +2,11 @@
 
 ## Live testing priority
 
-**Owner direction, December 18, 2026.** Ship the reviewed build from `feature/post-roadmap-readiness` to `projectharmonious.app` for testing. Then return to feature development and repeat small, tested deployments. Marketing has not started. The live site already allows public signup, so preserve privacy, ownership and authorization on every release.
+**Owner direction, December 18, 2026.** [Worker 75](deployment-status.md#worker-75-live-for-testing) is live on [projectharmonious.app](https://projectharmonious.app) for testing. Continue feature development and small, tested deployments. Marketing has not started. The live site already allows public signup, so preserve privacy, ownership and authorization on every release.
 
-1. Follow the [testing release sequence](post-roadmap-readiness.md#release-sequence). The beta database is verified through migration 40. Keep Worker 74 serving until the new build is approved.
-2. Ship the verified revision through the protected manual workflow. Check the site and the feature under test. Record the live revision and any findings here or in the [deployment record](deployment-status.md).
-3. Branch from the released source for the next feature. Keep the Status Quo experiment separate. Revisit backups, wider monitoring, device coverage and launch policies during development, well before marketing or general use.
+1. Check sign-in, a private edit, reload and access with approved test accounts. The deployment verified signed-out access. The beta database is verified through migration 40.
+2. Branch from the released source at `13a64c0` for the next feature. Keep the Status Quo experiment separate. Preserve the release notes from `feature/post-roadmap-readiness` in the next reviewed update.
+3. Follow the [testing release sequence](post-roadmap-readiness.md#release-sequence) for each change. Revisit backups, wider monitoring, device coverage and launch policies during development, well before marketing or general use.
 
 ## Planning notes · December 16, 2026
 

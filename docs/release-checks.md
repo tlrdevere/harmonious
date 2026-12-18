@@ -16,6 +16,8 @@ The separate `node scripts/check-public-beta.mjs --public` command makes signed-
 
 ### Read-only Cloudflare check
 
+**After the [Worker 75 release](deployment-status.md#worker-75-live-for-testing)** the Worker 74 comparison below reports `unexpected-version` by design. Use the protected [owner check](cloud-deployment.md#check-or-release) to verify the current release settings. The signed-out route check remains applicable.
+
 With the dedicated read-only HTTP secret `CLOUDFLARE_API_TOKEN` scoped to `api.cloudflare.com`, run these separate commands in the configured Node 24 cloud workspace. Keep the secret out of builds, tests, public requests and command arguments.
 
 ```sh
@@ -101,7 +103,7 @@ The official npm 11.6.2 archive was checked against its registry SHA-512 integri
 
 The aggregate run used Node 24.19.0, Python 3.12.14, the freshly installed Playwright 1.62.1 resolved automatically from this copy, and the existing Edge browser. All model, account, PostgreSQL, six browser walkthroughs, portable export, production build and built-asset checks passed. The final run took approximately 116 seconds and completed at `2026-09-19T04:23:12.430Z`.
 
-- Local report: [summary.json](../review/ci-clean/build/verification/2026-09-19T04-21-16-872Z-45228/summary.json).
+- The local run recorded its report at `review/ci-clean/build/verification/2026-09-19T04-21-16-872Z-45228/summary.json` outside Git.
 - Per-file source hashes: `review/tools/ci-clean-snapshot.json`; all 134 files still matched immediately after verification, before this result was documented.
 - Built Worker SHA-256: `644a0a94eac296e193b01d3e9f99d34493ae3960ea13f9539c9c12da87dde809`, identical to the main workspace build.
 
