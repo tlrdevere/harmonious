@@ -2,6 +2,12 @@
 
 Updated December 18, 2026 (America/New_York).
 
+## December 18 · First-visit release checks
+
+Two runs stopped independently on `ea88305`. [Deploy beta #9](https://github.com/tlrdevere/harmonious/actions/runs/50378517006) could not check out the repository after connection failures and HTTP 503 from GitHub. Promotion never ran. [Preview #8](https://github.com/tlrdevere/harmonious/actions/runs/50376917303) stopped at check 131 of 174, waiting for Safety to reopen at line 63 of the community safety walkthrough. A read-only check confirmed Worker 75 still served all traffic.
+
+Delaying the cancelled dialog's close event reproduced the timeout at that line. The test now waits for the previous dialog to leave the page before reopening Safety. The full safety walkthrough passed with normal timing and with 0 and 600 ms of injected delay. The release still needs a successful Preview and a fresh owner check on the corrected revision before deployment. The test change leaves the application, database and workflows unchanged.
+
 ## Worker 75 live for testing
 
 On December 18 at 17:42 UTC the [owner deployment](https://github.com/tlrdevere/harmonious/actions/runs/50350198452) released [`13a64c0`](https://github.com/tlrdevere/harmonious/commit/13a64c0b0140465b3913ed4a64e469835d1cd254) from `main` to [projectharmonious.app](https://projectharmonious.app). Cloudflare confirmed the newest upload was active at 100% both before and after an independent read of the module. Its bytes, release annotations, runtime, origin, ten binding names and types, and matching administrator IDs passed verification.

@@ -118,6 +118,9 @@ try{
   await dialog(desktop).locator('#safety-confirm-block').waitFor();
   assert.equal(await dialog(desktop).locator('#safety-report').count(),0);
   await use(dialog(desktop).getByRole('button',{name:'Cancel'}));
+  // Cancel hides the dialog immediately. Safety ignores a new request
+  // until the native close event removes the previous dialog.
+  await desktop.locator('#member-safety-dialog').waitFor({state:'detached'});
   assert(!requests.some(r=>r.path.endsWith('/contacts/block')));
   await safety(desktop);
   await dialog(desktop).locator('#safety-search').fill(admin.name);
