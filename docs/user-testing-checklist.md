@@ -1,5 +1,18 @@
 # Harmonious: what to check on your next visit
 
+## Phase 8 · Reading a group result
+
+Use the [fictional example](phase-8-consensus.md). Start with the default results. Let the reader explore before explaining the controls. Record confusing steps and their interpretation without collecting names or views.
+
+1. Ask what the people in one group have in common. Can the reader tell the difference between the number of questions everyone matched on and the lowest percentage for any pair?
+2. Ask why Casey appears twice. Can the reader distinguish a skipped answer from neutrality and find the original node behind someone else’s rating?
+3. Ask the reader to find only people who rated every statement. Then require just the first statement in Inclusive mode. Ask what changed and why. Use the longer questionnaire to compare 90% and 100%.
+4. Ask whether anyone was invited, whether anyone agreed to take action, and whether confirming another person’s explanation would affect a match. Record any mistaken assumptions before clarifying.
+5. Ask the reader to find both of Alex’s maps. Compare searching by title with browsing by owner. Check that the reader can tell whose maps they are and which questionnaire each uses.
+6. In a disposable account rehearsal, withdraw a shared map while someone views the results. Recheck access, then try the old source. Check again after blocking or ending membership. In another community use the same two people with different answers and verify that the results stay separate.
+
+For physical phones, follow the [home-screen checks](phase-8-mobile.md#test-on-real-phones-before-recommending-installation). For the separate [outline study](phase-8-outline.md), try moving an idea to another frame and reopening each download. Ask which details someone might expect to carry across.
+
 ## Phase 7 · Two people and one claim
 
 Use the [fictional walkthrough](phase-7-interactions.md) for practice. To learn whether the design actually helps, invite two willing participants in an approved test environment. Explain the audience and let either person stop. Use fictional claims and disposable maps. Each participant should have their own account and browser. One person switching identities can verify the controls, but cannot establish an improvement in understanding.

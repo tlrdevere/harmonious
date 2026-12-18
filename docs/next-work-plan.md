@@ -31,7 +31,7 @@ The [Phase 1 review](production-readiness.md) on `feature/phase-1-scalability` a
 5. Design [invite-only communities](phase-5-communities.md) with scoped maps, questionnaires, compasses, conversations, facilitator roles and membership controls.
 6. Explore [questionnaire choices, authoring and scoring](phase-6-questionnaires.md), including whether participants feel their Compass point represents them.
 7. [Test the interaction process and Argument canvases](phase-7-interactions.md). Consider additional question and request types, map revision history, and ways to learn whether people understand one another more accurately after a discussion.
-8. Revisit consensus views, profile options and native phone apps after testing. Keep worldview import and export available for earlier consideration alongside mobile authoring.
+8. [Revisit consensus views, profile options and native phone apps](phase-8-consensus.md) after testing. Keep worldview import and export available for earlier consideration alongside mobile authoring.
 
 ### Return after the roadmap
 
@@ -201,20 +201,26 @@ The desktop Argument canvas highlights the selected branch and its path. Phone O
 
 Use the [paired walkthrough](user-testing-checklist.md#phase-7--two-people-and-one-claim) to assess understanding with consenting participants. The automated walkthrough demonstrates the behavior with fictional accounts. Whether it helps people understand one another remains an open research question.
 
-**Next · Phase 8.** Revisit consensus views, profile options and native phone apps. Begin by deciding what a consensus view should communicate when people understand one another but disagree. Keep the [post-roadmap items](#return-after-the-roadmap) deferred until after Phase 8.
+### Phase 8 — Finding common ground
+
+The [implementation and fictional walkthrough](phase-8-consensus.md) on `feature/phase-8-consensus` build on [Phase 7 at 511ed78](https://github.com/tlrdevere/harmonious/tree/511ed787887b030ac4f3e2722d78d82fd3a954ed). **Find groups** shows where shared questionnaire ratings match. A person can accurately restate a view without agreeing with it. The search never uses conversation feedback to infer a position.
+
+Explore maps keeps titles first and can group visible results by owner. The [phone assessment](phase-8-mobile.md) adds home-screen support to the development build. Try it on actual phones before deciding whether native apps would help. The [outline experiment](phase-8-outline.md) stays separate from account imports.
+
+**Next after Phase 8.** Revisit [independent community saves, retention and release readiness](#return-after-the-roadmap) in that order. Use the [reading exercise](user-testing-checklist.md#phase-8--reading-a-group-result) to check the matching defaults with people. Keep activation, real invitations and wider publication separate.
 
 ### Consensus pods as a view
 
-Today a reader chooses a map, a set of people and a co-sign threshold to find shared nodes. The proposed Pod Builder would also let a reader choose the criteria and discover overlapping groups of people who satisfy them. A community determines which people and material the reader may see. Running a search would confer no membership or extra access.
+Readers can still choose a map, a set of people and a co-sign threshold to find shared nodes. In the Phase 8 pilot readers can also discover overlapping groups of people by questionnaire answer. A community determines which people and material the reader may see. Running a search confers no membership or extra access.
 
 - Choose the eligible population, required questions, topic or frame, depth and threshold, including 100% and 90%. For a pilot, compare answers to the same questionnaire version. Later, consider explicitly linked and assessed map nodes.
 - **Inclusive** allows missing positions where there is no explicit disagreement. Require a meaningful overlap and a response to every required question. Show the number of shared answers alongside the alignment percentage.
 - **Exclusive** requires explicit alignment throughout the selected scope at 100%. At 90%, require complete coverage and at least 90% alignment for every pair. A high group average could hide an incompatible pair.
-- Open questions include how to count adjacent ratings, how to handle multiple maps from one person, and how lower thresholds should work when inclusive mode excludes explicit disagreement. Distinguish a missing response from an explicit neutral answer. Consider listing each group that cannot add another member without breaking the rules, with a way to expand it to see every qualifying subgroup.
+- The [initial settings](phase-8-consensus.md#how-the-search-works) use exact ratings, with a direction option, one chosen map per person and a separate treatment for neutral and missing answers. The search lists groups that cannot grow further without breaking a pair’s match. Choose a subset and search again to inspect a smaller group. Test how readers interpret a high percentage when only a few ratings overlap.
 
 ### Worldview building
 
-Explore importing an existing outline or structured file into editable map branches, with a preview of frame placement before saving. Consider exporting a readable outline and a reusable structured map. The current workspace backup and restore tools provide a starting point.
+The [offline study](phase-8-outline.md) previews frame placement, order and nesting before downloading text or structured JSON. Decide how to handle attribution, links and the rest of the content before allowing an account import. Existing backup and restore tools are unchanged.
 
 ## Earlier release notes
 

@@ -1,12 +1,14 @@
 # Phase 8 · Trying an outline before creating a map
 
-[Save the offline study](phase-8/outline-study.html) and open it in a browser. This is a separate experiment for the [worldview building proposal](next-work-plan.md#worldview-building). It starts with fictional library hours. It runs without an account or network connection and has no access to the map editor, workspace backups or production data.
+[Save the offline study](https://github.com/tlrdevere/harmonious/raw/8221448b0ac51fbb4948a6b46c9afaed6d5dcfe5/docs/phase-8/outline-study.html) and open it in a browser. This is a separate experiment for the [worldview building proposal](next-work-plan.md#worldview-building). It starts with fictional library hours. It runs without an account or network connection and has no access to the map editor, workspace backups or production data.
 
 ## Try it
 
 1. Paste an outline into the draft or open a UTF-8 `.txt` or `.json` file. Opening a valid file replaces the draft. An invalid file leaves the draft intact.
 2. Choose **Preview**. Check each idea’s frame and level. Select an idea to edit its title, or use **Indent** and **Outdent** to move the current line. Preview again to check the result.
 3. Download either format and open it again in the study. Compare the titles, order and nesting. Reloading the page starts over. Anyone with a downloaded file can read it.
+
+![The draft and preview show the frame and nesting of each fictional idea.](phase-8/outline-study.png)
 
 ## What survives the round trip
 
