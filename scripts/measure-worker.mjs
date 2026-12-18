@@ -77,7 +77,7 @@ async function sample(db,store,participants,maps){
     await mf.ready;
     probe=await inspector(mf);
     const headers={origin,cookie:'__Host-harmonious-access=fictional','content-type':'application/json',
-      'X-Harmonious-Capabilities':caps+',map-deletion-v1,philosophy-v1,questionnaire-v1,large-library-v1,large-roster-v1,scoped-records-v1,'+QUESTIONNAIRE_CATALOG_CAPABILITY};
+      'X-Harmonious-Capabilities':caps+',map-deletion-v1,philosophy-v1,questionnaire-v1,large-library-v1,large-roster-v1,inquiry-checks-v1,scoped-records-v1,'+QUESTIONNAIRE_CATALOG_CAPABILITY};
     stats.startHeap=await probe.heap();
     for(const [name,path,method] of [['open','workspace','GET'],['activity','activity','GET'],['save','workspace','PUT']]){
       const start=performance.now();

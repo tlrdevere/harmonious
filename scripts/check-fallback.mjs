@@ -74,7 +74,7 @@ function client(mf,origin){
     const response=await mf.dispatchFetch(origin+'/api/'+path,{
       method:changes?'PUT':input?'POST':'GET',body:JSON.stringify(changes?{changes}:input),
       headers:{origin,cookie:'__Host-harmonious-access='+actor.id,'content-type':'application/json',
-        'X-Harmonious-Capabilities':capabilities+','+QUESTIONNAIRE_CATALOG_CAPABILITY,...headers}});
+        'X-Harmonious-Capabilities':capabilities+','+QUESTIONNAIRE_CATALOG_CAPABILITY+',inquiry-checks-v1',...headers}});
     const result=await response.json();
     assert.equal(response.status,status,path+' '+(result.error||''));
     return result;
@@ -265,6 +265,37 @@ async function rehearse(primary,fallback,expected){
   await primary(newcomer,{changes:[change(await primary(newcomer),id,{visibility:'private'})]});
   assert(!find(await fallback(bob,legacyReader),id));
   assert(!find((await fallback(alice,{...openEvent,...legacyReader})).workspaceEnvelope,id));
+
+  // Both packages must keep the same node, participants and exact feedback.
+  // A previous reader cannot store or retrieve an unfamiliar interaction,
+  // even via an alert, but can still work outside the pair.
+  const priorHeaders={'X-Harmonious-Capabilities':capabilities+','+QUESTIONNAIRE_CATALOG_CAPABILITY};
+  const requireRefresh=async(request,actor,options={})=>{
+    const result=await request(actor,{...options,headers:priorHeaders,status:409});
+    assert.equal(result.code,'CLIENT_UPDATE_REQUIRED');
+    assert.equal(result.requiredCapability,'inquiry-checks-v1');
+    assert(!JSON.stringify(result).includes('Fictional restatement'));
+  };
+  const check=stage(await primary(bob),ws=>ws.discussions.push(makeDiscussion(ws,{
+    kind:'interaction',action:'request_explanation',target:source,comparisonId,body:'Fictional restatement',
+    interaction:{mode:'inquiry',options:['understanding']}},bob.id)));
+  await requireRefresh(primary,bob,{changes:check});
+  await primary(bob,{changes:check});
+  assert((await fallback(bob,{changes:check})).replayed);
+  const question=check.find(c=>c.kind==='discussion').value;
+  const feedback=stage(await fallback(alice),ws=>ws.discussions.push(makeDiscussion(ws,{
+    kind:'interaction',action:'respond',target:{type:'entry',entryId:question.id},comparisonId,body:'One small correction',
+    interaction:{mode:'inquiry',options:['partly_accurate']}},alice.id)));
+  await fallback(alice,{changes:feedback});
+  for(const request of [primary,fallback]){
+    await requireRefresh(request,bob);
+    await requireRefresh(request,alice,openEvent);
+    const result=await request(bob);
+    const response=result.workspace.discussions.find(r=>r.target.entryId===question.id);
+    assert.equal(response.interaction.options[0],'partly_accurate');
+    assert.equal(response.sourceSnapshots[0].wording.body,question.body);
+    assert(!(await request(newcomer,{headers:priorHeaders})).workspace.discussions.some(r=>r.id===question.id));
+  }
 }
 
 export async function checkFallback(){

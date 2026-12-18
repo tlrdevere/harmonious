@@ -1,3 +1,5 @@
+import {INQUIRY_CAPABILITY} from '../dist/account-model.mjs';
+import {requireInquirySupport} from './inquiry-compatibility.mjs';
 import {PILOT_VERSION,QUESTIONNAIRE_CATALOG_CAPABILITY} from '../dist/questionnaire-catalog.mjs';
 import {handleSafety,safetySettings} from './member-safety.mjs';
 import {handleCommunityMaps} from './community-api.mjs';
@@ -69,11 +71,12 @@ export function requiresInteractionCapability(discussions){return discussions.so
 export function requiresCounterpartCapability(discussions){return discussions.some(r=>r?.kind==='counterpart_unlink'||r?.unlinkedRecordIds!==undefined);}
 function requireCompatibleWorkspace(workspace,{
   reasoningCapable=true,adoptionCapable=true,premiseCapable=true,reflectionCapable=true,
-  interactionCapable=true,counterpartCapable=true,argumentCapable=true,repliesCapable=true,
+  inquiryCapable=true,interactionCapable=true,counterpartCapable=true,argumentCapable=true,repliesCapable=true,
   dialogueCapable=true,placementCapable=true,standstillCapable=true,facilitationCapable=true,
   philosophyCapable=true,questionnaireCapable=true,catalogCapable=true,largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true
 },changes=[]){
   checkLegacyCapacity(workspace,{largeLibraryCapable,largeRosterCapable,scopedRecordsCapable},Array.isArray(changes)?changes:[]);
+  requireInquirySupport(inquiryCapable,workspace.discussions,changes);
   const incoming={discussions:Array.isArray(changes)?changes.filter(c=>c?.kind==='discussion'&&c.value).map(c=>c.value):[],definitions:Array.isArray(changes)?changes.filter(c=>c?.kind==='definition'&&c.value).map(c=>c.value):[]};
   const usesQuestionnaire=workspace.maps.some(m=>m.questionnaire||m.philosophyNodes)||Array.isArray(changes)&&changes.some(c=>c?.kind==='map'&&(c.value?.questionnaire||c.value?.philosophyNodes));
   // Check only the actor's projected maps. Hidden drafts and placeholders must
@@ -166,6 +169,7 @@ export async function handleAccountAPI(request,env,dependencies={}){
     adoptionCapable:declared.includes(ADOPTION_CAPABILITY),
     premiseCapable:declared.includes(PREMISE_CAPABILITY),
     reflectionCapable:declared.includes(REFLECTION_CAPABILITY),
+    inquiryCapable:declared.includes(INQUIRY_CAPABILITY),
     interactionCapable:declared.includes(INTERACTION_CAPABILITY),
     counterpartCapable:declared.includes(COUNTERPART_CAPABILITY),
     argumentCapable:declared.includes(ARGUMENT_CAPABILITY),

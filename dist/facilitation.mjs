@@ -28,7 +28,10 @@ export function validateFacilitatedBatch(snapshot,participant,changes,{draft=fal
  const items=facilitationChanges(snapshot,changes);
  if(!items.length&&!changes.some(c=>c.kind==='comparison_thread'))throw Error('Choose a node, connection or contribution to record.');
  const changedNodes=items.filter(i=>i.kind==='node'),connections=items.filter(i=>i.kind==='connection');
- if(maps.length&&discussions.length){const refs=[discussions[0].value.other,discussions[0].value.interaction?.reference];if(changedNodes.length!==1||changedNodes[0].before||!refs.some(r=>r?.mapId===maps[0].id&&r.nodeId===changedNodes[0].id))throw Error('Record unrelated map and conversation changes separately.');}
+ if(maps.length&&discussions.length){
+  const discussion=discussions[0].value,refs=[discussion.other,discussion.interaction?.reference?.target];
+  if(changedNodes.length!==1||changedNodes[0].before||!refs.some(r=>r?.mapId===maps[0].id&&r.nodeId===changedNodes[0].id))throw Error('Record unrelated map and conversation changes separately.');
+ }
  const removal=changedNodes.length>1&&changedNodes.every(i=>i.after===null);
  const newMap=maps.length===1&&!snapshot.records.some(r=>r.kind==='map'&&r.id===maps[0].id);
  if(changedNodes.length>1&&!removal&&!newMap||connections.length>1&&!removal&&!newMap)throw Error('Finish one node or connection before recording another.');

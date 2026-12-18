@@ -1,6 +1,6 @@
 import {DISCUSSION_LABELS,discussionHealth} from './discussion.mjs';
 import {counterpartState,sameCounterpartSource} from './counterparts.mjs';
-import {interactionLabel,optionsForClassification} from './interaction-grammar.mjs';
+import {interactionLabel,isUnderstandingCheck,optionsForClassification} from './interaction-grammar.mjs';
 import {graphEdges} from './model.mjs';
 import {stableJSON} from './account-model.mjs';
 import {standstillState,STANDSTILL_ACTIONS} from './standstill.mjs';
@@ -134,13 +134,18 @@ function present(workspace,record,context,authorName,sourceOf=target=>accessible
   // moves frame, loses a citation, or is subsequently revised.
   const options=record.kind==='interaction'?optionsForClassification(metadata?.classification,record.action,metadata?.version):[];
   const choices=(metadata?.options||[]).map(id=>options.find(option=>option.id===id)?.label||readable(id));
-  const actionLabel=interactionLabel(record),label=record.kind==='interaction'?(response?(choices[0]||'Response'):actionLabel==='Interaction'?readable(record.action):actionLabel):DISCUSSION_LABELS[record.action]||readable(record.action);
+  // An accuracy judgment belongs to the paraphrase that was actually read.
+  // Keep the warning even when the author edits their reply afterwards.
+  const parent=response&&metadata?.version===8?context.byId.get(record.target.entryId):null;
+  const earlier=response&&metadata?.version===8&&(!isUnderstandingCheck(parent)||parent.status!=='active'||
+    record.sourceSnapshots?.[0]?.wording?.version!==parent.version);
+  const actionLabel=interactionLabel(record),label=earlier?'Earlier wording · '+choices[0]:record.kind==='interaction'?(response?(choices[0]||'Response'):actionLabel==='Interaction'?readable(record.action):actionLabel):DISCUSSION_LABELS[record.action]||readable(record.action);
   const anchorRecord=parentTarget(anchor)?context.byId.get(anchor.entryId):null;
   const source=sourceOf(anchorRecord?.target||anchor);
   const targetLabel=source?(record.targetLabel||source.label):'Unavailable source';
   const compactChoices=choices.slice(0,2).join(' · ')+(choices.length>2?` · +${choices.length-2} more`:'');
   const detail=[metadata?.otherText,record.body].filter(value=>typeof value==='string'&&value.trim()).join(' · ');
-  const preview=[response?'':compactChoices,detail].filter(Boolean).join(' — ')||targetLabel;
+  const preview=[response||isUnderstandingCheck(record)?'':compactChoices,detail].filter(Boolean).join(' — ')||targetLabel;
   const earlierMetadata=record.kind==='reflection'?[readable(record.reflection?.category),readable(record.reflection?.result),record.reflection?.nextStep]:[];
   // Never stringify interaction metadata: Signals and redacted history are
   // deliberately absent, and references are indexed only while accessible.

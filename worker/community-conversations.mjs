@@ -1,3 +1,5 @@
+import {INQUIRY_CAPABILITY} from '../dist/account-model.mjs';
+import {requireInquirySupport} from './inquiry-compatibility.mjs';
 import {AccountError} from './account-policy.mjs';
 import {handleActivity} from './activity-api.mjs';
 import {activityEventForChange} from './activity-events.mjs';
@@ -23,6 +25,7 @@ async function startPair(store,actorId,scope,input,declared){
     if(snapshot.membershipId!==membershipId||snapshot.communityId!==scope.communityId||
       snapshot.permissionRevision!==scope.permissionRevision)throw missing();
     const {workspace}=projectCommunityWorkspace(snapshot,membershipId);
+    requireInquirySupport(declared.includes(INQUIRY_CAPABILITY),workspace.discussions);
     const maps=[input.aMapId,input.bMapId].map(id=>workspace.maps.find(m=>m.id===id));
     if(maps.some(m=>!m||m.deletedAt||m.unavailable||m.questionnaire?.status==='draft')||
       maps[0].ownerId===maps[1].ownerId||!maps.some(m=>m.ownerId===membershipId))throw missing();
@@ -113,6 +116,7 @@ export async function handleCommunityConversations(request,actor,store,community
   const keys={open:['id'],mute:['comparisonId','muted'],read:['ids','read',...('snapshotToken' in input?['snapshotToken']:[])]};
   if(list?Object.keys(input).some(k=>!['filter','cursor'].includes(k)):!fields(input,...keys[action]))throw invalid();
   const result=await handleActivity(activityStore(store,actor.id,scope),{id:membershipId},action||'list',input);
+  requireInquirySupport(declared.includes(INQUIRY_CAPABILITY),result.workspaceEnvelope?.workspace.discussions);
   if(!declared.includes(QUESTIONNAIRE_CATALOG_CAPABILITY)&&result.workspaceEnvelope?.workspace.maps.some(
     m=>!m.deletedAt&&!m.unavailable&&m.questionnaire&&m.questionnaire.version!==PILOT_VERSION))
     throw new AccountError('Refresh Harmonious to open this activity.',409);

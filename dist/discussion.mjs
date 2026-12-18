@@ -7,7 +7,7 @@ import {validateAdoptionRecord,isAdoptionReceipt} from './adoption-fulfillment.m
 import {premiseHealth,validatePremises,validatePremiseEdit} from './premise.mjs';
 import {validateReflections,validateReflectionEdit} from './reflection.mjs';
 import {standstillActions,validateStandstills,validateStandstillEdit,standstillHealth} from './standstill.mjs';
-import {INTERACTION_ACTIONS,interactionHealth,makeInteraction,validateInteractionRecord,validateInteractionEdit} from './interaction-grammar.mjs';
+import {INTERACTION_ACTIONS,interactionHealth,makeInteraction,validateInteractionRecord,validateInteractionEdit,validateInquiryThread} from './interaction-grammar.mjs';
 
 export const DISCUSSION_LABELS={agreement:'Agreement',disagreement:'Disagreement',counterpart:'Request counterpart',adoption:'Suggest adoption',explain:'Ask for explanation',example:'Ask for an example',evidence:'Ask for evidence',question:'Question',support:'Support',challenge:'General challenge',counterexample:'Counterexample',inference:'Reasoning does not follow',contradiction:'Possible contradiction',fallacy:'Logical fallacy or reasoning error',reply:'Response',resolve:'Resolved by challenger',reopen:'Reopened by challenger',accept:'Accept challenge',maintain:'Maintain position',counterpart_link:'Counterparts',no_position:'No position yet',not_applicable:'Not applicable',close_request:'Close request',reopen_request:'Reopen request',context:'Philosophy'};
 DISCUSSION_LABELS.reason='Reason';
@@ -61,14 +61,26 @@ export function discussionSourceSnapshot(ws,target,excludeId=null){
 }
 export const discussionSnapshots=(ws,r)=>[r.target,r.other].filter(Boolean).map(target=>discussionSourceSnapshot(ws,target,r.id));
 const snapshotUnavailable=s=>!s||s.wording.status==='withdrawn'||s.target.type==='inference'&&(!s.wording.reason||!s.wording.conclusion||s.wording.reason.wording.status==='withdrawn'||s.wording.conclusion.wording.status==='withdrawn');
-export function discussionHealth(ws,r){
-  const current=discussionSnapshots(ws,r),baseline=r.reviewedSources||r.sourceSnapshots;
+export function discussionHealth(ws,r,{community=false}={}){
+  // Community readers see the current attachment as version 1. When
+  // the map owner reads a question, compare against that same public
+  // version. Keep the exact identity and text, and never edit saved rows.
+  function visibleSnapshots(record){
+    const snapshots=discussionSnapshots(ws,record);
+    if(community&&record.interaction?.version===8&&record.target.type==='node'){
+      for(const definition of snapshots[0]?.definitions||[]){
+        if(definition.authorId===record.interaction.recipientId)definition.version=1;
+      }
+    }
+    return snapshots;
+  }
+  const current=visibleSnapshots(r),baseline=r.reviewedSources||r.sourceSnapshots;
   const premise=premiseHealth(ws,r),interaction=interactionHealth(ws,r),standstill=r.kind==='standstill'?standstillHealth(ws,r.action==='propose_standstill'?r:ws.discussions.find(p=>p.id===r.target.entryId)):{state:'current'};
   let missing=current.some(snapshotUnavailable)||premise.state==='unavailable'||interaction.state==='unavailable'||standstill.state==='unavailable',upstreamChanged=false;
   const byId=new Map(ws.discussions.map(entry=>[entry.id,entry])),seen=new Set([r.id]);let target=r.target;
   while(['entry','inference'].includes(target?.type)){
     const parent=byId.get(target.entryId);if(!parent||seen.has(parent.id)){missing=true;break;}seen.add(parent.id);
-    const snapshots=discussionSnapshots(ws,parent),prior=parent.reviewedSources||parent.sourceSnapshots;
+    const snapshots=visibleSnapshots(parent),prior=parent.reviewedSources||parent.sourceSnapshots;
     const parentPremise=premiseHealth(ws,parent),parentInteraction=interactionHealth(ws,parent);
     if(parent.status==='withdrawn'||snapshots.some(snapshotUnavailable)||parentPremise.state==='unavailable'||parentInteraction.state==='unavailable')missing=true;
     if(prior&&!discussionEqual(snapshots,prior)||parentPremise.state==='changed'||parentInteraction.state==='changed')upstreamChanged=true;
@@ -113,6 +125,7 @@ export function validateDiscussions(ws){
   // cannot overflow the stack or create conversations with no source anchor.
   const byId=new Map(ws.discussions.map(r=>[r.id,r])),checked=new Set();
   for(const start of ws.discussions){
+    validateInquiryThread(start,byId.get(start.target.entryId));
     const path=new Set();let current=start;
     while(current&&!checked.has(current.id)){
       if(path.has(current.id))throw Error('Conversation targets cannot form a cycle.');

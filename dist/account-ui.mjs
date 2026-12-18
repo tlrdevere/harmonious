@@ -15,7 +15,7 @@ import {TestAccountsUI} from './test-accounts-ui.mjs';
 import {validateWorkspace,newId} from './workspace.mjs';
 import {synchronizeIdeas} from './adoption.mjs';
 import {discussionSource} from './discussion.mjs';
-import {LARGE_LIBRARY_CAPABILITY,LARGE_ROSTER_CAPABILITY,SCOPED_RECORDS_CAPABILITY,accountKey,accountClone,stableJSON,ownedAccountRecords,accountChanges} from './account-model.mjs';
+import {LARGE_LIBRARY_CAPABILITY,LARGE_ROSTER_CAPABILITY,SCOPED_RECORDS_CAPABILITY,INQUIRY_CAPABILITY,accountKey,accountClone,stableJSON,ownedAccountRecords,accountChanges} from './account-model.mjs';
 const accountUI=id=>document.getElementById(id);
 const accountText=(id,text)=>{const node=accountUI(id);if(node.textContent!==text)node.textContent=text;};
 const accountOption=(value,label)=>{const o=document.createElement('option');o.value=value;o.textContent=label;return o;};
@@ -206,7 +206,7 @@ export class AccountWorkspace{
     const epoch=this.facilitator?.epoch,context=this.facilitator?.context,delegated=context&&(path==='/api/workspace'||path==='/api/comparisons');
     if(context&&path==='/api/workspace'&&body!==undefined)throw Error('Review this contribution before publishing it for the participant.');
     const communityCapability=path.startsWith('/api/communities')?', community-membership-v1, community-workspace-v1, community-questionnaire-v1, community-conversations-v1, community-safety-v1':'';
-    const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1, questionnaire-v1, '+QUESTIONNAIRE_CATALOG_CAPABILITY+', '+LARGE_LIBRARY_CAPABILITY+', '+LARGE_ROSTER_CAPABILITY+', '+SCOPED_RECORDS_CAPABILITY+communityCapability,...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)}).catch(cause=>{
+    const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1, questionnaire-v1, '+QUESTIONNAIRE_CATALOG_CAPABILITY+', '+LARGE_LIBRARY_CAPABILITY+', '+LARGE_ROSTER_CAPABILITY+', '+SCOPED_RECORDS_CAPABILITY+', '+INQUIRY_CAPABILITY+communityCapability,...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)}).catch(cause=>{
       const workspacePath=this.community?'/api/communities/'+this.community.id+'/workspace':'/api/workspace';
       if(!(cause instanceof TypeError)||path.split('?')[0]!==workspacePath)throw cause;
       const error=Error('Could not reach Harmonious. Check your connection and try again.',{cause});
@@ -464,7 +464,7 @@ export class AccountWorkspace{
     if(this.community&&!reset&&d?.dirty&&unavailable){
       d.preserveUnsentText();d.dirty=false;
     }
-    if(reset){c.argument?.reset();c.library.resetVisit();}
+    if(reset){c.mapHistory?.reset();c.argument?.reset();c.library.resetVisit();}
     if(d&&(reset||!d.dirty&&(lostConversation||unavailable))){
       d.dirty=false;d.viewId=null;d.editingContributionId=null;d.target=null;d.groupTarget=null;
       d.overview=null;d.overviewTrail=null;d.reasoning?.reset();
@@ -490,7 +490,7 @@ export class AccountWorkspace{
   }
   status(message=null){
     if(this.spaces?.leaving)return;
-    const c=this.controller;accountText('save-workspace',this.blocked?'Retry save':'Save now');
+    const c=this.controller;c.mapHistory?.refresh();accountText('save-workspace',this.blocked?'Retry save':'Save now');
     accountUI('storage-status').dataset.state=c.workspaceDirty?'dirty':'saved';
     const text=message||(!this.actor?'Sign in to open your maps':this.saving?'Saving…':this.blocked?'Save needs attention':c.workspaceDirty?'Changes waiting to save':c.editor.hasChildDraft?.()?'Child node draft · Add child node to save':c.editor.hasDraft()?'Node changes waiting to save':c.discussion?.dirty?(this.community?'Unsaved conversation draft':'Conversation draft · Add to map to save'):c.argument?.dirty?'Argument draft - Save the form':c.comparisonDirty?'Comparison draft · Record to save':'All changes saved');
     accountText('storage-status',text);
@@ -592,7 +592,7 @@ export class AccountWorkspace{
   }
   async signOut(){
     const c=this.controller;await this.save();if((c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft())&&!confirm('Some work has not been saved. Sign out and discard it?'))return;
-    try{await this.request('/api/auth/logout',{});this.spaces?.clearPositions();c.ready=false;this.actor=null;this.communities?.session({});this.activity?.sync();c.workspaceDirty=false;c.comparisonDirty=false;c.editor.discardDraft();history.replaceState(null,'',location.pathname+location.search);location.reload();}catch(error){c.message(error.message);}
+    try{await this.request('/api/auth/logout',{});this.spaces?.clearPositions();c.ready=false;c.mapHistory?.reset();this.actor=null;this.communities?.session({});this.activity?.sync();c.workspaceDirty=false;c.comparisonDirty=false;c.editor.discardDraft();history.replaceState(null,'',location.pathname+location.search);location.reload();}catch(error){c.message(error.message);}
   }
   async importFile(file){
     if(this.community)return;

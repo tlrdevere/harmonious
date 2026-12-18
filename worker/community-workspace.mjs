@@ -1,9 +1,11 @@
+import {INQUIRY_CAPABILITY} from '../dist/account-model.mjs';
+import {requireInquirySupport} from './inquiry-compatibility.mjs';
 import {handleCommunityConversations,prepareCommunityEvents,requireConversations} from './community-conversations.mjs';
 import {AccountError} from './account-policy.mjs';
 import {accountBody} from './account-auth.mjs';
 import {fields,revision,uuid,text} from './community-api.mjs';
 import {membershipConfigured,membershipEnabled} from './community-membership.mjs';
-import {validateCommunityChanges,projectCommunityWorkspace} from './community-policy.mjs';
+import {communityScope,validateCommunityChanges,projectCommunityWorkspace} from './community-policy.mjs';
 import {accountKey,mapFingerprint,stableJSON} from '../dist/account-model.mjs';
 import {QUESTIONNAIRE_CATALOG_CAPABILITY,PILOT_VERSION,findQuestionnaire,questionnaireOffered} from '../dist/questionnaire-catalog.mjs';
 import {validateQuestionnaireMap} from '../dist/questionnaire-model.mjs';
@@ -139,9 +141,17 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
       body.changes?.some(c=>c.kind==='map'&&unsupported(c.value.questionnaire))||
       !capable&&body.questionnaireRevision!==undefined)throw updateNeeded();
     const questionnaireSetting=capable?checkedSetting(snapshot.questionnaireSetting,catalog):undefined;
+    const inquiryCapable=declared.includes(INQUIRY_CAPABILITY);
     if(reading){
       const {workspace,ownedKeys,revisions}=projectCommunityWorkspace(snapshot,membershipId);
+      requireInquirySupport(inquiryCapable,workspace.discussions);
       return {actor:{id:membershipId,name:person.name},workspace,ownedKeys,revisions,questionnaireSetting};
+    }
+    // On a write, scope the visible discussions without constructing a
+    // workspace from draft maps that still need to pass replay validation.
+    if(!inquiryCapable){
+      const {records}=communityScope(snapshot,membershipId);
+      requireInquirySupport(false,[],records.concat(body.changes||[]));
     }
     const changes=sharing?[sharingChange(snapshot,membershipId,body)]:body.changes;
     // A lost response may be retried after the exact batch was committed.

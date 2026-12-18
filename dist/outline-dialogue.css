@@ -1,0 +1,15 @@
+/* Keep the quoted point visually separate from the reply at every width. */
+.outline-dialogue-entry{scroll-margin-block:12px}
+.outline-dialogue-entry button.outline-reply-target{
+  padding:.65rem .8rem;
+  text-align:left;
+  line-height:1.4;
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-left:3px solid var(--accent);
+  color:var(--accent);
+}
+.outline-dialogue-entry button.outline-reply-target:is(:hover,:focus-visible){background:var(--accent-soft)}
+.outline-parent-excerpt,.outline-parent-status{display:block;margin-top:.3rem}
+.outline-parent-excerpt{font-weight:400;color:var(--ink)}
+.outline-parent-status{font-size:.875rem;color:var(--muted)}

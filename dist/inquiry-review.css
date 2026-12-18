@@ -1,0 +1,12 @@
+.understanding-review {
+  margin-block: 1rem;
+  border-block-start: 1px solid #c8d7d1;
+  overflow-wrap: anywhere;
+}
+.understanding-review ol { padding-inline-start: 1.6rem; margin-block: .5rem; }
+.understanding-review li { padding: .55rem .25rem; }
+.understanding-review li + li { border-top: 1px solid #d5dfdd; }
+.understanding-review li p { margin: .3rem 0 .55rem; }
+.understanding-review li strong { display: block; font-size: .9rem; }
+.understanding-review li::marker { color: #21615d; font-weight: bold; }
+.understanding-review button { min-height: 44px; }

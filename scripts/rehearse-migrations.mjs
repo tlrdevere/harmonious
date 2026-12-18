@@ -149,6 +149,7 @@ async function rehearse(onlyUpgrade){
   if(onlyUpgrade){
     assert.equal(schema[36]?.name,'community_safety');
     assert.equal(schema[37]?.name,'questionnaire_versions');
+    assert.equal(schema[38]?.name,'inquiry_checks');
     return upgradeOnly(original,pending);
   }
   const scratch=await mkdtemp(join(tmpdir(),'harmonious-migration-drill-'));

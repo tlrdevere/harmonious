@@ -168,6 +168,8 @@ try{
   assert.equal(safety,conversations+1);
   const versions=schema.findIndex(m=>m.name==='questionnaire_versions');
   assert.equal(versions,safety+1);
+  const inquiries=schema.findIndex(m=>m.name==='inquiry_checks');
+  assert.equal(inquiries,versions+1);
   for(const [index,m] of schema.entries()){
     if(m.name==='member_blocks'){
       // New safety tables should also be private when a host grants wide
@@ -193,7 +195,7 @@ try{
     if(index===safety){
       await db.exec('alter default privileges in schema public grant execute on functions to anon,authenticated,service_role');
     }
-    if(index>start && index<=versions)await checkSchemaOnlyUpgrade(m,index===start+1);
+    if(index>start && index<=inquiries)await checkSchemaOnlyUpgrade(m,index===start+1);
     else await db.exec(m.sql);
     if(m.name==='member_blocks')tableRights.blocks='DELETE INSERT SELECT';
     if(m.name==='member_reports')tableRights.reports='DELETE INSERT SELECT';

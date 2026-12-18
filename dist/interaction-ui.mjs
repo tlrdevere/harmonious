@@ -1,4 +1,5 @@
-import {interactionActions,interactionOptions,optionsForClassification,interactionMode,interactionLabel,interactionReferenceChoices,canReplyArgument} from './interaction-grammar.mjs';
+import {showUnderstandingReview} from './inquiry-review.mjs';
+import {isUnderstandingCheck,interactionActions,interactionOptions,optionsForClassification,interactionMode,interactionLabel,interactionReferenceChoices,canReplyArgument} from './interaction-grammar.mjs';
 import {makeDiscussion,discussionSource,discussionTargetLabel,discussionSourceSnapshot,discussionHealth} from './discussion.mjs';
 import {conversationAnchor} from './conversation-tree.mjs';
 import {validateWorkspace} from './workspace.mjs';
@@ -28,7 +29,9 @@ export class InteractionUI{
     if(source.item.sourceTitle||source.item.sourceUrl){const citation=interactionEl('p',source.item.sourceTitle||'Source','field-help');if(source.item.sourceUrl){const a=interactionEl('a','Open source');a.href=source.item.sourceUrl;a.target='_blank';a.rel='noopener noreferrer';citation.append(' · ',a);}d.host.append(citation);}
     if(ordinary&&!own){
       const actions=interactionActions(d.mode()).filter(action=>action.id!=='dispute'||interactionOptions(ws,target,'dispute').length>0);
-      d.actionGroup({compare:'Your position',inquiry:'Ask or offer',argument:'Critique'}[d.mode()],actions.map(action=>interactionButton(action.label,()=>this.compose(action.id))));
+      const buttons=actions.map(action=>interactionButton(action.label,()=>this.compose(action.id)));
+      if(d.mode()==='inquiry'&&target.type==='node')buttons.splice(2,0,interactionButton('Check my understanding',()=>this.compose('request_explanation',null,{checkTarget:target})));
+      d.actionGroup({compare:'Your position',inquiry:'Ask or offer',argument:'Critique'}[d.mode()],buttons);
       if(d.mode()==='compare'&&target.type==='node'){
         // Use the same mode switch as the toolbar, retaining this exact
         // source even when two questionnaire items have the same wording.
@@ -116,7 +119,7 @@ export class InteractionUI{
   content(r,host){
     const d=this.d,ws=this.c.workspace,p=interactionPresentation(ws,r);
     if(r.interaction.replyTo){const addressed=ws.discussions.find(e=>e.id===r.interaction.replyTo.entryId);if(addressed){host.append(interactionButton('Replying to '+d.name(addressed.authorId)+' · version '+r.interaction.replyTo.version,()=>{const root=ws.discussions.find(e=>e.id===r.target.entryId);if(d.dialogue?.active){this.open(addressed.id);d.dialogue.reveal(addressed.id);}else if(root?.target.type==='node')d.dialogue.open(root.target,{entry:addressed.id});else this.open(addressed.id);},'discussion-text-action'));}}
-    for(const label of p.choices)host.append(interactionEl('p',label,'interaction-selected'));
+    if(!isUnderstandingCheck(r))for(const label of p.choices)host.append(interactionEl('p',label,'interaction-selected'));
     for(const text of [r.interaction.otherText,r.body].filter(Boolean))host.append(interactionEl('p',text,'discussion-body'));
     if(r.interaction.reference){
       const ref=r.interaction.reference,accessible=interactionReferenceChoices(ws,r.comparisonId).some(choice=>stableJSON(choice.target)===stableJSON(ref.target));
@@ -126,37 +129,53 @@ export class InteractionUI{
         host.append(box);
       }else host.append(interactionEl('p','Reference no longer available','field-help'));
     }
-    const health=discussionHealth(ws,r);if(['changed','unavailable'].includes(health.state))host.append(interactionEl('p',health.label,'review-warning'));
+    const health=discussionHealth(ws,r,{community:!!this.c.account?.community});if(['changed','unavailable'].includes(health.state))host.append(interactionEl('p',health.label,'review-warning'));
     // The opened contribution and each entry in the argument log use this
     // same renderer. A reply must target its own author, never the root.
     if(r.status==='active'&&r.authorId!==d.actor())this.c.account?.safety?.add(host,{kind:'discussion',id:r.id},r);
     if(r.history.length){const history=interactionEl('details','','interaction-history');history.append(interactionEl('summary','Earlier versions'));for(const revision of r.history){const section=interactionEl('section'),presentation=interactionPresentation(ws,revision);section.append(interactionEl('strong',`Version ${revision.version}`));for(const label of presentation.choices)section.append(interactionEl('p',label,'interaction-selected'));for(const text of [revision.interaction.otherText,revision.body].filter(Boolean))section.append(interactionEl('p',text,'discussion-body'));history.append(section);}host.append(history);}
   }
-  compose(action,old=null,{replyTo=null,placement=undefined}={}){
+  compose(action,old=null,{replyTo=null,placement=undefined,checkTarget=null}={}){
     const d=this.d;if(!d.canLeave())return;
     const continuation=action==='reply'||[6,7].includes(old?.interaction.version);if(continuation)action='respond';
-    const target=old?.target||d.target,ws=this.c.workspace,parent=target.type==='entry'?ws.discussions.find(r=>r.id===target.entryId):null;
+    const target=old?.target||checkTarget||d.target,ws=this.c.workspace,parent=target.type==='entry'?ws.discussions.find(r=>r.id===target.entryId):null;
     replyTo=old?.interaction.replyTo||replyTo||(continuation&&!old&&parent?{entryId:parent.id,version:parent.version}:null);
     placement=old?old.interaction.placement:placement;
     const mode=old?interactionMode(old):action==='respond'?interactionMode(parent):d.mode();
-    d.activateMode(mode);d.target=target;d.shell(old?'Edit '+interactionLabel(old):continuation?'Reply':interactionLabel(action));
+    const checkOnly=!!checkTarget||isUnderstandingCheck(old),feedback=action==='respond'&&isUnderstandingCheck(parent);
+    d.activateMode(mode);d.target=target;d.shell(checkTarget?'Check my understanding':old?'Edit '+interactionLabel(old):continuation?'Reply':interactionLabel(action));
     const converting=action==='dispute'&&old?.interaction.version===4;
     const {box,anchor}=interactionContext(d,target,{record:old,replyTo,dispute:action==='dispute'});
     const claim=anchor&&discussionSourceSnapshot(ws,anchor);
     d.host.append(box);
     if(placement)d.host.append(interactionEl('p',`Place ${placement==='right'?'to the right':placement} of this response. Placement does not change the meaning of your reply.`,'field-help'));
-    const form=interactionEl('form','','interaction-form'),choices=continuation?[]:interactionOptions(ws,target,action),selected=new Set(continuation?['reply']:converting?[]:old?.interaction.options||[]);
+    const form=interactionEl('form','','interaction-form');
+    const choices=continuation||checkOnly?[]:interactionOptions(ws,target,action).filter(o=>!old||o.id!=='understanding');
+    const selected=new Set(checkOnly?['understanding']:continuation?['reply']:converting?[]:old?.interaction.options||[]);
+    if(feedback)form.append(interactionEl('p','How well does this describe your view? You can correct the wording without taking a position on their views.','field-help'));
     if(old&&action==='dispute'&&!choices.length){d.host.append(interactionEl('p','This source no longer offers dispute choices. You can keep the saved interaction or withdraw it from its details.','review-warning'),interactionButton('Back to interaction',()=>this.open(old.id)));d.positionPopover();return;}
     const reviewed=discussionSourceSnapshot(ws,target),recordId=old?.id||'discussion-'+crypto.randomUUID(),nodeId='node-'+crypto.randomUUID();
     let stagedEdit=null,stagedDraft=null;
-    const previousChoices=old?optionsForClassification(old.interaction.classification,action,old.interaction.version):[],earlierChoices=continuation?[]:[...selected].filter(id=>!choices.some(option=>option.id===id)).map(id=>previousChoices.find(option=>option.id===id)||{id,label:id.replaceAll('_',' ')});
+    const previousChoices=old?optionsForClassification(old.interaction.classification,action,old.interaction.version):[],earlierChoices=continuation||checkOnly?[]:[...selected].filter(id=>!choices.some(option=>option.id===id)).map(id=>previousChoices.find(option=>option.id===id)||{id,label:id.replaceAll('_',' ')});
     if(converting){form.append(interactionEl('p','This argument used the earlier dispute choices. Choose one or more current categories to save an edit. Its previous wording and choices stay in history.','review-warning'),interactionEl('p','Earlier choices: '+old.interaction.options.map(id=>previousChoices.find(o=>o.id===id)?.label||id).join(' · '),'field-help'));}
     const groups=new Map();if(earlierChoices.length){form.append(interactionEl('p','The source changed since this interaction was saved. Clear the earlier choices below before saving an updated interaction. The previous version keeps its original choices.','review-warning'));groups.set('Earlier choices',earlierChoices);}
     for(const option of choices){const group=action==='respond'?'Your response':option.group||'Options';if(!groups.has(group))groups.set(group,[]);groups.get(group).push(option);}
     const other=interactionEl('textarea');other.rows=3;other.maxLength=10000;other.value=old?.interaction.otherText||'';const otherWrap=interactionEl('div');interactionField(otherWrap,'Other',other,'interaction-other');
     const syncOther=()=>{otherWrap.hidden=!selected.has('other');d.positionPopover();};
     for(const [name,options]of groups){const fieldset=interactionEl('fieldset','','interaction-options');fieldset.append(interactionEl('legend',name));
-      for(const option of options){const label=interactionEl('label','','interaction-choice'),control=interactionEl('input');control.type=action==='respond'?'radio':'checkbox';control.name='interaction-option';control.value=option.id;control.checked=selected.has(option.id);const text=interactionEl('span');text.append(interactionEl('span',option.label));if(option.helper)text.append(interactionEl('small',option.helper,'field-help'));label.append(control,text);fieldset.append(label);control.onchange=()=>{if(action==='respond')selected.clear();control.checked?selected.add(option.id):selected.delete(option.id);d.dirty=true;syncOther();};}
+      for(const option of options){const label=interactionEl('label','','interaction-choice'),control=interactionEl('input');control.type=action==='respond'?'radio':'checkbox';control.name='interaction-option';control.value=option.id;control.checked=selected.has(option.id);const text=interactionEl('span');text.append(interactionEl('span',option.label));if(option.helper)text.append(interactionEl('small',option.helper,'field-help'));label.append(control,text);fieldset.append(label);control.onchange=()=>{
+          if(action==='respond')selected.clear();
+          if(control.checked&&action==='request_explanation'){
+            for(const input of form.querySelectorAll('input[name="interaction-option"]')){
+              if(input!==control&&(option.id==='understanding'||input.value==='understanding')){
+                input.checked=false;selected.delete(input.value);
+              }
+            }
+          }
+          control.checked?selected.add(option.id):selected.delete(option.id);
+          d.dirty=true;syncPrompt();syncOther();
+        };
+      }
       form.append(fieldset);
     }
     form.append(otherWrap);syncOther();
@@ -164,6 +183,18 @@ export class InteractionUI{
     comment.value=converting?[old.body,old.interaction.otherText].filter(Boolean).join('\n\n'):old?.body||'';
     const prompt=continuation?'Reply':action.startsWith('request_')?'Your question (optional)':action==='propose_alternative'?'Proposed wording or comment (optional)':'Comment (optional)';
     interactionField(form,prompt,comment,'interaction-comment');
+    const guidance=interactionEl('p','','field-help');guidance.id='check-guidance';form.append(guidance);
+    const syncPrompt=()=>{
+      const restating=selected.has('understanding'),correcting=feedback&&(selected.has('misunderstood')||selected.has('partly_accurate'));
+      comment.required=continuation||restating||correcting;
+      form.querySelector('label[for="interaction-comment"]').textContent=restating?'Their view in your own words (required)':correcting?'What needs correcting? (required)':prompt;
+      guidance.hidden=!restating;
+      if(restating){
+        guidance.textContent='Describe what you think the author means. They can tell you what you got right or missed. This check is sent separately from other questions.';
+        comment.setAttribute('aria-describedby',guidance.id);
+      }else comment.removeAttribute('aria-describedby');
+    };
+    syncPrompt();
     // Keyboard users can tab directly into a response. Associate the
     // original node and addressed contribution with that first group.
     // Refer to the visible text so withdrawing access also removes it.
@@ -285,7 +316,10 @@ export class InteractionUI{
     if(r.status==='withdrawn')d.host.append(interactionEl('p','Withdrawn','discussion-state'));
     const replies=this.responses(id);
     if(replies.length){d.host.append(interactionEl('h3','Responses'));for(const reply of replies){const row=this.row(reply);if(reply.id===selectedResponse){row.setAttribute('aria-current','true');row.dataset.selectedResponse=reply.id;}d.host.append(row);}}
-    if(parent)d.host.append(interactionButton('Back to '+interactionPresentation(this.c.workspace,parent).label,()=>this.follow(parent.id),'discussion-text-action'));
+    if(r.status==='active'&&r.interaction.version===8&&(isUnderstandingCheck(r)||isUnderstandingCheck(parent))){
+      showUnderstandingReview(d,parent||r,checkTarget=>this.compose('request_explanation',null,{checkTarget}),hasPrivateSource(d));
+    }
+    if(parent)d.host.append(interactionButton(isUnderstandingCheck(parent)?'Back to the restatement':'Back to '+interactionPresentation(this.c.workspace,parent).label,()=>this.follow(parent.id),'discussion-text-action'));
     // The separate beta map-application receipt is not a community record.
     // Replies can still link or add a node directly in the response form.
     if(!this.c.account?.community)this.application.actions(r);

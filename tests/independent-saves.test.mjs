@@ -9,7 +9,7 @@ import {handleAccountAPI,accountWorkspace,saveAccountChanges} from '../worker/ac
 import {SupabaseStore} from '../worker/supabase-store.mjs';
 
 const f=await fixture(),{db,store,env}=f;
-const current=caps+',map-deletion-v1,philosophy-v1,questionnaire-v1,large-library-v1,large-roster-v1,scoped-records-v1,'+QUESTIONNAIRE_CATALOG_CAPABILITY;
+const current=caps+',map-deletion-v1,philosophy-v1,questionnaire-v1,large-library-v1,large-roster-v1,inquiry-checks-v1,scoped-records-v1,'+QUESTIONNAIRE_CATALOG_CAPABILITY;
 const actors=Array.from({length:8},(_,i)=>reader(i+5));
 const rpcNames=[];
 const independent='harmonious_commit_independent',strict='harmonious_commit';

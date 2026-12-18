@@ -1,0 +1,37 @@
+/* The camera translates the world. Browser focus must not scroll the overlay. */
+.argument-dialogue .dialogue-canvas{overflow:clip}
+.dialogue-branch {
+  position:relative;
+  display:flex;
+  align-items:center;
+  flex:none;
+  min-width:0;
+  padding:6px 12px;
+  gap:8px;
+  overflow-x:auto;
+  background:#f4f8f7;
+  color:#48645e;
+  border-bottom:1px solid #d8e4df;
+  white-space:nowrap;
+  scrollbar-width:thin;
+}
+.argument-dialogue .dialogue-branch button {
+  flex:none;
+  max-width:14rem;
+  min-height:32px;
+  padding:5px 9px;
+  font-size:.82rem;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+  border-color:transparent;
+  background:transparent;
+  color:#174e47;
+}
+.argument-dialogue .dialogue-branch button:hover{background:#deeee9}
+.argument-dialogue .dialogue-branch button[aria-current]{background:#0b574d;color:white}
+.dialogue-branch span{color:#637c76}
+.dialogue-card[aria-current]{box-shadow:0 0 0 3px #0b6457,0 4px 16px #103a3420}
+.dialogue-lines .dialogue-branch-line{stroke:#0b6457;stroke-width:3}
+.argument-dialogue .dialogue-card button:focus-visible,
+.argument-dialogue .dialogue-branch button:focus-visible{outline:3px solid #265b9d;outline-offset:2px}

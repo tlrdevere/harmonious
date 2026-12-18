@@ -186,10 +186,17 @@ export class DiscussionUI{
       // The selected card is rebuilt when the panel closes. Use its stable
       // control key to find the new button, including after a mode change.
       this.c.presentation?.refresh();
-      const trigger=outlineControl&&this.c.presentation?.outline&&[...document.querySelectorAll('#outline-comparison [data-outline-control]')].find(b=>b.dataset.outlineControl===outlineControl);
-      const origin=trigger||this.conversationsButton;
-      origin.focus({preventScroll:true});origin.scrollIntoView({block:'nearest'});return true;
+      const controls=this.c.presentation?.outline?[...document.querySelectorAll('#outline-comparison [data-outline-control]')]:[];
+      const trigger=outlineControl&&controls.find(b=>b.dataset.outlineControl===outlineControl);
+      // Activity and a restored citation can open the dialogue without an
+      // originating Outline button. Stay with the addressed contribution.
+      const selected=!overview&&this.dialogue?.active&&controls.find(b=>b.dataset.outlineControl==='entry:'+this.dialogue.selected);
+      const origin=trigger||selected||this.conversationsButton;
+      origin.focus({preventScroll:true});
+      const card=origin.closest('.outline-dialogue-entry');
+      (card&&card.offsetHeight<innerHeight-24?card:origin).scrollIntoView({block:'nearest'});return true;
     }
+    if(this.dialogue?.active)return this.dialogue.focusSelected();
     if(this.agreementView.focusReturn(agreementReturn))return true;
     const assessmentFocus=assessmentReturn&&this.canvas.cards.get(assessmentReturn)?.querySelector('button.node-assessment');
     if(assessmentFocus){assessmentFocus.focus({preventScroll:true});return true;}
@@ -221,7 +228,17 @@ export class DiscussionUI{
   revealInteraction(id,{responseContext=false}={}){
     const r=this.allEntries().find(record=>record.id===id);if(!r)return false;
     if(r.kind==='standstill'){this.standstills.reveal(id);return true;}
-    if(this.dialogue?.active){const anchor=conversationAnchor(this.c.workspace.discussions,r);if(stableJSON(anchor)===stableJSON(this.dialogue.target)&&r.interaction?.mode==='argument'){if(!this.canLeave())return false;this.interactions.open(id);this.dialogue.reveal(id);return true;}if(!this.dialogue.close())return false;}
+    if(this.dialogue?.active){
+      const anchor=conversationAnchor(this.c.workspace.discussions,r);
+      if(stableJSON(anchor)===stableJSON(this.dialogue.target)&&r.interaction?.mode==='argument'){
+        if(!this.canLeave())return false;
+        // A new destination from Activity, Find or a citation replaces any
+        // return button left by a different reply in the same dialogue.
+        this.outlineReturn=null;
+        this.interactions.open(id);this.dialogue.reveal(id);return true;
+      }
+      if(!this.dialogue.close())return false;
+    }
     const returnFocus=document.activeElement?.closest('.interaction-search')?this.search.button:document.activeElement;if(!this.canLeave())return false;
     this.activateMode(this.entryMode(r));this.reasoning.anchor=null;this.reasoning.focusId=null;this.reasoning.returnId=null;
     const anchor=conversationAnchor(this.c.workspace.discussions,r),canvas=this.canvas;
@@ -351,7 +368,7 @@ export class DiscussionUI{
     if(this.reasoning.hasDefinitions(r))this.host.append(discussButton('View philosophy',()=>this.reasoning.showDefinitions(r)));
     if(r.status==='active'&&r.authorId!==this.actor())this.c.account?.safety?.add(this.host,{kind:'discussion',id:r.id},r);
     if(discussionLayer(r)==='arguments'){this.host.append(discussButton('Follow argument',()=>this.reasoning.follow({type:'entry',entryId:r.id})),discussButton('Back to source',()=>{this.reasoning.anchor=anchor;this.reasoning.back();}));}
-    const health=discussionHealth(this.c.workspace,r);
+    const health=discussionHealth(this.c.workspace,r,{community:!!this.c.account?.community});
     if(['changed','unavailable'].includes(health.state))this.host.append(discussEl('p',health.label,'review-warning'));
     this.sourceHistory(r,health);
     const allResponses=this.allEntries().filter(e=>['entry','inference'].includes(e.target.type)&&e.target.entryId===id),responses=allResponses.filter(e=>!isReflection(e)&&this.entryMode(e)===this.mode()).sort((a,b)=>(Date.parse(a.createdAt)||0)-(Date.parse(b.createdAt)||0)||a.id.localeCompare(b.id));
@@ -569,7 +586,7 @@ export class DiscussionUI{
       let label=mixed?'Mixed judgments':r.legacy?'Earlier comparison':`${DISCUSSION_LABELS[r.action]} · ${r.kind==='correspondence'?'Linked':'Recorded'} by ${this.name(r.authorId)}`;
       if(judgments.length>1&&!mixed)label=`${DISCUSSION_LABELS[r.action]} · ${judgments.length} judgments`;
       if(this.mode()==='argument'&&records.some(e=>groups.some(g=>g.target.entryId===e.id&&g.openChallenges)))label+=' · Contested';
-      if(records.some(e=>!e.legacy&&discussionHealth(this.c.workspace,e).state==='changed'))label+=' · Review source';
+      if(records.some(e=>!e.legacy&&discussionHealth(this.c.workspace,e,{community:!!this.c.account?.community}).state==='changed'))label+=' · Review source';
       const mutual=counterpartAssessment(this.c.workspace,this.thread()?.id,r.target);
       if(mutual)label=`${mutual.label} · ${label}`;
       const path=canvas.svgElement('path',{class:`discussion-relationship ${action}`,fill:'none'});path.dataset.nodePair=connection.key;

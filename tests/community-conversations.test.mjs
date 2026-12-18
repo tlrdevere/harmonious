@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {handleAccountAPI} from '../worker/account-api.mjs';
 import {membershipFixture} from './community-membership-fixture.mjs';
-import {accountChanges,accountKey,ownedAccountRecords} from '../dist/account-model.mjs';
+import {accountChanges,accountKey,ownedAccountRecords,INQUIRY_CAPABILITY} from '../dist/account-model.mjs';
 import {createOwnedMap,synchronizeIdeas} from '../dist/adoption.mjs';
 import {newId,validateWorkspace} from '../dist/workspace.mjs';
 import {createChildStatement} from '../dist/model.mjs';
@@ -13,7 +13,8 @@ import {standstillState,standstillProposalMetadata,standstillEventMetadata} from
 const {db,env,owner,guest,third,store,auth}=await membershipFixture();
 const oldClient='community-membership-v1,community-workspace-v1,community-questionnaire-v1';
 const priorClient=oldClient+',community-conversations-v1';
-const capabilities=priorClient+','+QUESTIONNAIRE_CATALOG_CAPABILITY;
+const beforeChecks={'X-Harmonious-Capabilities':priorClient+','+QUESTIONNAIRE_CATALOG_CAPABILITY};
+const capabilities=beforeChecks['X-Harmonious-Capabilities']+','+INQUIRY_CAPABILITY;
 async function request(person,path,status=200,{body,method=body?'POST':'GET',headers,backend=store}={}){
   const response=await handleAccountAPI(new Request(env.APP_ORIGIN+'/api/'+path,{
     method,body:body&&JSON.stringify(body),headers:{origin:env.APP_ORIGIN,'content-type':'application/json',
@@ -22,7 +23,11 @@ async function request(person,path,status=200,{body,method=body?'POST':'GET',hea
   const data=await response.json();
   assert.equal(response.status,status,[person.name,method,path,data.error].join(' '));
   assert.equal(response.headers.get('cache-control'),'no-store');
-  if(status!==200)assert.deepEqual(Object.keys(data),['error']);
+  if(status===409&&headers===beforeChecks){
+    assert.deepEqual(Object.keys(data).sort(),['code','error','requiredCapability']);
+    assert.equal(data.code,'CLIENT_UPDATE_REQUIRED');
+    assert.equal(data.requiredCapability,'inquiry-checks-v1');
+  }else if(status!==200)assert.deepEqual(Object.keys(data),['error']);
   return data;
 }
 const command=(person,action,args)=>request(person,'communities/'+action,200,{body:{actorId:person.id,...args}});
@@ -206,13 +211,55 @@ try{
   await send(b,ws=>({kind:'standstill',action:'confirm_standstill',target:entry(proposal),standstill:standstillEventMetadata(ws,proposal)}));
   assert.equal(standstillState((await read(a)).workspace,proposal.id).state,'confirmed');
   assert.equal((await list(a)).items[0].route.view,'dialogue');
+  // A client with the questionnaire catalog can open both maps until a newer
+  // inquiry is present. Check both incoming changes and retained versions.
+  await read(a,200,{headers:beforeChecks});
+  const example=await prepare(a,t,{...question('Which produce?'),interaction:{mode:'inquiry',options:['example']}});
+  await post(a,'workspace',example,409,{method:'PUT',headers:beforeChecks});
+  without(await read(b,200,{headers:beforeChecks}),item(example).id);
+  await put(a,example);
+  const revised=await read(a);
+  const revisionBatch=changes(revised,ws=>{
+    const i=ws.discussions.findIndex(r=>r.id===item(example).id);
+    ws.discussions[i]=makeDiscussion(ws,{...question('What counts as local?'),comparisonId:t.id,
+      interaction:{mode:'inquiry',options:['term']}},a.membershipId,ws.discussions[i]);
+  });
+  await put(a,{changes:revisionBatch,discussionAudience:example.discussionAudience});
+  const historyOnly=(await read(b)).workspace.discussions.find(r=>r.id===item(example).id);
+  assert.equal(historyOnly.interaction.version,4);assert.equal(historyOnly.history[0].interaction.version,8);
+  await read(b,409,{headers:beforeChecks});
+  await post(b,'activity/open',{id:notice.id},409,{headers:beforeChecks});
+  await post(a,'comparisons',pair,409,{headers:beforeChecks});
+  await post(a,'workspace',await prepare(a,t,question('Another question')),409,{method:'PUT',headers:beforeChecks});
+  const check=await send(a,{...question('You prefer local fruit all year.'),interaction:{mode:'inquiry',options:['understanding']}});
+  const checkNotice=(await list(b)).items.find(r=>r.route.entry===check.id);
+  const received=await open(b,checkNotice.id);
+  assert.equal(received.item.body,check.body);
+  assert.equal(received.workspaceEnvelope.workspace.discussions.find(d=>d.id===check.id).interaction.recipientId,b.membershipId);
+  const correction=await send(b,{...answer(theirs),target:entry(check),body:'Only when in season.',
+    interaction:{mode:'inquiry',options:['partly_accurate'],reference:theirs}});
+  const responseNotice=(await list(a)).items.find(r=>r.route.entry===correction.id);
+  const feedback=await open(a,responseNotice.id);
+  const visibleCorrection=feedback.workspaceEnvelope.workspace.discussions.find(d=>d.id===correction.id);
+  assert.equal(visibleCorrection.authorId,b.membershipId);
+  assert.equal(visibleCorrection.interaction.recipientId,a.membershipId);
+  assert.equal(visibleCorrection.sourceSnapshots[0].wording.body,check.body);
+  assert.equal(feedback.item.body,correction.body);
+  await open(c,checkNotice.id,404);
+  await open(other,responseNotice.id,404);
+  without(await read(c,200,{headers:beforeChecks}),t.id,check.body,correction.id,correction.body);
+  without(await read(other,200,{headers:beforeChecks}),t.id,check.body,correction.id,correction.body);
+  assert.deepEqual((await list(c)).items,[]);
   await visibility(b,theirs,'private');
   without(await read(a),t.id,added.nodeId,q.body);
+  without(await read(a,200,{headers:beforeChecks}),t.id,check.body,correction.body);
   await open(a,replies.items[0].id,404);
   assert.deepEqual((await list(b)).items,[]);
   await visibility(b,theirs,'shared');
   await store.block(owner.id,guest.id,true);
   without(await read(b),t.id,q.body);
+  for(const member of [a,b])without(await read(member,200,{headers:beforeChecks}),t.id,check.body,correction.body);
+  await open(a,responseNotice.id,404);
   assert.deepEqual((await list(a)).items,[]);
   await open(b,notice.id,404);
   await store.block(owner.id,guest.id,false);
@@ -247,5 +294,5 @@ try{
   await open(rejoined,notice.id,404);
   assert.deepEqual((await list(rejoined)).items,[]);
   without(await read(rejoined),theirs.mapId,t.id,dispute.id);
-  console.log('Community conversations passed for private saves, two-person delivery, Activity, replies, disputes, withdrawal, blocks and readmission.');
+  console.log('Community conversations passed for private saves, two-person delivery, Activity, replies, disputes, understanding checks, legacy clients, withdrawal, blocks and readmission.');
 }finally{await db.close();}

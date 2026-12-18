@@ -5,8 +5,16 @@ import {alice,bob,memoryStore,seedActor,edit,view} from './accounts.test.mjs';
 import {exerciseInteractionGrammar,exerciseArgumentReplies} from './interaction-grammar.test.mjs';
 import {validateWorkspace} from '../dist/workspace.mjs';
 import {makeDiscussion} from '../dist/discussion.mjs';
-import {dialogueRecords,dialogueTree,layoutDialogue,dialogueLine,validateDialogueTargets} from '../dist/argument-dialogue.mjs';
+import {dialogueRecords,dialogueTree,dialoguePath,layoutDialogue,dialogueLine,validateDialogueTargets} from '../dist/argument-dialogue.mjs';
 import {handleAccountAPI} from '../worker/account-api.mjs';
+// Navigation can find folded entries, without following a malformed pointer.
+{
+ const response=(id,parent)=>({id,action:'respond',interaction:parent?{replyTo:{entryId:parent}}:{version:6},target:{entryId:'root'}});
+ const tree=dialogueTree([{id:'root',action:'dispute'},response('old'),response('new','old'),response('sibling','root'),response('cycle','cycle'),response('orphan','absent')],new Set(['root']));
+ assert.deepEqual(dialoguePath(tree,'new').map(n=>n.id),['claim','root','old','new']);
+ assert.deepEqual(tree.visible,['claim','root']);
+ for(const id of ['cycle','orphan','absent'])assert.deepEqual(dialoguePath(tree,id),[]);
+}
 // Mixed directions, reversals, crowded siblings and measured/expanded text.
 for(const shape of ['chain','wide','mixed']){
  const records=[{id:'root',action:'dispute',interaction:{}}];

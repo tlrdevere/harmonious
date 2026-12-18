@@ -36,6 +36,44 @@ try{
  await f.command(organizer,'grant',{participantId:bob.id,expectedVersion:0,attested:true});const refs={};
  for(const actor of [alice,bob]){const changes=await f.changes(actor,ws=>{const m=ws.maps.find(m=>m.ownerId===actor.id);m.visibility='shared';const n=addNode(ws,actor,actor.name+' participant claim');n.parent='status';refs[actor.name]={type:'node',mapId:m.id,nodeId:n.id};});await f.command(organizer,'record',{participantId:actor.id,grantVersion:actor===alice?3:1,changes,attested:true,method:'directed'});}
  const thread=(await f.command(organizer,'comparison',{participantId:alice.id,grantVersion:3,aMapId:refs.Alice.mapId,bMapId:refs.Bob.mapId})).comparisonThread;
+ // A directed inquiry can create the one shared node it cites. It cannot
+ // publish an unrelated node or turn a decision into a facilitator draft.
+ {
+  let citation,question;
+  const changes=await f.changes(alice,ws=>{
+   const node=addNode(ws,alice,'Survey responses are a starting point');
+   node.parent='status';node.confidence=null;
+   citation={type:'node',mapId:refs.Alice.mapId,nodeId:node.id};
+   question=makeDiscussion(ws,{kind:'interaction',comparisonId:thread.id,action:'request_explanation',
+    target:refs.Bob,body:'Do you mean the survey alone is enough?',
+    interaction:{mode:'inquiry',options:['understanding'],reference:citation}},alice.id);
+   ws.discussions.push(question);
+  });
+  const input={participantId:alice.id,grantVersion:3,changes,method:'directed',attested:true,operationId:crypto.randomUUID()};
+  const unrelated=structuredClone(changes);
+  unrelated.find(c=>c.kind==='discussion').value.interaction.reference.target=refs.Alice;
+  const before=await f.store.snapshot();
+  await assert.rejects(f.command(organizer,'record',{...input,changes:unrelated}),/unrelated map/);
+  await assert.rejects(f.db.query('select harmonious_facilitation_scope($1,false)',[JSON.stringify(unrelated)]),/unrelated map/);
+  await assert.rejects(f.command(organizer,'draft',input),/Drafts/);
+  await assert.rejects(f.command(organizer,'record',{...input,attested:false}),/direction/);
+  assert.deepEqual(await f.store.snapshot(),before);
+  await f.command(organizer,'record',input);
+  const legacy=await handleAccountAPI(new Request(f.env.APP_ORIGIN+'/api/facilitation/record',{
+   method:'POST',headers:{origin:f.env.APP_ORIGIN,'content-type':'application/json','X-Harmonious-Capabilities':caps},
+   body:JSON.stringify(input)
+  }),f.env,{store:f.store,auth:f.auth(organizer)});
+  assert.equal(legacy.status,409);assert.equal((await legacy.json()).requiredCapability,'inquiry-checks-v1');
+  assert((await f.command(organizer,'record',input)).replayed);
+  const {workspace}=await accountWorkspace(f.store,bob);
+  assert.deepEqual(workspace.discussions.find(r=>r.id===question.id).interaction.reference.target,citation);
+  assert.equal(workspace.maps.find(m=>m.id===citation.mapId).nodes.filter(n=>n.id===citation.nodeId).length,1);
+  for(const recordId of [citation.mapId,question.id]){
+   const receipt=workspace.facilitationHistory.filter(r=>r.recordId===recordId).at(-1);
+   assert.equal(receipt.participantId,alice.id);assert.equal(receipt.operatorId,organizer.id);
+   assert.equal(receipt.method,'directed');
+  }
+ }
  const contribution=async(actor,input,command='record')=>{const ws=(await accountWorkspace(f.store,actor)).workspace,value=makeDiscussion(ws,{comparisonId:thread.id,...input},actor.id),changes=[{kind:'discussion',id:value.id,expectedRevision:0,value}];const result=await f.command(organizer,command,{participantId:actor.id,grantVersion:actor===alice?3:1,changes,attested:command==='record',method:'directed'});return {value,result};};
  await contribution(alice,{kind:'correspondence',action:'counterpart_link',target:refs.Bob,other:refs.Alice,body:'Comparable nodes linked. Agreement has not been judged.'});
  await contribution(alice,{kind:'interaction',action:'endorse',target:refs.Bob,body:'Agree',interaction:{mode:'compare',options:[]}});
@@ -60,4 +98,4 @@ try{
  const privileges=(await f.db.query("select proname,has_function_privilege('anon',oid,'execute') or has_function_privilege('authenticated',oid,'execute') exposed from pg_proc where proname='harmonious_facilitate'")).rows;assert(privileges.length&&privileges.every(p=>!p.exposed));
  for(const role of ['anon','authenticated']){await f.db.exec('set role '+role);await assert.rejects(()=>f.db.query('select * from harmonious_facilitation_drafts'));await f.db.exec('reset role');}
 }finally{await f.db.close();}
-console.log('Facilitation permissions, private drafts, exact approval, actor attribution, direct edits, revoked/stale access, replay and PostgreSQL isolation passed.');
+console.log('Facilitation permissions, private drafts, exact approval, directed inquiry citations, attribution, revoked/stale access, replay and PostgreSQL isolation passed.');

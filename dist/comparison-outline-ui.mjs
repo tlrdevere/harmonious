@@ -11,6 +11,7 @@ const coEl=(tag,text='',className='')=>{const el=document.createElement(tag);el.
 const coButton=(label,run,className='')=>{const b=coEl('button',label,className);b.type='button';b.onclick=run;return b;};
 const coFrameNames={status:'Status Quo',action:'Transformative Action',goal:'Goal State'};
 const coTargetKey=target=>target?JSON.stringify(target):'';
+const coDialogueKey=target=>'dialogue:'+stableJSON(target);
 import {questionnaireNodeSummary} from './questionnaire-model.mjs';
 const coText=node=>[node.title,questionnaireNodeSummary(node),node.details,node.sourceTitle].filter(Boolean).join(' ').toLocaleLowerCase();
 
@@ -50,7 +51,7 @@ export class ComparisonOutlineUI{
   }
  }
  reset(){
-  this.d.outlineReturn=null;
+  this.d.outlineReturn=null;this.dialoguePoint=null;
   this.frame='all';this.topic='';this.query='';this.limit=60;this.signature='';this.topicSignature='';this.forcedTarget=null;this.connectionsOpen=false;this.projection=null;
   this.search.value='';this.frameSelect.value='all';this.topicSelect.replaceChildren(new Option('All topics',''));this.listHost.replaceChildren();this.notice.replaceChildren();this.connectionsHost.replaceChildren();
  }
@@ -84,6 +85,19 @@ export class ComparisonOutlineUI{
   if(d.dialogue?.active)this.renderDialogue();else this.renderComparison(maps,focus);
   if(control){const replacement=[...this.host.querySelectorAll('[data-outline-control]')].find(el=>el.dataset.outlineControl===control);replacement?.focus({preventScroll:true});}
   this.host.scrollTop=scroll;
+  // A copied link can open far down a long dialogue. Reveal it once, leaving
+  // refreshes, open forms and Activity's own detail focus undisturbed.
+  const point=d.dialogue?.active?JSON.stringify([d.dialogue.scope,d.dialogue.selected]):null;
+  if(point&&point!==this.dialoguePoint&&d.host.hidden&&d.dialogue.selected!=='claim'){
+   const card=this.listHost.querySelector('.outline-dialogue-entry[aria-current=true]');
+   if(card){
+    // For a long answer the first action may be several screens down.
+    const focus=card.offsetHeight>innerHeight-24?card.querySelector('h3'):card.querySelector('.outline-actions [data-outline-control]');
+    if(focus.tagName==='H3')focus.tabIndex=-1;
+    focus.focus({preventScroll:true});card.scrollIntoView({block:'start'});
+   }
+  }
+  this.dialoguePoint=point;
  }
  renderComparison(maps,focus){
   const d=this.d,ws=this.c.workspace,thread=d.thread(),links=thread?counterpartRecords(ws,thread.id):[],projection=outlineComparison(maps,links);
@@ -137,7 +151,8 @@ export class ComparisonOutlineUI{
    if(d.mode()==='argument'){
     const roots=d.allEntries().filter(r=>r.kind==='interaction'&&r.action==='dispute'&&r.target?.mapId===mapId&&r.target?.nodeId===id),active=roots.filter(r=>r.status==='active'),responses=d.allEntries().filter(r=>r.kind==='interaction'&&r.action==='respond'&&roots.some(root=>root.id===r.target?.entryId));
     card.append(coEl('strong',`${active.length} ${active.length===1?'dispute':'disputes'} · ${responses.length} ${responses.length===1?'response':'responses'}`,'outline-dispute-count'));
-    actions.append(coButton('Open dialogue',()=>this.run(()=>d.dialogue.open(target),{detail:false})));
+    const open=coButton('Open dialogue',()=>this.run(()=>d.dialogue.open(target),{detail:false}));
+    open.dataset.outlineControl=coDialogueKey(target);actions.append(open);
    }
    this.conversationButton(actions,target,node.title+' · '+context);
   }
@@ -178,17 +193,38 @@ export class ComparisonOutlineUI{
   box.addEventListener('toggle',()=>{this.connectionsOpen=box.open;build();});box.open=this.connectionsOpen;
   this.connectionsHost.append(box);build();
  }
+ replyTarget(row,addressed){
+  if(!addressed)return coEl('p','Reply target unavailable','outline-reply-target');
+  const d=this.d,name=d.name(addressed.authorId),version=row.targetVersion;
+  const point=addressed.action==='dispute'?'dispute':'response';
+  const label=version?`Responds to ${name} · ${point} · version ${version}`:`Dispute by ${name}`;
+  const button=this.panelButton(label,'parent:'+row.id,()=>d.dialogue.inspect(addressed.id),'outline-reply-target');
+  // Earlier replies recorded only the dispute. Never infer an addressed
+  // version, substitute today's wording, or copy a referenced node here.
+  if(!version)return button;
+  const original=version===addressed.version?addressed:addressed.history.find(v=>v.version===version);
+  if(addressed.status==='withdrawn')button.append(coEl('span','Withdrawn','outline-parent-status'));
+  else if(!original)button.append(coEl('span','Earlier version unavailable','outline-parent-status'));
+  else{
+   const text=original.body||original.interaction.otherText||interactionPresentation(this.c.workspace,original).choices.join(' · ');
+   const excerpt=Array.from(text.trim().replace(/\s+/g,' '));
+   if(excerpt.length)button.append(coEl('span',excerpt.slice(0,140).join('')+(excerpt.length>140?'…':''),'outline-parent-excerpt'));
+   if(original!==addressed)button.append(coEl('span','Edited since this reply · View current version','outline-parent-status'));
+  }
+  return button;
+ }
  renderDialogue(){
   const d=this.d,dialogue=d.dialogue,source=interactionSource(this.c.workspace,dialogue.target);
-  this.header.append(coButton('Back to comparison',()=>this.run(()=>dialogue.close())),coButton('Chronological log',()=>this.run(()=>dialogue.log())));
+  this.header.append(this.panelButton('Back to comparison',coDialogueKey(dialogue.target),()=>dialogue.close()),this.panelButton('Chronological log','dialogue-log',()=>dialogue.log()));
   if(!source){this.listHost.append(coEl('p','This source is no longer available.','review-warning'));return;}
   const records=dialogueRecords(this.c.workspace,d.thread()?.id,dialogue.target),rows=outlineDialogue(records),tree=dialogueTree(records),byId=new Map(rows.map(row=>[row.id,row]));
   const claim=coEl('article','','outline-card outline-dialogue-claim');claim.dataset.dialogueEntry='claim';claim.dataset.entryId='claim';claim.append(coEl('h3',source.item.title),coEl('p',`${d.name(source.map.ownerId)} · Original claim`,'outline-owner'));
   for(const text of [questionnaireNodeSummary(source.item),source.item.details].filter(Boolean))claim.append(coEl('p',text,'outline-full-text'));
-  const claimActions=coEl('div','','outline-actions');claimActions.append(coButton('Claim details',()=>this.run(()=>dialogue.inspect('claim'))));
-  if(source.map.ownerId!==d.actor()&&interactionOptions(this.c.workspace,dialogue.target,'dispute').length)claimActions.append(coButton('Dispute reasoning',()=>this.run(()=>{if(!d.canLeave())return;dialogue.selected='claim';d.target={...dialogue.target};d.interactions.compose('dispute');})));
-  claimActions.append(coButton('Propose standstill',()=>this.run(()=>d.standstills.choose(dialogue.target))));claim.append(claimActions);this.listHost.append(claim);
-  this.notice.append(coEl('p',`${records.filter(r=>r.action==='dispute').length} disputes · ${records.filter(r=>r.action==='respond').length} responses. Each response names the point it addresses.`,'field-help'));
+  const claimActions=coEl('div','','outline-actions');claimActions.append(this.panelButton('Claim details','entry:claim',()=>dialogue.inspect('claim')));
+  if(source.map.ownerId!==d.actor()&&interactionOptions(this.c.workspace,dialogue.target,'dispute').length)claimActions.append(this.panelButton('Dispute reasoning','claim:dispute',()=>{if(!d.canLeave())return;dialogue.selected='claim';d.target={...dialogue.target};d.interactions.compose('dispute');}));
+  claimActions.append(this.panelButton('Propose standstill','standstill:claim',()=>d.standstills.choose(dialogue.target)));claim.append(claimActions);this.listHost.append(claim);
+  const disputes=records.filter(r=>r.action==='dispute').length,responses=records.length-disputes;
+  this.notice.append(coEl('p',`${disputes} ${disputes===1?'dispute':'disputes'} · ${responses} ${responses===1?'response':'responses'}`,'field-help'));
   if(!rows.length)this.listHost.append(coEl('p','No disputes have been recorded.','field-help'));
   const selected=rows.find(row=>row.id===dialogue.selected),shown=rows.slice(0,this.limit),pinned=selected&&!shown.includes(selected)?selected:null;
   if(pinned){this.listHost.append(coEl('p','The selected response is shown first; the chronological list follows.','field-help'));shown.unshift(pinned);}
@@ -198,13 +234,12 @@ export class ComparisonOutlineUI{
    if(r.status==='withdrawn')card.append(coEl('strong','Withdrawn','review-warning'));
    if(row.targetId==='claim')card.append(coEl('p','Disputes the original claim','outline-reply-target'));
    else{
-    const addressed=byId.get(row.targetId)?.record,label=addressed?`Responds to ${d.name(addressed.authorId)} · ${addressed.action==='dispute'?'dispute':'response'}${row.targetVersion?' · version '+row.targetVersion:''}`:'Reply target unavailable';
-    card.append(addressed?coButton(label,()=>this.run(()=>dialogue.inspect(addressed.id)),'outline-reply-target'):coEl('p',label,'outline-reply-target'));
+    card.append(this.replyTarget(row,byId.get(row.targetId)?.record));
     if(r.interaction.version===6)card.append(coEl('p','Earlier response — no specific reply target recorded','field-help'));
    }
-   for(const choice of p.choices)card.append(coEl('p',choice,'interaction-selected'));
+   for(const choice of p.choices)if(r.action==='dispute'||choice!==p.label)card.append(coEl('p',choice,'interaction-selected'));
    for(const text of [r.body,r.interaction.otherText].filter(Boolean))card.append(coEl('p',text,'outline-full-text'));
-   if(row.placement)card.append(coEl('p',`Canvas placement: ${row.placement==='right'?'to the right':row.placement}`,'field-help'));
+   if(r.interaction.placement)card.append(coEl('p',`Canvas placement: ${row.placement==='right'?'to the right':row.placement}`,'field-help'));
    d.standstills.dialogueMarkers(card,r.id,tree);
    const actions=coEl('div','','outline-actions'),details=this.panelButton('Details','entry:'+r.id,()=>dialogue.inspect(r.id));actions.append(details);
    if(r.status==='active'&&canReplyArgument(dialogue.root(r),d.actor())){
@@ -214,7 +249,7 @@ export class ComparisonOutlineUI{
     }
     const label=r.action==='dispute'&&r.interaction.recipientId===d.actor()&&!d.interactions.responses(r.id).length?'Respond':'Reply';actions.append(this.panelButton(label,'reply:'+r.id,()=>dialogue.reply(r,placement),'primary'));
    }
-   d.standstills.resumeControls(actions,r.id);if(d.standstills.eligible(r.id))actions.append(coButton('Propose standstill',()=>this.run(()=>d.standstills.compose(r.id))));card.append(actions);this.listHost.append(card);
+   d.standstills.resumeControls(actions,r.id);if(d.standstills.eligible(r.id))actions.append(this.panelButton('Propose standstill','standstill:'+r.id,()=>d.standstills.compose(r.id)));card.append(actions);this.listHost.append(card);
   }
   if(this.limit<rows.length)this.listHost.append(coButton(`Show more (${rows.length-this.limit} remaining)`,()=>{this.limit+=60;this.render();}));
  }

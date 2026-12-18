@@ -5,6 +5,7 @@ import {initialWorkspace,validateWorkspace,startComparisonThread,comparisonHealt
 import {stableJSON} from './account-model.mjs';
 import {ComparisonCanvas} from './compare-canvas.mjs';
 import {synchronizeIdeas,createOwnedMap} from './adoption.mjs';
+import {MapHistoryUI} from './map-history-ui.mjs';
 import {QuestionnaireUI} from './questionnaire-ui.mjs';
 import {PILOT_VERSION,offeredQuestionnaires,questionnaireDefinition,questionnaireOffered,questionnaireTitle} from './questionnaire-catalog.mjs';
 import {startQuestionnaire} from './questionnaire-model.mjs';
@@ -26,6 +27,7 @@ export class WorkspaceController{
     this.library=new LibraryUI(this);
     this.discussion=new DiscussionUI(this);
     this.questionnaire=new QuestionnaireUI(this);
+    this.mapHistory=new MapHistoryUI(this);
     this.activeMapId=null;this.mode='library';
     this.bind();
     if(globalThis.HARMONIOUS_ACCOUNTS===true){this.accountMode=true;this.account=new AccountWorkspace(this);}
@@ -49,7 +51,7 @@ export class WorkspaceController{
   }
   loadMap(id){
     const map=this.workspace.maps.find(m=>m.id===id);if(!map)return;this.loadingMap=true;this.activeMapId=id;this.editor.setMap(map);this.baseline=JSON.stringify({nodes:map.nodes,relations:map.relations});this.loadingMap=false;
-    this.questionnaire?.refresh();ui('map-select').value=id;ui('map-heading').textContent=map.name;ui('map-person').textContent=`${this.workspace.participants.find(p=>p.id===map.ownerId)?.name||map.person} · ${map.mapType==='reference'?'Authored reference map':'Personal worldview'}`;
+    this.questionnaire?.refresh();this.mapHistory?.refresh();ui('map-select').value=id;ui('map-heading').textContent=map.name;ui('map-person').textContent=`${this.workspace.participants.find(p=>p.id===map.ownerId)?.name||map.person} · ${map.mapType==='reference'?'Authored reference map':'Personal worldview'}`;
   }
   populateMaps(){
     const select=ui('map-select');select.replaceChildren(wsOption('','Choose a map…'));
@@ -95,7 +97,7 @@ export class WorkspaceController{
       if(panel.tagName!=='MAIN')panel.setAttribute('role','main');
       if(!panel.hidden)ui('skip-workspace').setAttribute('href','#'+section);
     }
-    this.updateTopNavigation();this.questionnaire?.refresh();
+    this.updateTopNavigation();this.questionnaire?.refresh();this.mapHistory?.refresh();
     ui('comparison-context').hidden=!['compare','argument'].includes(mode);
     if(['compare','argument'].includes(mode)){this.discussion?.setMode(mode);this.library.context();}
   }

@@ -1,3 +1,4 @@
+import {requireInquirySupport} from './inquiry-compatibility.mjs';
 import {stableJSON} from '../dist/account-model.mjs';
 import {allowsBlockChanges} from './block-policy.mjs';
 import {AccountError,checkBlockChanges,checkLegacyCapacity,projectAccountWorkspace,validateAccountChanges,initialAccountChanges,orderAccountChanges} from './account-policy.mjs';
@@ -27,7 +28,7 @@ function requireAvailablePair(snapshot,participantId,operatorId){
   throw new AccountError('Facilitation is unavailable for this account.',403);
 }
 export class FacilitationAPI{
- constructor(store,auth,env,actor,{largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true}={}){Object.assign(this,{store,auth,env,actor});this.capacity={largeLibraryCapable,largeRosterCapable,scopedRecordsCapable};}
+ constructor(store,auth,env,actor,{inquiryCapable=true,largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true}={}){Object.assign(this,{store,auth,env,actor});this.inquiryCapable=inquiryCapable;this.capacity={largeLibraryCapable,largeRosterCapable,scopedRecordsCapable};}
  snapshot(command,input={}){
   if(!this.store.facilitationSnapshot)return this.store.snapshot();
   const {participantId,grantVersion,operationId,draftId}=input;
@@ -57,6 +58,7 @@ export class FacilitationAPI{
    (d.participantId===this.actor.id||allowed.has(d.participantId))&&
    questionnaireAccess(s,d.changes)&&allowsBlockChanges(s,d.participantId,d.changes))
    .map(d=>({...d,review:facilitationChanges(s,d.changes)}));
+  if(!this.inquiryCapable)for(const draft of drafts)requireInquirySupport(false,[],draft.changes);
   return {grants,participants,drafts};
  }
  async command(command,input){
@@ -96,6 +98,7 @@ export class FacilitationAPI{
    // A retry can bypass ordinary edit validation. A saved operation ID
    // must not reveal an otherwise inaccessible contribution.
    if(clean.changes)checkBlockChanges(snapshot,id,clean.changes);
+   requireInquirySupport(this.inquiryCapable,[],clean.changes);
    const prior=(snapshot.facilitationOperations||[]).find(p=>p.id===input.operationId);
    if(prior){if(prior.operatorId!==this.actor.id||stableJSON(prior.request)!==stableJSON(JSON.parse(JSON.stringify({command,input:clean}))))throw new AccountError('This operation already contains different content.',409);return this.store.facilitate(this.actor.id,this.env.TEST_ACCOUNT_ADMIN_ID||null,snapshot.revision,command,clean);}
    if(clean.changes){try{validateFacilitatedBatch(snapshot,id,clean.changes,{draft:command==='draft'});}catch(e){throw new AccountError(e.message);}clean.changes=validateAccountChanges(snapshot,id,clean.changes,{facilitated:true,...this.capacity});}

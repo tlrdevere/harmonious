@@ -26,6 +26,17 @@ export function dialogueTree(records,collapsed=new Set()){
  const visible=['claim'];for(let i=0;i<visible.length;i++){const n=nodes.get(visible[i]);if(!collapsed.has(n.id))for(const id of n.children)if(seen.has(id))visible.push(id);}
  return {nodes,order,visible};
 }
+// Include folded ancestors so following a link can reveal just this branch.
+// Legacy replies belong to their dispute, without implying an exact revision.
+export function dialoguePath(tree,id){
+ const path=[],seen=new Set();
+ while(tree.nodes.has(id)&&!seen.has(id)){
+  const node=tree.nodes.get(id);path.push(node);
+  if(id==='claim')return path.reverse();
+  seen.add(id);id=node.parent;
+ }
+ return [];
+}
 export function layoutDialogue(tree,sizes){
  if(tree.visible.some(id=>['above','below'].includes(tree.nodes.get(id).record?.interaction.placement)))return layoutDirectionalDialogue(tree,sizes);
  const positions=new Map(),spans=new Map(),depth=new Map([['claim',0]]),widths=[],shown=new Set(tree.visible);
