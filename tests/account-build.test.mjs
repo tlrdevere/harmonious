@@ -3,6 +3,8 @@ import {readFile} from 'node:fs/promises';
 import {clientFiles,clientAssets} from '../scripts/client-assets.mjs';
 import {fontStylesheet} from '../scripts/embed-fonts.mjs';
 import worker from '../build/cloudflare/worker.mjs';
+import {checkPublicBeta} from '../scripts/check-public-beta.mjs';
+import {betaOrigin} from '../scripts/beta-origin.mjs';
 const origin='https://harmonious.example',env={APP_ORIGIN:origin,SUPABASE_URL:'https://project.supabase.co',SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',SUPABASE_SECRET_KEY:'sb_secret_never_in_a_response',BETA_INVITE_EMAILS:'alice@example.test'};
 // Check the assembled release on assets, errors and signed-out responses.
 // Compare source lists independently of directive order.
@@ -93,6 +95,22 @@ for(const path of ['/api/activity/open','/api/activity/read','/api/activity/mute
  checkHeaders(response,path);
  assert.equal(response.status,path==='/api/auth/code'?400:401,path);
 }
+// Check the signed-out preflight against the packaged app in memory. Only the
+// www redirect comes from the edge, so simulate that rule separately.
+const publicEnv={...env,APP_ORIGIN:betaOrigin,SIGNUP_MODE:'public'};
+delete publicEnv.BETA_INVITE_EMAILS;
+const publicPaths=[];
+const preflight=await checkPublicBeta(request=>{
+ const url=new URL(request.url);
+ if(url.origin===betaOrigin){
+  publicPaths.push(url.pathname);
+  return worker.fetch(request,publicEnv);
+ }
+ assert.equal(url.origin,'https://www.'+new URL(betaOrigin).hostname);
+ return Response.redirect(betaOrigin+url.pathname+url.search,301);
+});
+assert.deepEqual(preflight,{ok:true});
+assert.deepEqual(publicPaths,['/','/beta-boot.mjs','/api/session','/api/workspace']);
 const unconfigured=await worker.fetch(new Request(origin+'/api/session'),{});assert.equal(unconfigured.status,503);
 checkHeaders(unconfigured,'/api/session');
 const source=await readFile('build/cloudflare/worker.mjs','utf8');assert(!source.includes('appgprj_'),'Independent build has no Sites identity');
