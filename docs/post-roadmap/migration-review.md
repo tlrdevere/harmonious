@@ -2,7 +2,7 @@
 
 December 18, 2026 · `feature/post-roadmap-readiness` at `d429f9b` · [Release assessment](../post-roadmap-readiness.md#release-sequence)
 
-**Hold the upgrade.** The [hosted baseline](../post-roadmap-readiness.md#hosted-database-checks-read-only) ends at step 22, `questionnaire_consent`. The [candidate SQL tree](../../supabase/migrations) is `b90eb2f262b6ad84d9340a55e8f535f74316ced3`. Leave the promotion guard at 22. No live SQL, backup or deployment ran in this review.
+**Live testing release.** The [hosted baseline](../post-roadmap-readiness.md#hosted-database-checks-read-only) ends at step 22, `questionnaire_consent`. The [candidate SQL tree](../../supabase/migrations) is `b90eb2f262b6ad84d9340a55e8f535f74316ced3`. Leave the promotion guard at 22. No live SQL, backup or deployment ran in this review.
 
 ## Ordered inventory
 
@@ -44,6 +44,6 @@ The counts are cumulative application tables, sequences and functions in the loc
 
 ## Before a separately authorized change
 
-1. Verify recovery arrangements, pause every writer including Auth and authenticated GETs, and drain pending work. Repeat the rehearsal on PostgreSQL 17 with representative load. The local run cannot establish hosted latency, lock contention or recovery.
+1. With owner approval, use a quiet testing window. Finish saves and sign-in attempts first. Check current locks and activity, monitor for concurrent writes and stop on unexpected activity. The owner deferred backups during testing. A full pause and representative load testing remain available for higher-risk changes before general use.
 2. Bound lock and statement waits per transaction. Steps 23–27 build nine indexes on existing tables. New foreign keys can delay Auth changes. Record each provider migration ID and stop on a timeout, drift, unexpected write or changed access.
 3. Require row security and no browser grants on application objects. Verify service `USAGE` and `SELECT` only on counters, no table truncation, and Activity recipient updates limited to `read_at` and `suppressed`. Only `harmonious_community_retained(uuid,text,jsonb)` should use definer rights. Verify its owner and empty search path. Deny direct service execution of the erasure and fresh-alert helpers.

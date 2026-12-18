@@ -2,13 +2,21 @@
 
 Updated December 18, 2026 (America/New_York).
 
+## December 18 · Live testing release
+
+**Owner direction.** Deploy the current build for testing on the live site, then continue feature work and regular releases. Marketing and general availability come later. Backups remain deferred. See the [testing release sequence](post-roadmap-readiness.md#release-sequence).
+
+**Read-only preflight, 15:30 UTC.** Worker 74 remained active at 100% and latest. The module, runtime, origin and binding checks passed, as did all six public checks. Build and domain lists still returned 403. Remote `main` was `87b3129`, an ancestor of this branch. Remote `feature/post-roadmap-readiness` was still `7ebd688`.
+
+Supabase reported the beta healthy. All 22 migration names matched in order and all eight schema groups matched the 191 baseline definitions. Both counters and all nine original tables showed the anticipated service permission differences. Browser access was limited to the facilitation audit counter. No public grants, inherited grants for the three checked roles or other locks on these eleven objects were observed in the follow-up sample. The next live step is the [18-file database change](post-roadmap/migration-review.md) with owner approval.
+
 ## December 18 · Release safeguards and maintenance rehearsal
 
-**Keep Worker 74 running. Hold pushes, merges, SQL and deployment.** On `feature/post-roadmap-readiness`, `7c861cb` added the [pinned Worker 74 transition](cloud-deployment.md#worker-74-transition). It checks the deployed code and settings without allowing arbitrary dashboard changes or granting inspection rights implicitly. The promotion guard still recognizes only the reviewed 22-file database tree. Both Worker artifacts are unchanged.
+On `feature/post-roadmap-readiness`, `7c861cb` added the [pinned Worker 74 transition](cloud-deployment.md#worker-74-transition). It checks the deployed code and settings without allowing arbitrary dashboard changes or granting inspection rights implicitly. The promotion guard still recognizes only the reviewed 22-file database tree. Both Worker artifacts are unchanged.
 
 The [maintenance rehearsal](post-roadmap/maintenance.md) through `51dd008` tested interrupted edits from both the current and candidate clients. The [database review](post-roadmap/migration-review.md) at `495decf` verified 18 pending migrations on a disposable fixture and added read-only schema and effective access checks. Worker 74 ignores member blocks and is unsafe as a fallback once blocking is possible.
 
-**Recovery decision pending.** The owner reported no successful backup listed in Supabase on December 18. No independent copy has been verified. The [one-time protection proposal](recovery.md#one-time-protection-for-the-22-migration-beta) remains deferred. Leave the upgrade on hold without a verified way to recover live work. Confirm outstanding build jobs before any push. Prove the live maintenance controls and the protected verification path before scheduling any change. No production data, service settings or deployment changed during these local rehearsals.
+**Verification.** All 168 checks passed. The 32 application checks passed again after tightening the staged version check. The offline diagnostic at `3d33656` reproduced both Worker digests and stopped as expected on the migration mismatch. No production data, service settings or deployment changed during these local rehearsals.
 
 ## December 18 · Worker 74 verified, upgrade still on hold
 

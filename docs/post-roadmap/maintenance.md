@@ -2,7 +2,7 @@
 
 December 18, 2026 · [Readiness assessment](../post-roadmap-readiness.md#release-sequence) · [Database review](migration-review.md)
 
-**Keep the existing beta running.** The tests model a pause outside the Worker. No live pause, protected verification path, scheduled job or recovery point was created. A public pause alone leaves hosted Auth changes and other writers free to run.
+**Contingency plan for a full service pause.** The [current testing release](../post-roadmap-readiness.md#release-sequence) uses a quiet testing window and bounded database operations. Use the steps below if a full pause becomes necessary. The tests model a pause outside the Worker. No live pause, protected verification path, scheduled job or recovery point was created. A public pause alone leaves hosted Auth changes and other writers free to run.
 
 ## What was tested
 
@@ -22,16 +22,16 @@ Suggested member notice for a future approved window, unsent
 
 > Please save before maintenance and wait for “All changes saved.” If a save fails, keep that tab open. After service resumes, scroll up to Account and choose Retry save. If the app reports another edit, keep your draft open and compare it with the saved map in another tab before making changes. Closing or refreshing the unsaved tab can lose your work.
 
-## Before scheduling
+## Before scheduling a full pause
 
-1. **Recovery comes first.** The owner found no successful backup listed for the beta. Keep the upgrade on hold without a verified recovery point. Review the [one-time protection proposal](../recovery.md#one-time-protection-for-the-22-migration-beta) only if the owner reopens that decision. The owner has deferred one-time and ongoing backups. A release approval would not authorize either.
+1. **Confirm scope with the owner.** No successful backup was listed for the beta. The owner deferred backups during live testing. Address [recovery](../recovery.md) before wider use. No release authorizes copying data.
 2. **Identify the controls and people.** Record the operator, second reviewer, interruption window, stop time and incident contact. Confirm a test alert reaches an approved recipient. Check both build switches, outstanding jobs, scheduled tasks, direct database writers and Auth activity. Confirm which protected route the operator and release job can use while everyone else remains paused.
 3. **Prove coverage before use.** The proposed control must run before every `/api/` handler, including GET and session refresh. Verify the apex, aliases, old Worker hostname, any enabled preview addresses and direct provider paths separately. A rule on the custom domain alone cannot establish coverage on `workers.dev`. A Worker upload or binding change to enable maintenance would invalidate the reviewed baseline. Stop for a new review if this is required.
 4. **Resolve post-deployment verification.** With the simulated public pause, the [actual verifier](../../scripts/check-live-release.mjs) stopped at `GET /api/session` with 503 for both bundles. With an isolated path to each in-memory Worker it passed all 123 requests, including four signed-out POSTs with empty JSON objects. This was an offline experiment. The current [workflow](../../.github/workflows/deploy-beta.yml) uses the public origin. It has no dedicated path through a pause. Rehearse an authenticated operator-only path or separately reviewed verification procedure before release. Do not open public writes to make a check pass.
 
 ## During a separately authorized window
 
-- Pause public app requests, independent Auth changes and outside jobs. Drain admitted operations and reconcile failed or uncertain commits. Check for active writers and compare successive database and identity observations. Treat any unexplained change as a stop. Confirm the approved recovery point covers the intended cutoff.
+- Pause public app requests, independent Auth changes and outside jobs. Drain admitted operations and reconcile failed or uncertain commits. Check for active writers and compare successive database and identity observations. Treat any unexplained change as a stop. If a recovery point is in use, confirm its cutoff.
 - Follow the [ordered upgrade review](migration-review.md). Record the result of each transaction, actual permissions and access tests. Keep access closed on a timeout, unexpected grant, partial upgrade or failed verification. A Worker rollback cannot restore data.
 - Require separate approval for the exact Worker release. Verify the served assets, redirects, sign-in, private edits, blocks, moderator designation, report exclusion, old tabs and error monitoring before reopening. Only the tested strict pair covers an independent-save failure. Worker 74 ignores blocks. For a shared defect, keep maintenance active and repair it.
 - Reopen in a controlled sequence. Resume external writers only after rechecking access and pending operations. Watch login and save failures, delivery and service limits. Record UTC times, versions and outcomes without credentials, private content or identifying account details.

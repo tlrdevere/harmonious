@@ -4,6 +4,10 @@ Start at the repository root. Check `git status -sb` and the task's branch befor
 
 For the reasoning behind interaction choices and ideas still under discussion, consult [product vision and decisions](docs/product-vision-and-decisions.md) as needed.
 
+## Current release priority
+
+The owner is testing on the live beta at `projectharmonious.app`. Get the reviewed build onto that site, then continue developing, testing and deploying features in small releases. Follow the [live testing plan](docs/next-work-plan.md#live-testing-priority). Keep wider public launch preparation on a separate track. Backups are deferred for this testing release. Obtain the owner's approval for live database changes, deployments, backup activation and spending.
+
 ## Project boundaries
 
 - Edit the client source in `dist/` and the account API in `worker/`. Preserve the existing technology stack. The Cloudflare build lists client files in `scripts/client-assets.mjs`. The file-mode demo bundles them via `scripts/export-standalone.py`. Update both when adding shared modules or styles.

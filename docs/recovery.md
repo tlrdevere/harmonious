@@ -1,6 +1,6 @@
 # Phase 1E — Backups and recovery
 
-**December 18, 2026. No verified recovery point.** The owner checked the Harmonious beta under **Database → Backups** and reported that no successful backup was listed. No independent copy has been verified. Treat the beta as unprotected and defer the upgrade. No export, backup activation, paid plan or test site has been authorized.
+**December 18, 2026. No verified recovery point.** The owner checked the Harmonious beta under **Database → Backups** and reported that no successful backup was listed. No independent copy has been verified. The owner deferred backup work during live testing and plans to revisit it well before public launch. Loss of live work may be irreversible. No export, backup activation, paid plan or test site has been authorized.
 
 **December 17, 2026.** The owner also declined the one-time beta export for the Phase 4 release. No backup was taken. Fictional rehearsals cannot recover live work. See the [beta preflight](phase-4-release-readiness.md#beta-preflight).
 
@@ -16,7 +16,7 @@ The dashboard observation does not establish whether an independent copy exists 
 
 ### One-time protection for the 22-migration beta
 
-**Proposal for review only.** Leave the beta running unchanged if recovery stays deferred. If the owner wants to reconsider a one-time copy, agree on the following scope before any export.
+**Deferred proposal.** Recheck the deployed schema and coverage when the owner revisits backups. The scope below describes the current 22-migration beta. It is separate from approval for a testing deployment.
 
 1. Name the operator, private off-site destination, authorized readers, independent key custodian and deletion date. Confirm that the location and handling of sensitive member and identity data are permitted. Check storage, transfer, compute and provider limits. Stop for separate approval before any cost. Do not send keys, credentials or archives through chat.
 2. Rehearse on an approved isolated host with fictional data first. Confirm PostgreSQL 17 tools, the read-only role, the exact 22-migration prefix and the [operator setup](#operator-setup-for-a-future-approved-deployment). Estimate the window for both capture and verification. Authorize a specific window and one copy separately from any database or release decision.
