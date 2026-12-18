@@ -5,6 +5,7 @@ import {accountBody} from './account-auth.mjs';
 import {fields,revision,text,uuid} from './community-api.mjs';
 import {communityScope,projectCommunityWorkspace,validateCommunityChanges} from './community-policy.mjs';
 import {comparisonPairKey,startComparisonThread} from '../dist/workspace.mjs';
+import {QUESTIONNAIRE_CATALOG_CAPABILITY,PILOT_VERSION} from '../dist/questionnaire-catalog.mjs';
 
 const invalid=()=>new AccountError('Check the community conversation request.',400);
 const missing=()=>new AccountError('This conversation is unavailable.',404);
@@ -14,7 +15,7 @@ export function requireConversations(declared){
     throw new AccountError('Refresh Harmonious to use community conversations.',409);
 }
 
-async function startPair(store,actorId,scope,input){
+async function startPair(store,actorId,scope,input,declared){
   const {membershipId}=scope;
   if(!fields(input,'aMapId','bMapId')||!text(input.aMapId,200)||!text(input.bMapId,200))throw invalid();
   for(let attempt=0;attempt<4;attempt++){
@@ -25,6 +26,8 @@ async function startPair(store,actorId,scope,input){
     const maps=[input.aMapId,input.bMapId].map(id=>workspace.maps.find(m=>m.id===id));
     if(maps.some(m=>!m||m.deletedAt||m.unavailable||m.questionnaire?.status==='draft')||
       maps[0].ownerId===maps[1].ownerId||!maps.some(m=>m.ownerId===membershipId))throw missing();
+    if(!declared.includes(QUESTIONNAIRE_CATALOG_CAPABILITY)&&maps.some(m=>m.questionnaire&&m.questionnaire.version!==PILOT_VERSION))
+      throw new AccountError('Refresh Harmonious to compare these maps.',409);
     const existing=workspace.comparisonThreads.find(t=>comparisonPairKey(t)===comparisonPairKey(input));
     if(existing)return {comparisonThread:existing,revision:1};
     const thread=startComparisonThread(workspace,input.aMapId,input.bMapId,membershipId);
@@ -106,8 +109,12 @@ export async function handleCommunityConversations(request,actor,store,community
   const {membershipId,permissionRevision,...input}=body;
   if(!uuid(membershipId)||!revision(permissionRevision))throw invalid();
   const scope={communityId,membershipId,permissionRevision};
-  if(part==='comparisons')return startPair(store,actor.id,scope,input);
+  if(part==='comparisons')return startPair(store,actor.id,scope,input,declared);
   const keys={open:['id'],mute:['comparisonId','muted'],read:['ids','read',...('snapshotToken' in input?['snapshotToken']:[])]};
   if(list?Object.keys(input).some(k=>!['filter','cursor'].includes(k)):!fields(input,...keys[action]))throw invalid();
-  return handleActivity(activityStore(store,actor.id,scope),{id:membershipId},action||'list',input);
+  const result=await handleActivity(activityStore(store,actor.id,scope),{id:membershipId},action||'list',input);
+  if(!declared.includes(QUESTIONNAIRE_CATALOG_CAPABILITY)&&result.workspaceEnvelope?.workspace.maps.some(
+    m=>!m.deletedAt&&!m.unavailable&&m.questionnaire&&m.questionnaire.version!==PILOT_VERSION))
+    throw new AccountError('Refresh Harmonious to open this activity.',409);
+  return result;
 }

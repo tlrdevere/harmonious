@@ -51,7 +51,7 @@ assert.equal(digest.digest('hex'),'c8d9f4c55a5be781980781bf9db9ffa22a63e7a1efad2
 const ws=initialWorkspace(),map=createOwnedMap(ws,{name:'A private map',ownerId:ws.participants[0].id});
 const empty=structuredClone(map);
 const answers={4:{rating:5},5:{rating:4},6:{note:'A principle'},9:{rating:2}};
-for(const bad of [undefined,null,'',false,{},[PILOT_VERSION],'constructor','__proto__','us-pilot-v2',
+for(const bad of [undefined,null,'',false,{},[PILOT_VERSION],'constructor','__proto__','us-pilot-unknown',
     'us-core-v1','local-v1','custom-v1',pilot.id,pilot.scoring.version]){
   assert.equal(findQuestionnaire(bad),null);
   assert.throws(()=>questionnaireDefinition(bad),/version/);

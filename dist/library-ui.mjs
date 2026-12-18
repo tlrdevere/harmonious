@@ -1,4 +1,4 @@
-import {PILOT_VERSION,questionnaireDefinition} from './questionnaire-catalog.mjs';
+import {PILOT_VERSION,offeredQuestionnaires,findQuestionnaire,questionnaireOffered,questionnaireTitle} from './questionnaire-catalog.mjs';
 import {canStartQuestionnaire} from './questionnaire-model.mjs';
 import {presentationRoute} from './presentation-route.mjs';
 import {interactionReferenceChoices} from './interaction-grammar.mjs';
@@ -6,10 +6,8 @@ import {renderCompassDiscovery} from './compass-ui.mjs';
 import {comparisonPairKey,comparisonConsensus,comparisonProposalVersions} from './workspace.mjs';
 import {DefinitionsUI} from './definitions-ui.mjs';
 import {libraryMapOrder,libraryComparisonOrder} from './library-summary.mjs';
-import {communityShareAction,communitySharingReview} from './community-sharing-ui.mjs';
+import {communityShareAction,communitySharingReview,communityQuestionnaireOffered,communityQuestionnaireSummary} from './community-sharing-ui.mjs';
 const libUI=id=>document.getElementById(id);
-const libraryPilot=questionnaireDefinition(PILOT_VERSION);
-const libraryCoreCount=libraryPilot.items.filter(item=>item.core).length;
 const accessCheckError='Could not check access. Finish any pending changes or check your connection and try again.';
 const libEl=(tag,text='',className='')=>{const el=document.createElement(tag);el.textContent=text;el.className=className;return el;};
 const libButton=(text,action,className='',key=null)=>{
@@ -113,7 +111,7 @@ export class LibraryUI{
     this.checkingShares=null;
     this.checkingPairs=null;
     this.sourceOrigin=this.discoveryOrigin=this.setupOrigin=null;
-    this.compassSelected=this.compassPoint=this.fixedSourceId=null;
+    this.compassVersion=this.compassSelected=this.compassPoint=this.fixedSourceId=null;
     this.section='maps';this.home=true;this.browsing=false;this.query='';
     this.discoveryView='list';this.returningCitation=null;
     libUI('library-search').value='';
@@ -125,8 +123,9 @@ export class LibraryUI{
     const c=this.c,kind=c.mode,active=document.activeElement;
     const place={kind,focus:active?.dataset.returnKey,elementId:active?.id,scroll:window.scrollY};
     if(kind==='library')return {...place,section:this.section,home:this.home,browsing:this.browsing,
-      view:this.discoveryView,query:libUI('library-search').value,point:this.compassPoint,selected:this.compassSelected,
-      answers:document.querySelector('.compass-answers')?.open,offset:libUI('library-workspace').scrollTop};
+      view:this.discoveryView,query:libUI('library-search').value,point:this.compassPoint,selected:this.compassSelected,compassVersion:this.compassVersion,
+      answers:document.querySelector('.compass-answers')?.open,calculation:document.querySelector('.compass-detail .compass-explanation')?.open,
+      offset:libUI('library-workspace').scrollTop};
     if(kind==='discover')return {...place,id:c.participation.mapId,node:c.participation.nodeId,from:this.sourceOrigin,
       offset:libUI('discover-workspace').scrollTop,citation:history.state?.citation};
     if(kind==='pods')return {...place,id:c.participation.podMapId,node:c.participation.podNodeId,
@@ -152,8 +151,8 @@ export class LibraryUI{
     const top=anchor?.getBoundingClientRect().top;
     return ()=>{
       if(this.c.mode!=='library'||host.hidden)return;
-      const answers=host.querySelector('.compass-answers'),list=host.querySelector('.compass-map-list');
-      if(answers&&place.answers&&place.selected===this.compassSelected)answers.open=true;
+      const list=host.querySelector('.compass-map-list');
+      this.restoreCompassDetails(host,place);
       if(list&&listTop)list.scrollTop=listTop;
       host.scrollTop=place.offset;window.scrollTo(0,place.scroll);
       const target=host.contains(active)?active:libByKey(host,place.focus)||(place.elementId&&libUI(place.elementId));
@@ -174,9 +173,15 @@ export class LibraryUI{
       }
     };
   }
+  restoreCompassDetails(host,place){
+    if(!place.selected||place.selected!==this.compassSelected)return;
+    const answers=host.querySelector('.compass-answers'),calculation=host.querySelector('.compass-detail .compass-explanation');
+    if(answers&&place.answers)answers.open=true;
+    if(calculation&&place.calculation)calculation.open=true;
+  }
   restorePosition(place,container){
-    const host=libUI(container),answer=host.querySelector('.compass-answers');
-    if(answer&&place.answers)answer.open=true;
+    const host=libUI(container);
+    this.restoreCompassDetails(host,place);
     const byKey=libByKey(host,place.focus);
     const target=byKey||(place.elementId&&libUI(place.elementId))||host.querySelector('input[type=search], button:not([hidden])');
     host.scrollTop=place.offset||0;window.scrollTo(0,place.scroll||0);
@@ -190,7 +195,7 @@ export class LibraryUI{
     if(!place)return this.open('maps',{home:true});
     if(!this.c.showMode('library'))return false;
     this.section=place.section;this.home=place.home;this.browsing=place.browsing;
-    this.discoveryView=place.view;this.compassPoint=place.point;this.compassSelected=place.selected;
+    this.discoveryView=place.view;this.compassPoint=place.point;this.compassSelected=place.selected;this.compassVersion=place.compassVersion;
     libUI('library-search').value=place.query;this.query=place.query.trim().toLowerCase();
     this.render();this.c.message();
     this.route({library:this.section,...(this.home?{home:'1'}:{}),...(this.browsing?{browse:this.discoveryView}:{})});
@@ -346,8 +351,10 @@ export class LibraryUI{
   }
   mapCard(map,{compact=false}={}){
     const c=this.c,draft=map.questionnaire?.status==='draft',resume=draft&&c.questionnaire?.editable(map);
-    const kind=map.mapType==='reference'?'Reference map':draft?'Questionnaire draft':
-      map.questionnaire?.version===PILOT_VERSION?'U.S. questionnaire':map.questionnaire?'Questionnaire':'Personal worldview';
+    const form=findQuestionnaire(map.questionnaire?.version);
+    const formName=form?.version===PILOT_VERSION?'U.S. questionnaire':form?questionnaireTitle(form):'Questionnaire';
+    const kind=map.mapType==='reference'?'Reference map':draft?'Questionnaire draft · '+formName:
+      map.questionnaire?formName:'Personal worldview';
     const updated=map.updatedAt?' · Updated '+new Date(map.updatedAt).toLocaleDateString():'';
     const community=c.account?.community;
     const visibility=community?(map.visibility==='shared'?'Shared with '+community.name:'Only me'):
@@ -481,11 +488,11 @@ export class LibraryUI{
     search.placeholder=this.browsing?'Search by map or owner name':this.section==='maps'?'Search my maps':'Search by name';
     host.replaceChildren();
     const owned=this.section==='maps'?libraryMapOrder(this.ownedMaps()):null;
-    const suggest=owned&&this.c.account?.actor&&!this.c.account.facilitator?.context&&
+    const suggest=owned&&this.c.account?.actor&&!this.c.account.facilitator?.context&&offeredQuestionnaires().length>0&&
       (owned.length===0||owned.length===1&&canStartQuestionnaire(owned[0]));
     const intro=section.querySelector('.library-heading p');
     intro.hidden=!suggest;
-    intro.textContent=suggest?`The U.S. questionnaire has ${libraryCoreCount} core statements and ${libraryPilot.items.length-libraryCoreCount} optional ones. Save a private draft or turn your answers into an editable map. If you share your map, everyone in the beta can read its nodes, including ones you add in replies. Conversations stay between map owners.`:'';
+    intro.textContent=suggest?'Choose a questionnaire to turn your answers into an editable map. You can save a private draft and come back later. If you share your map, everyone in the beta can read its nodes, including ones you add in replies. Conversations stay between map owners.':'';
     this.createMapButton.classList.toggle('primary',!suggest);
     // The signed-out homepage has no Explore control. Keep navigation and
     // these entry points independent from questionnaire eligibility.
@@ -520,38 +527,53 @@ export class LibraryUI{
   }
   communityQuestionnaireSettings(){
     const account=this.c.account,space=account.community;
+    if(!['owner','facilitator'].includes(space?.role)||!space.questionnaireSetting)return;
     const {enabled,revision,version}=space.questionnaireSetting;
-    if(version!==PILOT_VERSION)return;
+    const current=findQuestionnaire(version),available=offeredQuestionnaires();
+    if(!current||!available.length)return;
     const dialog=libEl('dialog','','community-panel-dialog'),header=libEl('header'),body=libEl('div','','sharing-body');
     const title=libEl('h2','Questionnaire settings'),close=libButton('Close',()=>dialog.close());
     dialog.id='community-questionnaire-dialog';title.id=dialog.id+'-title';title.tabIndex=-1;title.autofocus=true;
     dialog.setAttribute('aria-labelledby',title.id);
     const audience=libEl('section','','community-audience'),status=libEl('p');
-    audience.append(libEl('h3',space.name),libEl('p',libraryPilot.title+' · '+(enabled?'On':'Off')));
+    audience.append(libEl('h3',space.name),libEl('p',questionnaireTitle(current)+' · '+(communityQuestionnaireOffered(space)?'On':'Off')));
+    const label=libEl('label','Questionnaire for new maps'),choice=libEl('select'),summary=libEl('p');
+    choice.id=label.htmlFor='community-questionnaire-version';
+    for(const definition of available)choice.append(new Option(questionnaireTitle(definition),definition.version));
+    if(questionnaireOffered(version))choice.value=version;
+    summary.id='community-questionnaire-summary';summary.setAttribute('aria-live','polite');
+    choice.setAttribute('aria-describedby',summary.id);
     status.setAttribute('role','status');status.tabIndex=-1;
-    const confirm=libButton(enabled?'Disable new starts':'Enable questionnaire',async()=>{
-      confirm.disabled=close.disabled=true;
+    const confirm=libButton('',async()=>{
+      const selected=choice.value,turnOn=!enabled||version!==selected;
+      if(account.community!==space||!questionnaireOffered(selected))return dialog.close();
+      confirm.disabled=close.disabled=choice.disabled=true;
       dialog.setAttribute('aria-busy','true');status.textContent='Saving…';
       try{
-        await account.spaces.setQuestionnaire(!enabled,revision);
+        await account.spaces.setQuestionnaire(turnOn,revision,selected);
         if(!dialog.isConnected||account.community!==space)return;
         dialog.close();this.render();
         libUI('community-questionnaire-settings')?.focus({preventScroll:true});
-        this.c.message((enabled?'New questionnaire starts are off for ':'Questionnaire enabled for ')+space.name+'.');
+        this.c.message((turnOn?questionnaireTitle(findQuestionnaire(selected))+' enabled for ':'New questionnaire starts are off for ')+space.name+'.');
       }catch(error){
         if(!dialog.isConnected)return;
         status.textContent=error.message||'Could not confirm this change. Check your connection and try again.';
         status.focus();
       }finally{
-        confirm.disabled=close.disabled=false;dialog.removeAttribute('aria-busy');
+        confirm.disabled=close.disabled=choice.disabled=false;dialog.removeAttribute('aria-busy');
       }
     },'primary');
     confirm.id='community-questionnaire-confirm';
+    const update=()=>{
+      const definition=findQuestionnaire(choice.value);
+      summary.textContent=definition.description+' '+communityQuestionnaireSummary(definition);
+      confirm.textContent=!enabled?'Enable questionnaire':version===choice.value?'Disable new starts':'Switch questionnaire';
+    };
+    choice.onchange=update;update();
     header.append(title,close);
-    body.append(audience,libEl('p',enabled?
-      'Members can still finish drafts, edit answers and view their results. Shared maps and Compass points stay visible until their authors make them private.':
-      'Let members start a private map with 12 core statements and 18 optional ones. They can still start from scratch or explore shared maps.'),
-      libEl('p','Only the author can see a draft or private result. Sharing a completed map includes its answers, notes and any Compass point.'),status,confirm);
+    body.append(audience,label,choice,summary,
+      libEl('p','Members can choose this questionnaire or start a blank map. Only the author can see a private draft or result.'),
+      libEl('p','Switching or pausing keeps existing drafts, answers and sharing choices. Members can still finish their maps.'),status,confirm);
     dialog.append(header,body);
     dialog.oncancel=event=>{if(close.disabled)event.preventDefault();};
     dialog.onclose=()=>dialog.remove();
@@ -598,18 +620,19 @@ export class LibraryUI{
     }
   }
   renderCommunityPilot(){
-    const {questionnaireSetting:setting,role}=this.c.account.community;
+    const space=this.c.account.community,{questionnaireSetting:setting,role}=space;
+    const definition=findQuestionnaire(setting?.version),available=communityQuestionnaireOffered(space);
     const manager=role==='owner'||role==='facilitator';
-    if(this.browsing||this.section!=='maps'||setting?.version!==PILOT_VERSION||(!setting.enabled&&!manager)){
+    if(this.browsing||this.section!=='maps'||!definition||(!available&&(!manager||!offeredQuestionnaires().length))){
       this.communityPilot?.remove();return;
     }
     const pilot=this.communityPilot??=libEl('section','','community-pilot');
     pilot.setAttribute('aria-label','Community questionnaire');
     const intro=libEl('div'),actions=libEl('div','','library-actions');
-    intro.append(libEl('h2',libraryPilot.title),libEl('p',setting.enabled?
-      'Turn your answers into a private map. You choose whether to share it.':
+    intro.append(libEl('h2',questionnaireTitle(definition)),libEl('p',available?
+      communityQuestionnaireSummary(definition)+' Your map starts private. You choose whether to share it.':
       'New starts are off. Members can still finish existing drafts.'));
-    if(setting.enabled){
+    if(available){
       const start=libButton('Start questionnaire',()=>this.c.showMapDialog(false,{questionnaire:true}),'primary');
       start.id='library-questionnaire';start.setAttribute('aria-haspopup','dialog');
       actions.append(start);
@@ -619,7 +642,7 @@ export class LibraryUI{
       settings.id='community-questionnaire-settings';settings.setAttribute('aria-haspopup','dialog');
       actions.append(settings);
     }
-    pilot.classList.toggle('available',setting.enabled);
+    pilot.classList.toggle('available',available);
     pilot.replaceChildren(intro,actions);
     if(!pilot.isConnected)this.communityNav.before(pilot);
   }
@@ -667,8 +690,8 @@ export class LibraryUI{
       const {questionnaireSetting:setting,name}=account.community;
       // Disabling new starts preserves any maps that are still shared. The
       // Compass must never depend on private answers, even the reader's own.
-      const available=setting?.version===PILOT_VERSION&&(setting.enabled||maps.some(map=>
-        map.questionnaire?.version===setting.version&&map.questionnaire.status==='submitted'));
+      const available=communityQuestionnaireOffered(account.community)&&findQuestionnaire(setting.version)?.scoring||
+        maps.some(map=>map.questionnaire?.status==='submitted'&&findQuestionnaire(map.questionnaire.version)?.scoring);
       if(available){
         const heading=libEl('div','','library-discovery-heading');
         heading.append(libEl('h2',name),this.discoveryControls());
@@ -687,7 +710,9 @@ export class LibraryUI{
     for(const map of maps){
       if(!this.matches(this.browsing?map.name+' '+this.name(map):map.name))continue;
       if(!this.browsing){host.append(this.mapCard(map));continue;}
-      const card=this.card(map.name,'By '+this.name(map),()=>this.readSharedMap(map.id),'View map','view:'+map.id);
+      const definition=findQuestionnaire(map.questionnaire?.version);
+      const description='By '+this.name(map)+(definition?' · '+questionnaireTitle(definition):'');
+      const card=this.card(map.name,description,()=>this.readSharedMap(map.id),'View map','view:'+map.id);
       card.dataset.map=map.id;
       const row=libEl('div','','library-actions');
       row.append(card.querySelector('button'),libButton('Copy map',()=>this.c.showMapDialog(false,{fromMapId:map.id}),'text-button','copy:'+map.id));
@@ -770,13 +795,15 @@ export class LibraryUI{
       return;
     }
     heading.append(this.discoveryControls());
-    heading.append(libEl('p',this.discoveryView==='compass'?'U.S. pilot · Select a point to explore a map and its shared answers.':'Shared maps, ordered by name. Choose a map to read it or compare it with one of your own.'));
+    heading.append(libEl('p',this.discoveryView==='compass'?'Select a point to explore a map and its shared answers.':'Shared maps, ordered by name. Choose a map to read it or compare it with one of your own.'));
     host.append(heading);
     const actor=this.c.account?.actor?.id||this.c.participation.actorId;
     const maps=this.c.workspace.maps.filter(m=>!m.unavailable&&!m.deletedAt&&m.visibility==='shared'&&(m.ownerId!==actor||m.questionnaire?.status==='submitted')&&this.matches(`${m.name} ${this.name(m)}`)).sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base',numeric:true})||this.name(a).localeCompare(this.name(b),'en')||a.id.localeCompare(b.id));
     if(this.discoveryView==='compass'){this.plottedCount=renderCompassDiscovery(host,this,maps);return;}
     for(const map of maps){
-      const card=this.card(map.name,`By ${this.name(map)}`,()=>this.readSharedMap(map.id),'View map');
+      const form=findQuestionnaire(map.questionnaire?.version);
+      const description='By '+this.name(map)+(form?' · '+questionnaireTitle(form):'');
+      const card=this.card(map.name,description,()=>this.readSharedMap(map.id),'View map');
       card.dataset.map=map.id;card.querySelector('button').dataset.returnKey='view:'+map.id;
       if(map.ownerId!==actor){
         const compare=libButton('Compare with my map',()=>this.compareWithMine(map.id));

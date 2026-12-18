@@ -8,7 +8,7 @@ import {accountKey,accountClone,stableJSON,LARGE_LIBRARY_CAPABILITY,LARGE_ROSTER
 import {validateArgumentEdit} from '../dist/argument.mjs';
 import {validateAdoptionBatch} from '../dist/adoption-fulfillment.mjs';
 import {validateReflections,isReflectionOutcome} from '../dist/reflection.mjs';
-import {questionnaireDefinition} from '../dist/questionnaire-catalog.mjs';
+import {questionnaireDefinition,questionnaireOffered} from '../dist/questionnaire-catalog.mjs';
 import {questionnaireRatingLabel,canStartQuestionnaire,validateQuestionnaireMap} from '../dist/questionnaire-model.mjs';
 
 export class AccountError extends Error{constructor(message,status=400){super(message);this.status=status;}}
@@ -220,6 +220,7 @@ function validateQuestionnaireChange(previous,map){
   }
   try{validateQuestionnaireMap(map);}catch(error){throw new AccountError(error.message);}
   if(!map.questionnaire)return;
+  if(!previous?.questionnaire)check(questionnaireOffered(map.questionnaire.version),'This questionnaire is closed to new starts.',409);
   if(!previous?.questionnaire&&previous)check(canStartQuestionnaire(previous),'Start the questionnaire on a new, empty private map.',409);
   const submitted=previous?.questionnaire?.status==='submitted';
   if(submitted){

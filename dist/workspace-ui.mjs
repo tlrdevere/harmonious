@@ -6,6 +6,7 @@ import {stableJSON} from './account-model.mjs';
 import {ComparisonCanvas} from './compare-canvas.mjs';
 import {synchronizeIdeas,createOwnedMap} from './adoption.mjs';
 import {QuestionnaireUI} from './questionnaire-ui.mjs';
+import {PILOT_VERSION,offeredQuestionnaires,questionnaireDefinition,questionnaireOffered,questionnaireTitle} from './questionnaire-catalog.mjs';
 import {startQuestionnaire} from './questionnaire-model.mjs';
 import {ParticipationUI} from './participation-ui.mjs';
 import {AccountWorkspace} from './account-ui.mjs';
@@ -420,13 +421,56 @@ export class WorkspaceController{
       this.loadMap(this.activeMapId);this.populateMaps();this.workspaceDirty=!this.fileMode;this.status('Workspace file opened');this.message();if(this.mode==='compare')this.renderComparison();this.participation.peopleSelection=null;this.participation.refresh();}
     catch(error){this.message(`File was not opened: ${error.message}`);}finally{ui('workspace-file').value='';}
   }
-  showMapDialog(rename=false,{type='personal',newPerson=false,fromMapId=null}={}){
-    const source=fromMapId?this.workspace.maps.find(m=>m.id===fromMapId&&!m.unavailable):null;if(fromMapId&&!source){this.message('This source map is unavailable.');return;}
+  startingQuestionnaire(){
+    return this.renameMap?null:ui('map-start-input').selectedOptions[0]?.dataset.questionnaireVersion||null;
+  }
+  configureMapStart(){
+    if(this.renameMap)return;
+    const select=ui('map-start-input'),enabled=ui('map-type-input').value==='personal'&&!this.account?.facilitator?.context;
+    if(!enabled&&this.startingQuestionnaire())select.value='';
+    for(const option of select.querySelectorAll('[data-questionnaire-version]'))option.hidden=option.disabled=!enabled;
+    const version=this.startingQuestionnaire(),help=ui('map-start-group').querySelector('.field-help');
+    ui('confirm-map').textContent=version?'Continue to questionnaire':'Create map';
+    if(!version){
+      help.textContent=select.value?'Copying retains the source attribution and records no co-signs.':'Start with the three main frames. You can add your own nodes.';
+      return;
+    }
+    const {description,items,scoring}=questionnaireDefinition(version);
+    const core=items.filter(item=>item.core).length;
+    const count=core&&core<items.length?`${core} core statements and ${items.length-core} optional ones.`:
+      items.length===1?'1 statement.':`${items.length} statements.`;
+    const output=scoring?'With enough ratings, your map has a Compass estimate.':'Your map has no Compass score.';
+    const audience=this.fileMode?'Submitting downloads your workspace. Anyone with the file can read your answers.':
+      'Submitting creates a private map. You choose whether to share it later.';
+    help.textContent=[description,count,'Skip any or save a draft.',output,audience].filter(Boolean).join(' ');
+  }
+  showMapDialog(rename=false,{type='personal',newPerson=false,fromMapId=null,questionnaireVersion=null}={}){
+    const source=fromMapId?this.workspace.maps.find(m=>m.id===fromMapId&&!m.unavailable&&m.questionnaire?.status!=='draft'):null;
+    if(fromMapId&&!source){this.message('This source map is unavailable.');return;}
     if(!this.editor.beforeLeave()||!this.canLeaveComparison())return;this.renameMap=rename;const map=this.activeMap();
     ui('map-dialog-title').textContent=rename?'Rename map':source?'Copy a map':'Create a map';ui('map-name-input').value=rename?map.name:source?source.name.slice(0,93)+' (copy)':'';ui('map-type-input').value=rename?map.mapType:source?.mapType||type;ui('map-type-input').disabled=rename;
     ui('map-owner-input').replaceChildren(...this.workspace.participants.map(p=>wsOption(p.id,p.name)),wsOption('new','＋ New participant'));ui('map-owner-input').value=rename?map.ownerId:newPerson?'new':this.participation.actorId;ui('map-owner-input').disabled=rename;
     ui('map-person-input').value=rename?(this.workspace.participants.find(p=>p.id===map.ownerId)?.name||map.person):'';ui('map-person-group').hidden=!rename&&ui('map-owner-input').value!=='new';ui('map-person-input').required=rename||ui('map-owner-input').value==='new';
-    ui('map-start-group').hidden=rename;ui('map-start-input').replaceChildren(wsOption('','Three empty frames'),wsOption('questionnaire','Worldview questionnaire (U.S. pilot)'),...this.workspace.maps.filter(m=>!m.unavailable&&m.questionnaire?.status!=='draft').map(m=>wsOption(m.id,`Copy ${m.name} · ${this.workspace.participants.find(p=>p.id===m.ownerId)?.name||m.person||'Participant'}`)));ui('map-start-input').value=source?.id||'';ui('map-dialog-error').textContent='';ui('confirm-map').textContent=rename?'Save name':'Create map';this.questionnaire.configureCreate();ui('map-dialog').showModal();ui('map-name-input').focus();if(source)ui('map-name-input').select();
+    const options=offeredQuestionnaires().map(form=>{
+      // Keep the pilot's original form value. Its version, like every
+      // questionnaire version, is separate from the IDs of maps to copy.
+      const {version}=form;
+      const option=version===PILOT_VERSION?wsOption('questionnaire','Worldview questionnaire (U.S. pilot)'):wsOption(version,questionnaireTitle(form));
+      option.dataset.questionnaireVersion=version;
+      return option;
+    });
+    const copies=this.workspace.maps.filter(m=>!m.unavailable&&m.questionnaire?.status!=='draft').map(m=>
+      wsOption(m.id,`Copy ${m.name} · ${this.workspace.participants.find(p=>p.id===m.ownerId)?.name||m.person||'Participant'}`));
+    const select=ui('map-start-input');
+    ui('map-start-group').hidden=rename;select.replaceChildren(wsOption('','Three empty frames'),...options,...copies);
+    if(source)copies.find(option=>option.value===source.id).selected=true;
+    else if(questionnaireVersion){
+      const option=options.find(option=>option.dataset.questionnaireVersion===questionnaireVersion);
+      if(!option){this.message('This questionnaire is unavailable.');return;}
+      option.selected=true;
+    }
+    ui('map-dialog-error').textContent='';ui('confirm-map').textContent=rename?'Save name':'Create map';
+    this.configureMapStart();ui('map-dialog').showModal();ui('map-name-input').focus();if(source)ui('map-name-input').select();
   }
   sharedNodeNote(node){
     if(!node?.ideaId)return '';const idea=this.workspace.ideas.find(i=>i.id===node.ideaId);if(!idea)return '';
@@ -455,11 +499,12 @@ export class WorkspaceController{
     ui('map-select').onchange=()=>{const id=ui('map-select').value;if(id)this.library.openMap(id);else this.library.open('maps');};
     ui('new-map').onclick=()=>this.showMapDialog();ui('map-settings').onclick=()=>this.showMapDialog(true);ui('close-map-dialog').onclick=()=>ui('map-dialog').close();
     ui('map-owner-input').onchange=()=>{const fresh=ui('map-owner-input').value==='new';ui('map-person-group').hidden=!fresh;ui('map-person-input').required=fresh;};
-    for(const id of ['map-start-input','map-type-input'])ui(id).addEventListener('change',()=>this.questionnaire.configureCreate());
+    for(const id of ['map-start-input','map-type-input'])ui(id).addEventListener('change',()=>this.configureMapStart());
     ui('map-dialog-form').onsubmit=e=>{
       e.preventDefault();try{const name=ui('map-name-input').value.trim(),person=ui('map-person-input').value.trim();if(!name)throw Error('Enter a map name.');this.captureActive();let map;
-        const pilot=!this.renameMap&&ui('map-start-input').value==='questionnaire';
-        if(pilot&&(ui('map-type-input').value!=='personal'||this.account?.facilitator?.context))throw Error('Choose a personal map to start the questionnaire.');
+        const version=this.startingQuestionnaire();
+        if(version&&!questionnaireOffered(version))throw Error('This questionnaire is unavailable.');
+        if(version&&(ui('map-type-input').value!=='personal'||this.account?.facilitator?.context))throw Error('Choose a personal map to start the questionnaire.');
         if(this.renameMap){
           map=this.activeMap();
           const owner=this.workspace.participants.find(p=>p.id===map.ownerId);
@@ -479,10 +524,10 @@ export class WorkspaceController{
           }
           for(const updated of changed)updated.revision++;
         }
-        else map=createOwnedMap(this.workspace,{name,ownerId:ui('map-owner-input').value,personName:person,mapType:ui('map-type-input').value,fromMapId:pilot?null:ui('map-start-input').value||null});
-        if(pilot)startQuestionnaire(map);
+        else map=createOwnedMap(this.workspace,{name,ownerId:ui('map-owner-input').value,personName:person,mapType:ui('map-type-input').value,fromMapId:version?null:ui('map-start-input').value||null});
+        if(version)startQuestionnaire(map,version);
         this.comparisonDirty=false;this.participation.actorId=map.ownerId;this.loadMap(map.id);this.showMode('individual');this.populateMaps();this.library.route({map:map.id});this.markDirty();ui('map-dialog').close();
-        if(pilot)this.questionnaire.open(map.id);
+        if(version)this.questionnaire.open(map.id);
         else if(!this.renameMap)ui('map-heading').focus();
       }catch(error){ui('map-dialog-error').textContent=error.message;}
     };

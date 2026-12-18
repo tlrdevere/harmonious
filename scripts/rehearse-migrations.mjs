@@ -148,6 +148,7 @@ async function rehearse(onlyUpgrade){
   assert(pending.some(m=>m.name==='independent_saves'));
   if(onlyUpgrade){
     assert.equal(schema[36]?.name,'community_safety');
+    assert.equal(schema[37]?.name,'questionnaire_versions');
     return upgradeOnly(original,pending);
   }
   const scratch=await mkdtemp(join(tmpdir(),'harmonious-migration-drill-'));

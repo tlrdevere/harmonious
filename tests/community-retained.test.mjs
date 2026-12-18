@@ -8,9 +8,11 @@ import {createChildStatement} from '../dist/model.mjs';
 import {makeDiscussion} from '../dist/discussion.mjs';
 import {makeDefinition} from '../dist/definitions.mjs';
 import {PILOT_VERSION,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire} from '../dist/questionnaire-model.mjs';
+import {LOCAL_VERSION,QUESTIONNAIRE_CATALOG_CAPABILITY} from '../dist/questionnaire-catalog.mjs';
 
 const {db,env,owner,guest,third,outsider,store,auth}=await membershipFixture();
-const capabilities='community-workspace-v1,community-membership-v1,community-questionnaire-v1,community-conversations-v1,community-safety-v1';
+const pilotOnly='community-workspace-v1,community-membership-v1,community-questionnaire-v1,community-conversations-v1,community-safety-v1';
+const capabilities=pilotOnly+','+QUESTIONNAIRE_CATALOG_CAPABILITY;
 async function request(person,path,body,status=200,{method=body?'POST':'GET',headers,backend=store,config=env}={}){
   const response=await handleAccountAPI(new Request(env.APP_ORIGIN+'/api/communities'+(path?'/'+path:''),{
     method,body:body&&JSON.stringify(body),headers:{origin:env.APP_ORIGIN,'content-type':'application/json',
@@ -103,6 +105,12 @@ try{
     submitQuestionnaire(startQuestionnaire(submitted),{6:{rating:4,note:'My principle'},4:{rating:1,note:'Another answer'}});
     ws.definitions.push(makeDefinition(ws,{type:'definition',title:'My definition',body:'Private meaning'},id));
   },{questionnaireRevision:1});
+  await post(a,'questionnaire',{version:LOCAL_VERSION,enabled:true,expectedRevision:1});
+  await edit(b,(ws,id)=>{
+    const draft=make(ws,id,'My local draft');
+    saveQuestionnaireDraft(startQuestionnaire(draft,LOCAL_VERSION),{4:{rating:5,note:'My neighborhood'}});
+  },{questionnaireRevision:2});
+  await post(a,'questionnaire',{version:PILOT_VERSION,enabled:false,expectedRevision:2});
   await edit(b,(ws,id)=>{
     const m=place(ws,id,original,'A linked idea');
     const link=m.nodes.at(-1),child=add(m,'My own child',link.id),extra=add(m,'My own reason',child.id);
@@ -127,13 +135,14 @@ try{
   await post(a,'activity/open',{id:notice},404);
   const [group]=(await list(guest)).groups;
   assert.equal(group.membershipId,b.membershipId);
-  assert.equal(group.mapCount,6);
+  assert.equal(group.mapCount,7);
   for(const p of [owner,third,outsider]){
     await open(p,b.membershipId,404);
     await erase(p,group,404);
   }
   await open(guest,b.membershipId,403,{headers:{'X-Harmonious-Participant':owner.id}});
   await open(guest,b.membershipId,409,{headers:{'X-Harmonious-Capabilities':'community-membership-v1'}});
+  await open(guest,b.membershipId,409,{headers:{'X-Harmonious-Capabilities':pilotOnly}});
   await open(guest,b.membershipId,404,{config:{...env,COMMUNITY_MAPS:'disabled'}});
   await command(guest,'retained/open',{actorId:owner.id,membershipId:b.membershipId},409);
   await command(guest,'retained/delete',{membershipId:b.membershipId},400);
@@ -160,6 +169,11 @@ try{
   without(copy,'Hidden citation');
   assert.deepEqual(map('Private answers').nodes.map(n=>[n.rating,n.details]),[[3,'Only in my draft']]);
   assert.equal(map('Private answers').nodes[0].title,'Hourly workers at large companies can turn down a last-minute shift change without losing future shifts.');
+  assert.equal(map('Private answers').questionnaireVersion,PILOT_VERSION);
+  assert.equal(map('Submitted answers').questionnaireVersion,PILOT_VERSION);
+  assert.equal(map('My local draft').questionnaireVersion,LOCAL_VERSION);
+  assert.deepEqual(map('My local draft').nodes.map(n=>[n.frame,n.title,n.rating,n.details]),
+    [['philosophy','People most affected by a decision deserve the strongest voice in it.',5,'My neighborhood']]);
   assert.deepEqual(map('Submitted answers').nodes.map(n=>[n.frame,n.rating,n.details]),
     [['action',1,'Another answer'],['philosophy',4,'My principle']]);
   assert.deepEqual(map('Submitted answers').nodes.map(n=>n.summary),['','']);
@@ -167,7 +181,7 @@ try{
   without(retained,thread,'Private question',mine.nodeId,a.membershipId,c.membershipId,'citation.example.test',original.mapId,owner.email);
   const fresh=await join(a,guest);
   assert.notEqual(fresh.membershipId,b.membershipId);
-  without(await read(fresh),mine.mapId,thread,'Only in my draft','Private question');
+  without(await read(fresh),mine.mapId,thread,'Only in my draft','Private question','My neighborhood');
   await publish(fresh,'New term','New wording');
   await erase(guest,{...group,membershipId:fresh.membershipId},404);
   await assert.rejects(db.query('select public.harmonious_community_erase_work($1,$2,false)',[communityId,b.membershipId]),

@@ -1,5 +1,6 @@
 // Local workerd cross-check of the built Worker. Wrangler supplies Miniflare.
 // Outbound fetches end in this process. Identity and RPC bodies are fictional.
+import {QUESTIONNAIRE_CATALOG_CAPABILITY} from '../dist/questionnaire-catalog.mjs';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
@@ -76,7 +77,7 @@ async function sample(db,store,participants,maps){
     await mf.ready;
     probe=await inspector(mf);
     const headers={origin,cookie:'__Host-harmonious-access=fictional','content-type':'application/json',
-      'X-Harmonious-Capabilities':caps+',map-deletion-v1,philosophy-v1,questionnaire-v1,large-library-v1,large-roster-v1,scoped-records-v1'};
+      'X-Harmonious-Capabilities':caps+',map-deletion-v1,philosophy-v1,questionnaire-v1,large-library-v1,large-roster-v1,scoped-records-v1,'+QUESTIONNAIRE_CATALOG_CAPABILITY};
     stats.startHeap=await probe.heap();
     for(const [name,path,method] of [['open','workspace','GET'],['activity','activity','GET'],['save','workspace','PUT']]){
       const start=performance.now();

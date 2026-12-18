@@ -1,7 +1,7 @@
 import {accountClone,accountKey,mapFingerprint,stableJSON} from './account-model.mjs';
 import {createOwnedMap} from './adoption.mjs';
 import {libraryMapOrder} from './library-summary.mjs';
-import {PILOT_VERSION,questionnaireDefinition} from './questionnaire-catalog.mjs';
+import {questionnaireOffered,questionnaireDefinition,questionnaireTitle} from './questionnaire-catalog.mjs';
 import {canStartQuestionnaire,startQuestionnaire} from './questionnaire-model.mjs';
 
 const communityEl=(tag,text='',cls='')=>{
@@ -19,11 +19,22 @@ const communityCurrent=(account,space)=>!!space&&account.controller.ready&&!acco
   account.community?.permissionRevision===space.permissionRevision&&account.actor?.id===space.membershipId;
 const communityNotice='Current and future members can read, copy and co-sign your nodes. They can see attached Philosophy entries and later edits. A site administrator may inspect shared content for safety, even across a block.';
 const communityWithdrawal='Making a map private ends other members’ access. People keep independent copies. Changing its audience never makes past conversations public.';
-const communityAnswerNotice='Members can see your questionnaire answers, notes and any point on this community’s Compass. Changes you save will be visible to them.';
+function communityAnswerNotice(map){
+  const scored=questionnaireDefinition(map.questionnaire.version).scoring;
+  const content=scored?'answers, notes and any point on this community’s Compass':'answers and notes';
+  return 'Members can see your questionnaire '+content+'. Changes you save will be visible to them.';
+}
+
+export function communityQuestionnaireSummary(definition){
+  const total=definition.items.length,core=definition.items.filter(item=>item.core).length;
+  const counts=core&&core<total?`${core} core statements and ${total-core} optional ones.`:
+    total===1?'1 statement.':total+' statements.';
+  return counts+(definition.scoring?' Enough ratings give you a Compass estimate.':' You get a map without a score.');
+}
 
 export function communityQuestionnaireOffered(space){
   const setting=space?.questionnaireSetting;
-  return setting?.enabled===true&&setting.version===PILOT_VERSION;
+  return setting?.enabled===true&&questionnaireOffered(setting.version);
 }
 
 export function communityMapAudience(space,map){
@@ -85,7 +96,7 @@ export function communityMapDialog(account,rename=false,{type='personal',fromMap
   // Only an owner receives the write revision. A reader must still confirm
   // any change to the visible wording, structure or attribution before copying.
   const reviewed=source&&source.ownerId!==space.membershipId?stableJSON(source):null;
-  const panel=communityPanel(account,'community-map-dialog',questionnaire?definition.title:rename?'Map name and sharing':source?'Copy a map':'Create a map');
+  const panel=communityPanel(account,'community-map-dialog',questionnaire?questionnaireTitle(definition):rename?'Map name and sharing':source?'Copy a map':'Create a map');
   const {body,dialog,current,open,run}=panel;
   const form=communityEl('form'),name=communityEl('input'),kind=communityEl('select');
   const nameLabel=communityEl('label','Map name'),kindLabel=communityEl('label','Map type');
@@ -97,19 +108,18 @@ export function communityMapDialog(account,rename=false,{type='personal',fromMap
   const context=communityEl('section','','community-audience'),shared=rename&&source.visibility==='shared';
   context.append(communityEl('h3',communityMapAudience(space,rename?source:null)));
   if(questionnaire){
-    const core=definition.items.filter(item=>item.core).length;
     if(startOnMapId)context.append(communityEl('p',source.name));
-    context.append(communityEl('p',`${core} core statements and ${definition.items.length-core} optional ones. Skip any question and return later.`),
-      communityEl('p','Starting saves a private draft. Submitting turns each answer into an editable node. You decide whether to share your map and results.'));
+    context.append(communityEl('p',definition.description+' '+communityQuestionnaireSummary(definition)),
+      communityEl('p','Starting saves a private draft. Skip any question and return later. Each answer becomes an editable node when you submit. You decide whether to share the map with this community.'));
   }else if(draft){
     context.append(communityEl('p','Your questionnaire draft is private. Finish it before sharing.'));
   }else if(rename){
     context.append(communityEl('p',shared?communityWithdrawal:'Your map stays private until you choose to share it.'));
-    if(shared&&source.questionnaire)context.append(communityEl('p',communityAnswerNotice));
+    if(shared&&source.questionnaire)context.append(communityEl('p',communityAnswerNotice(source)));
   }else{
     context.append(communityEl('p',source?'Your independent copy starts private. Editing it won’t change the original or record a co-sign.':
       'Your map starts private with three empty frames. You can share it with this community later.'));
-    if(source?.questionnaire)context.append(communityEl('p','Copied answers keep their wording and notes. They do not count toward a Compass score.'));
+    if(source?.questionnaire)context.append(communityEl('p','Copied answers keep their wording and notes. You can edit them independently of the questionnaire.'));
   }
   if(!startOnMapId)form.append(nameLabel,name);
   if(!questionnaire)form.append(kindLabel,kind);
@@ -191,7 +201,7 @@ export function communityShareAction(account,map,{panel=null,revision=communityM
       const confirm=communityPanel(account,'community-share-dialog','Share this map?');
       const context=communityEl('section','','community-audience');
       context.append(communityEl('h3',map.name),communityEl('p','Only me → '+space.name));
-      const effect=communityEl('p',communityNotice+(map.questionnaire?' '+communityAnswerNotice:''));effect.id='community-share-effect';
+      const effect=communityEl('p',communityNotice+(map.questionnaire?' '+communityAnswerNotice(map):''));effect.id='community-share-effect';
       const prior=communityEl('p','Members can keep independent copies. Each conversation stays between you and your comparison partner. Sharing can let that partner read earlier messages you saved for yourself.');
       prior.id='community-share-history';
       const publish=communityButton('Share with '+space.name,()=>confirm.run(async()=>{
@@ -241,7 +251,10 @@ export function communitySharingReview(account){
       row.dataset.map=map.id;
       const count=[...map.nodes,...map.philosophyNodes||[]].filter(n=>n.parent!==null).length;
       info.append(communityEl('h4',map.name),communityEl('p',count===1?'1 node':count+' nodes'));
-      if(map.questionnaire)info.append(communityEl('p','Includes questionnaire answers, notes and any Compass point.'));
+      if(map.questionnaire){
+        const definition=questionnaireDefinition(map.questionnaire.version);
+        info.append(communityEl('p',questionnaireTitle(definition)+' · '+(definition.scoring?'Answers, notes and any Compass point':'Answers and notes')));
+      }
       const revision=revisions[accountKey('map',map.id)];
       const view=communityButton('Open map',()=>{
         if(!current())return;

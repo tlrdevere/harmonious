@@ -1,6 +1,9 @@
 // Issued definitions are part of the application. A saved map references
 // exactly one version. New wording or scoring requires a new definition.
+import {reviewedReleases} from './questionnaire-releases.mjs';
+export const QUESTIONNAIRE_CATALOG_CAPABILITY='questionnaire-catalog-v'+(reviewedReleases.length+1);
 export const PILOT_VERSION='us-pilot-v1';
+export const LOCAL_VERSION='local-participation-v1';
 export const RATING_LABELS=Object.freeze({1:'Strongly disagree',2:'Disagree',3:'Neither agree nor disagree',4:'Agree',5:'Strongly agree'});
 
 export const PILOT_ITEMS=Object.freeze([
@@ -52,17 +55,55 @@ const pilotScoring=Object.freeze({
 
 // Register only reviewed definitions. A map-only version uses scoring:null.
 // Keep earlier versions here after retiring them from the start menu.
-const definitions=[
+const localItems=Object.freeze([
+  [1,'status','I can find out about local decisions before they are made.'],
+  [2,'action','Our local council should accept written comments from people who cannot attend meetings.'],
+  [3,'goal','Everyone in my neighborhood has a say in how we use public spaces.'],
+  [4,'philosophy','People most affected by a decision deserve the strongest voice in it.']
+].map(([id,frame,statement])=>Object.freeze({id,frame,topic:'Local participation',statement,core:true})));
+
+export const originalQuestionnaires=Object.freeze([
   Object.freeze({id:'us-pilot',version:PILOT_VERSION,title:'U.S. worldview questionnaire',
-    items:PILOT_ITEMS,ratingLabels:RATING_LABELS,scoring:pilotScoring})
-];
+    description:'Explore your views on U.S. issues.',
+    items:PILOT_ITEMS,ratingLabels:RATING_LABELS,scoring:pilotScoring}),
+  Object.freeze({id:'local-participation',version:LOCAL_VERSION,title:'Local participation',
+    description:'Consider whose voices shape decisions in your community.',
+    items:localItems,ratingLabels:RATING_LABELS,scoring:null})
+]);
+function lockRelease(value){
+  if(value&&typeof value==='object'){
+    for(const child of Object.values(value))lockRelease(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+const definitions=[...originalQuestionnaires],retired=new Set();
+for(const release of lockRelease(reviewedReleases)){
+  if(release.definition)definitions.push(release.definition);
+  else{
+    if(retired.has(release.retire)||!definitions.some(d=>d.version===release.retire))
+      throw Error('Invalid questionnaire retirement.');
+    retired.add(release.retire);
+  }
+}
+Object.freeze(definitions);
+const offered=Object.freeze(definitions.filter(d=>!retired.has(d.version)));
+export function questionnaireTitle(definition){
+  return originalQuestionnaires.includes(definition)?definition.title:definition.title+' · '+definition.version;
+}
+export function questionnaireDefinitions(){return definitions;}
+export function offeredQuestionnaires(){return offered;}
+export function questionnaireOffered(version){return offered.some(d=>d.version===version);}
 const byVersion=new Map();
+const scoringVersions=new Set();
 for(const definition of definitions){
   const {version,items,scoring}=definition;
   const ids=new Set(items.map(item=>item.id));
   if(!version||byVersion.has(version)||!items.length||ids.size!==items.length)
     throw Error('Invalid questionnaire catalog entry.');
   if(scoring){
+    if(!scoring.version||scoringVersions.has(scoring.version))throw Error('Duplicate questionnaire scoring version.');
+    scoringVersions.add(scoring.version);
     const used=new Set();
     for(const axis of [scoring.axes.x,scoring.axes.y]){
       if(!Number.isInteger(axis.minimum)||axis.minimum<1||axis.minimum>axis.items.length)

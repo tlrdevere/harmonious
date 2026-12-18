@@ -1,0 +1,44 @@
+/* The editor shares the offline study’s type, spacing, fields and colors. */
+main#editor{max-width:850px}
+#editor [hidden]{display:none}
+#editor .row{gap:.65rem}
+#editor h1{font-size:clamp(2.15rem,5vw,3.9rem)}
+#editor .actions{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+#editor .list{margin-top:1.8rem}
+#editor .catalog-item{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem}
+#editor .catalog-item h3{font:600 1.5rem/1.2 var(--serif)}
+#editor .catalog-item>div:first-child{flex:1 1 260px}
+#editor .catalog-item p{font-size:.94rem;margin-top:.32rem}
+#editor .catalog-item .actions{margin-top:0}
+#editor .row+.field{margin-top:1rem}
+#editor [role=alert]:not(:empty){background:#f7e7df;color:#7b341f;scroll-margin-bottom:10rem}
+#editor code{font-size:.9rem;overflow-wrap:anywhere}
+#editor .changes{list-style:none;padding:0;margin:1.15rem 0 0}
+#editor .changes li{border-top:1px solid var(--line);padding:.8rem 0;overflow-wrap:anywhere}
+#editor .changes li>span{display:block;white-space:pre-wrap}
+#editor .prior{color:#843421}
+#editor .next{color:var(--accent)}
+#editor .outline h3{font:650 1rem/1.3 'DM Sans',system-ui,sans-serif}
+#editor .outline article{margin-top:.5rem}
+#editor .hint{margin-top:.42rem}
+#editor .digest code{display:block}
+#editor .panel code{color:var(--ink)}
+#editor .stack{gap:1rem}
+#editor .panel+.outline{margin-top:1rem}
+#editor .answer-group{padding:0;border:0;margin:1rem 0}
+#editor .answer-group[open]>summary{margin-bottom:.8rem}
+#editor .rating{max-width:24rem}
+#editor .count{font-size:.93rem;font-weight:600;color:var(--muted)}
+#editor .intro .lede{max-width:64ch}
+#editor .compact{margin-top:1.15rem}
+@media(max-width:600px){
+  #editor .catalog-item .actions{width:100%}
+  #editor .actions button{flex:1 1 auto}
+  #editor .sticky{gap:.4rem}
+  #editor .sticky button{flex:1 1 40%;font-size:.95rem;padding-inline:.55rem}
+  #editor .sticky .count{flex-basis:100%}
+  #editor .row .field{flex-basis:100%}
+  #editor .catalog-item{gap:.75rem}
+  #editor .catalog-item button{padding-inline:.7rem}
+}
+@media(max-height:510px){#editor .sticky{position:static}}

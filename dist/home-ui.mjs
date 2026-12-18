@@ -1,10 +1,14 @@
 import {libraryMapOrder} from './library-summary.mjs';
-import {PILOT_VERSION,questionnaireDefinition} from './questionnaire-catalog.mjs';
+import {PILOT_VERSION,LOCAL_VERSION,offeredQuestionnaires,findQuestionnaire,questionnaireOffered,questionnaireTitle} from './questionnaire-catalog.mjs';
 import {canStartQuestionnaire} from './questionnaire-model.mjs';
 
-const pilotForm=questionnaireDefinition(PILOT_VERSION);
-const pilotCore=pilotForm.items.filter(item=>item.core).length;
 const homeElement=id=>document.getElementById(id);
+export const questionnairePrompts=Object.freeze({
+  status:'How accurately does this describe the present?',
+  action:'How much do you agree with this action or its expected effect?',
+  goal:'Would this describe a future you want?',
+  philosophy:'How much do you agree with this underlying belief or principle?'
+});
 const homeFrames=[
   ['Status Quo','What’s happening now?','Describe something you notice about the world. Add what led you to see it that way.'],
   ['Transformative Action','What could we change?','Suggest a change, then link it to the part of the world you want to improve.'],
@@ -73,16 +77,17 @@ export class HomeUI{
       this.origin='home-how';this.show('guide');homeElement('home-guide-title').focus({preventScroll:true});
     };
     homeElement('home-signin').onclick=()=>this.authenticate();
+    homeElement('home-questionnaire').hidden=!offeredQuestionnaires().length;
     homeElement('home-questionnaire').onclick=()=>this.choose();
     homeElement('home-blank').onclick=()=>this.authenticate('blank');
     homeElement('home-retry').onclick=()=>{
       homeElement('home-retry').hidden=true;homeElement('home-status').textContent='Opening Harmonious…';account.initialize();
     };
   }
-  // One picker for the two account entry points. It only describes supported
-  // instruments. Selection stays in memory until the account is ready.
+  // Preview the same catalog in both places. Never fetch a map or collect
+  // answers in the picker. Only the chosen version travels through sign-in.
   choose(){
-    const member=!!this.account.actor;
+    const member=this.account.actor?.id;
     const picker=document.createElement('dialog');
     picker.id='questionnaire-chooser';
     picker.setAttribute('aria-labelledby','chooser-title');
@@ -91,31 +96,56 @@ export class HomeUI{
         <h2 id="chooser-title" tabindex="-1" autofocus>Choose a questionnaire</h2>
         <button type="button" id="chooser-close" aria-label="Close">×</button>
       </header>
-      <article aria-labelledby="chooser-name">
-        <h3 id="chooser-name">Worldview questionnaire <span>U.S. pilot</span></h3>
-        <p class="chooser-counts">${pilotCore} core statements · ${pilotForm.items.length-pilotCore} additional</p>
-        <h4>As you go</h4>
-        <p>Rate statements from 1 to 5 or add notes in your own words. Choose <strong>Save draft</strong> to pause. You can answer skipped questions even after you submit.</p>
-        <details id="chooser-preview">
-          <summary>Preview a statement</summary>
-          <blockquote></blockquote>
-          <p>How accurately does this describe the present?</p>
-          <div class="chooser-scale"><span>1 · ${pilotForm.ratingLabels[1]}</span><span>5 · ${pilotForm.ratingLabels[5]}</span></div>
-        </details>
-        <h4>When you submit</h4>
-        <p>Each response becomes an editable idea on your private map. With enough ratings, you’ll see a political compass estimate. If you share the map, everyone in the beta, including people who join later, can read its nodes, answers and notes. Conversations stay between map owners.</p>
-        <button type="button" class="primary" id="chooser-continue">${member?'Start questionnaire':'Continue with U.S. pilot'}</button>
-        ${member?'':'<p class="chooser-signin">Next, sign in or create an account.</p>'}
-      </article>
+      <p>Rate statements from 1 to 5 or add notes in your own words. Each response becomes an editable idea on your private map.</p>
+      <div class="chooser-options"></div>
+      <p>Choose <strong>Save draft</strong> to pause. You can answer skipped questions even after you submit.</p>
+      <p>If you share the map, everyone in the beta, including people who join later, can read its nodes, answers and notes. Conversations stay between map owners.</p>
+      ${member?'':'<p class="chooser-signin">Next, sign in or create an account.</p>'}
       <button type="button" id="chooser-blank">Start from scratch</button>`;
-    picker.querySelector('blockquote').textContent=pilotForm.items.find(item=>item.frame==='status').statement;
     const proceed=choice=>{
       picker.close();
+      if(member!==this.account.actor?.id)return;
       if(member)this.begin(choice);
       else this.authenticate(choice);
     };
+    const options=picker.querySelector('.chooser-options');
+    for(const form of offeredQuestionnaires()){
+      const {items,version,ratingLabels}=form,pilot=version===PILOT_VERSION;
+      const name=pilot?'U.S. pilot':questionnaireTitle(form);
+      const card=document.createElement('article');
+      card.innerHTML=`
+        <h3></h3>
+        <p class="chooser-counts"></p>
+        <p class="chooser-description"></p>
+        <details>
+          <summary>Preview a statement</summary>
+          <blockquote></blockquote>
+          <p class="chooser-prompt"></p>
+          <div class="chooser-scale"><span></span><span></span></div>
+        </details>
+        <button type="button" class="primary"></button>`;
+      const heading=card.querySelector('h3'),button=card.querySelector('button');
+      heading.id='chooser-name-'+version;heading.textContent=name;
+      card.setAttribute('aria-labelledby',heading.id);
+      const core=items.filter(item=>item.core).length;
+      const count=core&&core<items.length?`${core} core statements · ${items.length-core} additional`:
+        items.length===1?'1 statement':`${items.length} statements`;
+      card.querySelector('.chooser-counts').textContent=count;
+      const outcome=form.scoring?'With enough ratings, you’ll see a Compass estimate.':'You’ll get a map without a Compass score.';
+      card.querySelector('.chooser-description').textContent=[form.description,outcome].filter(Boolean).join(' ');
+      const example=items.find(item=>item.frame==='status')||items[0];
+      const preview=card.querySelector('details');
+      button.id=pilot?'chooser-continue':version===LOCAL_VERSION?'chooser-local':'chooser-'+version;
+      preview.id=pilot?'chooser-preview':button.id+'-preview';
+      preview.querySelector('blockquote').textContent=example.statement;
+      preview.querySelector('.chooser-prompt').textContent=questionnairePrompts[example.frame];
+      preview.querySelector('span:first-child').textContent='1 · '+ratingLabels[1];
+      preview.querySelector('span:last-child').textContent='5 · '+ratingLabels[5];
+      button.textContent=(member?'Start ':'Continue with ')+name;
+      button.onclick=()=>proceed(version);
+      options.append(card);
+    }
     picker.querySelector('#chooser-close').onclick=()=>picker.close();
-    picker.querySelector('#chooser-continue').onclick=()=>proceed(PILOT_VERSION);
     picker.querySelector('#chooser-blank').onclick=()=>proceed('blank');
     picker.onclose=()=>picker.remove();
     (member?document.body:homeElement('account-gate')).append(picker);
@@ -151,13 +181,15 @@ export class HomeUI{
   authenticate(start=null){
     const account=this.account;
     this.start=start;
-    this.origin=start===PILOT_VERSION?'home-questionnaire':'home-'+(start||'signin');
+    const form=findQuestionnaire(start);
+    this.origin=form?'home-questionnaire':'home-'+(start||'signin');
     this.show('auth');
-    homeElement('account-title').textContent=start===PILOT_VERSION?'Worldview questionnaire':start?'Start from scratch':'Make room for your worldview.';
+    homeElement('account-title').textContent=start===PILOT_VERSION?'Worldview questionnaire':form?questionnaireTitle(form):
+      start?'Start from scratch':'Make room for your worldview.';
     homeElement('account-signup-help').textContent=[betaSignupNotice(account.signup),'Your first map is private. If you share it, people who join later can see it too.'].filter(Boolean).join(' ');
     account.setAuthIntent(start?'signup':'signin');
     const feedback=homeElement('account-feedback');
-    if(start===PILOT_VERSION)feedback.textContent='After you verify your email, you can start the questionnaire or resume a saved draft.';
+    if(form)feedback.textContent='After you verify your email, you can start the questionnaire or resume a saved draft.';
     else if(start)feedback.textContent='After you verify your email, you can add your first idea to a blank map.';
     else feedback.textContent=account.signup?.mode==='public'?'Enter your email to sign in, or choose Create account.':'Enter your invited email to sign in, or choose Create account.';
     const config=account.signup?.turnstile;
@@ -176,29 +208,32 @@ export class HomeUI{
   }
   begin(start){
     const c=this.account.controller;
-    if(!this.account.actor||!c.ready||this.account.facilitator?.context)return;
-    if(start!=='blank'&&start!==PILOT_VERSION)return;
-    const maps=c.library.ownedMaps(),pilot=start===PILOT_VERSION;
-    const drafts=pilot?maps.filter(map=>map.questionnaire?.version===start&&map.questionnaire.status==='draft'):[];
+    if(!this.account.actor||!c.ready||this.account.facilitator?.context||this.account.community)return;
+    if(start!=='blank'&&!questionnaireOffered(start))return;
+    const maps=c.library.ownedMaps(),version=start==='blank'?null:start;
+    const drafts=version?maps.filter(map=>map.questionnaire?.version===version&&map.questionnaire.status==='draft'):[];
     if(drafts.length>1){
-      this.chooseDraft(drafts);
+      this.chooseDraft(drafts,version);
       return;
     }
     // A sole matching draft resumes even if the owner has other finished maps.
     // Never pick among multiple empty maps or replace an existing idea.
     const map=drafts[0]||(maps.length===1&&canStartQuestionnaire(maps[0])?maps[0]:null);
     if(map){
-      if(c.library.openMap(map.id)!==false&&pilot)c.questionnaire.open(map.id);
+      if(c.library.openMap(map.id)!==false&&version)c.questionnaire.open(map.id,null,false,null,version);
       return;
     }
-    this.create(pilot);
+    c.showMapDialog(false,{questionnaireVersion:version});
   }
-  chooseDraft(drafts){
+  chooseDraft(drafts,version){
+    const owner=this.account.actor.id;
     const picker=document.createElement('dialog');
     picker.id='questionnaire-drafts';picker.setAttribute('aria-labelledby','drafts-title');
-    picker.innerHTML='<header><h2 id="drafts-title" tabindex="-1" autofocus>Resume a draft</h2><button type="button" aria-label="Close">×</button></header><p>You have more than one private draft of the U.S. pilot. Choose the map to continue.</p>';
+    picker.innerHTML='<header><h2 id="drafts-title" tabindex="-1" autofocus>Resume a draft</h2><button type="button" aria-label="Close">×</button></header><p></p>';
+    picker.querySelector('p').textContent=questionnaireTitle(findQuestionnaire(version))+' · Choose a private draft to continue.';
     picker.querySelector('button').onclick=()=>picker.close();
     const c=this.account.controller;
+    const inScope=()=>this.account.actor?.id===owner&&!this.account.community&&!this.account.facilitator?.context&&c.ready;
     const when=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
     for(const [index,map] of libraryMapOrder(drafts).entries()){
       const resume=document.createElement('button'),info=document.createElement('small');
@@ -210,23 +245,19 @@ export class HomeUI{
       resume.append(info);
       resume.onclick=()=>{
         picker.close();
+        if(!inScope())return;
+        const current=c.library.ownedMaps().find(candidate=>candidate.id===map.id);
+        if(current?.questionnaire?.version!==version||current.questionnaire.status!=='draft')
+          return c.message('This draft has changed. Reopen it from My maps.');
         if(c.library.openMap(map.id)!==false)c.questionnaire.open(map.id);
       };
       picker.append(resume);
     }
     const fresh=document.createElement('button');
     fresh.type='button';fresh.textContent='Start on a new map';fresh.className='text-button';
-    fresh.onclick=()=>{picker.close();this.create(true);};
+    fresh.onclick=()=>{picker.close();if(inScope())c.showMapDialog(false,{questionnaireVersion:version});};
     picker.append(fresh);
     picker.onclose=()=>picker.remove();
     document.body.append(picker);picker.showModal();
-  }
-  create(pilot){
-    const c=this.account.controller;
-    c.showMapDialog();
-    if(pilot&&homeElement('map-dialog').open){
-      const input=homeElement('map-start-input');
-      input.value='questionnaire';input.dispatchEvent(new Event('change',{bubbles:true}));
-    }
   }
 }

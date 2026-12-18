@@ -9,7 +9,10 @@ for(const [name,personName,ratings] of [
 ]){
   const sample=createOwnedMap(previewWorkspace,{name,personName});
   sample.visibility='private';
-  startQuestionnaire(sample);
+  // These examples represent existing pilot responses. They must still
+  // render when a later release closes the pilot to new participants.
+  sample.nodes=sample.nodes.map(node=>({...node,summary:'',details:''}));
+  sample.questionnaire={version:PILOT_VERSION,status:'draft',answers:{}};
   const answers=Object.fromEntries(Object.entries(ratings).map(([id,rating])=>[id,{rating,note:''}]));
   submitQuestionnaire(sample,answers);
   sample.visibility='shared';

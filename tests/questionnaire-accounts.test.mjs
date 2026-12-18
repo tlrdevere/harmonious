@@ -5,7 +5,8 @@ import {accountWorkspace,saveAccountChanges,startAccountComparison,deleteAccount
 import {accountKey} from '../dist/account-model.mjs';
 import {recordComparison} from '../dist/workspace.mjs';
 import {makeDiscussion} from '../dist/discussion.mjs';
-import {endorseNodes} from '../dist/adoption.mjs';
+import {createOwnedMap,endorseNodes} from '../dist/adoption.mjs';
+import {LOCAL_VERSION,PILOT_VERSION} from '../dist/questionnaire-catalog.mjs';
 import {handleActivity} from '../worker/activity-api.mjs';
 import {startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,addQuestionnaireAnswers,questionnaireAnswers,scoreQuestionnaire} from '../dist/questionnaire-model.mjs';
 
@@ -46,6 +47,10 @@ try{
 
   const submit=await f.changes(alice,ws=>submitQuestionnaire(own(ws,alice),answers));
   await rejectMetadata(submit,{version:'other-v1'},/cannot change versions/);
+  await rejectMetadata(submit,{version:LOCAL_VERSION},/cannot change versions/);
+  const switched=structuredClone(submit);
+  switched.find(c=>c.kind==='map').value.questionnaire.version=LOCAL_VERSION;
+  await assert.rejects(async()=>store.commit(alice.id,(await store.snapshot()).revision,switched),/identity/);
   await rejectMetadata(submit,{scoring:{axes:{}}},/Unexpected/);
   const keyed=structuredClone(submit);
   keyed.find(c=>c.kind==='map').value.nodes.find(n=>n.questionnaireItem===4).scoringKey='untrusted';
@@ -166,5 +171,37 @@ try{
   await assert.rejects(async()=>store.commit(alice.id,(await store.snapshot()).revision,[change]),/identity/);
   await deleteAccountMap(store,alice,{id,expectedRevision:change.expectedRevision});
   assert(!JSON.stringify(await read(bob)).includes(secret));
+
+  // A catalog release can retire an offering before every Worker has
+  // refreshed. The database itself must stop old starts but keep edits.
+  const local={1:{rating:4,note:'A local decision'},4:{rating:3}};
+  const newDraft=()=>f.changes(alice,ws=>{
+    const map=createOwnedMap(ws,{name:'My local draft',ownerId:alice.id});
+    map.visibility='private';
+    saveQuestionnaireDraft(startQuestionnaire(map,LOCAL_VERSION),local);
+  });
+  const first=await newDraft(),localId=first.find(c=>c.kind==='map').id;
+  await saveAccountChanges(store,alice.id,first);
+  const next=await newDraft(),finish=await f.changes(alice,ws=>
+    submitQuestionnaire(ws.maps.find(m=>m.id===localId),local));
+  await rejectMetadata(finish,{version:PILOT_VERSION},/cannot change versions/);
+  await f.db.exec(`reset role;
+    create or replace function public.harmonious_questionnaire_offered(p_version text)
+    returns boolean language sql immutable security invoker set search_path=''
+    as $$ select coalesce(p_version='us-pilot-v1',false) $$;
+    set role service_role;`);
+  const commit=async batch=>store.commit(alice.id,(await store.snapshot()).revision,batch);
+  await assert.rejects(()=>commit(next),/identity/);
+  const spoof=structuredClone(finish);
+  spoof.find(c=>c.kind==='map').value.questionnaire.version=PILOT_VERSION;
+  await assert.rejects(()=>commit(spoof),/identity/);
+  const immediate=structuredClone(finish);
+  immediate.find(c=>c.kind==='map').value.visibility='shared';
+  await assert.rejects(()=>commit(immediate),/privately/);
+  await saveAccountChanges(store,alice.id,finish);
+  const completedLocal=(await read(alice)).workspace.maps.find(m=>m.id===localId);
+  assert.deepEqual(completedLocal.questionnaire,{version:LOCAL_VERSION,status:'submitted'});
+  assert.equal(questionnaireAnswers(completedLocal)[1].note,local[1].note);
+  assert(!JSON.stringify(await read(bob)).includes(local[1].note));
 }finally{await f.db.close();}
 console.log('Questionnaire privacy, owner-only completion after submission, sharing, retries, conflicts, retraction, facilitation and database consent passed.');

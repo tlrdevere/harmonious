@@ -1,4 +1,5 @@
 import {RATING_LABELS} from './questionnaire-model.mjs';
+import {findQuestionnaire,questionnaireTitle} from './questionnaire-catalog.mjs';
 import {DELETED_SOURCE_NAME} from './account-model.mjs';
 
 // Membership is deliberately separate from the selected map, beta autosave
@@ -220,7 +221,9 @@ export function installCommunities(account,menu){
       const body=group('community-stack'),toggle=button('',()=>expand(body.hidden),'community-choice');
       body.id='past-map-'+index;toggle.setAttribute('aria-controls',body.id);
       const action=el('span','','community-ref');
-      const label=map.status?(map.status==='draft'?'Questionnaire draft':'Submitted questionnaire'):'Map';
+      const definition=findQuestionnaire(map.questionnaireVersion);
+      const kind=map.status?(map.status==='draft'?'Questionnaire draft':'Submitted questionnaire'):'Map';
+      const label=definition?kind+' · '+questionnaireTitle(definition):kind;
       toggle.append(el('strong',map.name,'community-name'),group('community-line',el('span',label,'community-purpose'),action));
       function expand(open){
         toggle.setAttribute('aria-expanded',String(open));body.hidden=!open;
@@ -237,7 +240,7 @@ export function installCommunities(account,menu){
             row.style.marginInlineStart=Math.min(node.depth,4)*.65+'rem';
             row.setAttribute('aria-label','Level '+(node.depth+1));row.setAttribute('role','group');
           }
-          if(node.rating)row.append(actions(badge(RATING_LABELS[node.rating])));
+          if(node.rating)row.append(actions(badge((definition?.ratingLabels??RATING_LABELS)[node.rating])));
           if(node.deletedSource===true)row.append(note('Copied from '+DELETED_SOURCE_NAME+'.'));
           if(node.summary)row.append(note(node.summary));
           if(node.details)row.append(note(node.details));

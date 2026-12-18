@@ -1,3 +1,4 @@
+import {QUESTIONNAIRE_CATALOG_CAPABILITY,findQuestionnaire} from './questionnaire-catalog.mjs';
 import {HomeUI,betaSignupNotice} from './home-ui.mjs';
 import {installCommunities} from './communities-ui.mjs';
 import {WorkspaceSpaces} from './workspace-spaces.mjs';
@@ -143,7 +144,7 @@ export class AccountWorkspace{
     const sharing=accountUI('map-visibility'),sharingHelp=accountUI('map-audience'),confirmMap=accountUI('confirm-map');
     const setSharingOptions=()=>{
       const existing=c.renameMap?c.activeMap():null;
-      const status=existing?existing.questionnaire?.status:accountUI('map-start-input').value==='questionnaire'?'draft':null;
+      const status=existing?existing.questionnaire?.status:c.startingQuestionnaire()?'draft':null;
       sharing.disabled=status==='draft'||Boolean(status&&this.facilitator?.context);
       if(status==='draft')sharing.value='private';
       const shared=sharing.value==='shared',wasShared=existing?.visibility==='shared';
@@ -156,7 +157,8 @@ export class AccountWorkspace{
       if(status==='draft'){
         sharingHelp.textContent='Your draft is private. If you share the finished map, everyone in the beta can read its nodes, answers and notes. Conversations stay between map owners.';
       }else if(shared){
-        const answers=status==='submitted'?' Your answers, notes and any Compass position are shared too.':'';
+        const answers=status!=='submitted'?'':findQuestionnaire(existing.questionnaire.version)?.scoring?
+          ' Your answers, notes and any Compass position are shared too.':' Your answers and notes are shared too.';
         const prior=existing&&!wasShared?' A comparison partner may now see earlier messages.':'';
         sharingHelp.textContent=[betaSignupNotice(this.signup),'Current and future members can read, copy and co-sign nodes, including those you add in replies. They can keep copies.'+answers+prior+' Only the two map owners can read their conversation.'].filter(Boolean).join(' ');
       }else if(wasShared){
@@ -182,7 +184,7 @@ export class AccountWorkspace{
       if(confirmMap.type==='button'&&mapForm.reportValidity())saveMap(e);
     };
     const saveMap=e=>{
-      const questionnaireStart=!c.renameMap&&accountUI('map-start-input').value==='questionnaire';
+      const questionnaireStart=!!c.startingQuestionnaire();
       const visibility=questionnaireStart||c.renameMap&&c.activeMap()?.questionnaire?.status==='draft'?'private':sharing.value;
       const previousRevision=c.renameMap?c.activeMap()?.revision:null;
       submit(e);
@@ -204,7 +206,7 @@ export class AccountWorkspace{
     const epoch=this.facilitator?.epoch,context=this.facilitator?.context,delegated=context&&(path==='/api/workspace'||path==='/api/comparisons');
     if(context&&path==='/api/workspace'&&body!==undefined)throw Error('Review this contribution before publishing it for the participant.');
     const communityCapability=path.startsWith('/api/communities')?', community-membership-v1, community-workspace-v1, community-questionnaire-v1, community-conversations-v1, community-safety-v1':'';
-    const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1, questionnaire-v1, '+LARGE_LIBRARY_CAPABILITY+', '+LARGE_ROSTER_CAPABILITY+', '+SCOPED_RECORDS_CAPABILITY+communityCapability,...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)}).catch(cause=>{
+    const response=await fetch(path,{method:body===undefined?'GET':method,cache:'no-store',headers:{'X-Harmonious-Capabilities':'comparison-reasoning-v1, comparison-adoption-v1, comparison-premise-v1, comparison-reflection-v1, interaction-grammar-v4, counterpart-integrity-v1, argument-categories-v1, argument-replies-v1, argument-dialogue-v1, argument-placement-v1, map-deletion-v1, argument-standstill-v1, facilitation-v1, philosophy-v1, questionnaire-v1, '+QUESTIONNAIRE_CATALOG_CAPABILITY+', '+LARGE_LIBRARY_CAPABILITY+', '+LARGE_ROSTER_CAPABILITY+', '+SCOPED_RECORDS_CAPABILITY+communityCapability,...(delegated?{'X-Harmonious-Participant':context.participantId,'X-Harmonious-Grant-Version':String(context.version)}:{}),...(body===undefined?{}:{'content-type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)}).catch(cause=>{
       const workspacePath=this.community?'/api/communities/'+this.community.id+'/workspace':'/api/workspace';
       if(!(cause instanceof TypeError)||path.split('?')[0]!==workspacePath)throw cause;
       const error=Error('Could not reach Harmonious. Check your connection and try again.',{cause});

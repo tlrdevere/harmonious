@@ -1,3 +1,4 @@
+import {PILOT_VERSION,QUESTIONNAIRE_CATALOG_CAPABILITY} from '../dist/questionnaire-catalog.mjs';
 import {handleSafety,safetySettings} from './member-safety.mjs';
 import {handleCommunityMaps} from './community-api.mjs';
 import {handleMembership,membershipEnabled} from './community-membership.mjs';
@@ -31,15 +32,17 @@ export function requiresPhilosophyCapability(workspace){
 }
 export const REASONING_CAPABILITY='comparison-reasoning-v1';
 export const MAP_DELETION_CAPABILITY='map-deletion-v1';
-export async function deleteAccountMap(store,actor,input,{largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true}={}){
+export async function deleteAccountMap(store,actor,input,capabilities={}){
+  const {largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true}=capabilities;
   if(typeof input?.id!=='string'||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1)throw new AccountError('Choose a saved map to delete.');
   for(let attempt=0;attempt<4;attempt++){
     const snapshot=await accountSnapshot(store,actor.id),record=snapshot.records.find(r=>r.kind==='map'&&r.id===input.id);
     if(!record||record.ownerId!==actor.id)throw new AccountError('You can only delete your own maps.',403);
-    if(record.value.deletedAt)return accountWorkspace(store,actor,{largeLibraryCapable,largeRosterCapable,scopedRecordsCapable});
+    requireCompatibleWorkspace(projectAccountWorkspace(snapshot,actor.id).workspace,capabilities);
+    if(record.value.deletedAt)return accountWorkspace(store,actor,capabilities);
     if(record.revision!==input.expectedRevision)throw new AccountError('This map changed in another session. Cancel, refresh maps and review it before deleting.',409);
     const changes=validateAccountChanges(snapshot,actor.id,[{kind:'map',id:record.id,expectedRevision:record.revision,value:{...record.value,visibility:'private',deletedAt:new Date().toISOString()}}],{allowMapDeletion:true,largeLibraryCapable,largeRosterCapable,scopedRecordsCapable});
-    try{await store.commit(actor.id,snapshot.revision,changes);return accountWorkspace(store,actor,{largeLibraryCapable,largeRosterCapable,scopedRecordsCapable});}catch(error){if(error.snapshotChanged)continue;throw error;}
+    try{await store.commit(actor.id,snapshot.revision,changes);return accountWorkspace(store,actor,capabilities);}catch(error){if(error.snapshotChanged)continue;throw error;}
   }
   throw new AccountError('Changes arrived while deleting. Please try again.',409);
 }
@@ -68,14 +71,18 @@ function requireCompatibleWorkspace(workspace,{
   reasoningCapable=true,adoptionCapable=true,premiseCapable=true,reflectionCapable=true,
   interactionCapable=true,counterpartCapable=true,argumentCapable=true,repliesCapable=true,
   dialogueCapable=true,placementCapable=true,standstillCapable=true,facilitationCapable=true,
-  philosophyCapable=true,questionnaireCapable=true,largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true
+  philosophyCapable=true,questionnaireCapable=true,catalogCapable=true,largeLibraryCapable=true,largeRosterCapable=true,scopedRecordsCapable=true
 },changes=[]){
   checkLegacyCapacity(workspace,{largeLibraryCapable,largeRosterCapable,scopedRecordsCapable},Array.isArray(changes)?changes:[]);
   const incoming={discussions:Array.isArray(changes)?changes.filter(c=>c?.kind==='discussion'&&c.value).map(c=>c.value):[],definitions:Array.isArray(changes)?changes.filter(c=>c?.kind==='definition'&&c.value).map(c=>c.value):[]};
   const usesQuestionnaire=workspace.maps.some(m=>m.questionnaire||m.philosophyNodes)||Array.isArray(changes)&&changes.some(c=>c?.kind==='map'&&(c.value?.questionnaire||c.value?.philosophyNodes));
-  const missing=!questionnaireCapable&&usesQuestionnaire?QUESTIONNAIRE_CAPABILITY:!placementCapable&&(requiresPlacementCapability(workspace.discussions)||requiresPlacementCapability(incoming.discussions))?PLACEMENT_CAPABILITY:!facilitationCapable&&workspace.facilitationHistory?.length?'facilitation-v1':!standstillCapable&&(requiresStandstillCapability(workspace.discussions)||requiresStandstillCapability(incoming.discussions))?STANDSTILL_CAPABILITY:!dialogueCapable&&(requiresDialogueCapability(workspace.discussions)||requiresDialogueCapability(incoming.discussions))?DIALOGUE_CAPABILITY:!counterpartCapable&&(requiresCounterpartCapability(workspace.discussions)||requiresCounterpartCapability(incoming.discussions))?COUNTERPART_CAPABILITY:!interactionCapable&&(requiresInteractionCapability(workspace.discussions)||requiresInteractionCapability(incoming.discussions))?INTERACTION_CAPABILITY:!argumentCapable&&(requiresArgumentCapability(workspace.discussions)||requiresArgumentCapability(incoming.discussions)||incoming.discussions.some(r=>r?.kind==='interaction'&&r.action==='dispute'))?ARGUMENT_CAPABILITY:!repliesCapable&&(requiresRepliesCapability(workspace.discussions)||requiresRepliesCapability(incoming.discussions))?REPLIES_CAPABILITY:!reflectionCapable&&(requiresReflectionCapability(workspace.discussions)||requiresReflectionCapability(incoming.discussions))?REFLECTION_CAPABILITY:!premiseCapable&&(requiresPremiseCapability(workspace.discussions)||requiresPremiseCapability(incoming.discussions))?PREMISE_CAPABILITY:!adoptionCapable&&(requiresAdoptionCapability(workspace)||requiresAdoptionCapability(incoming))?ADOPTION_CAPABILITY:!reasoningCapable&&(requiresReasoningCapability(workspace.discussions)||requiresReasoningCapability(incoming.discussions))?REASONING_CAPABILITY:!philosophyCapable&&(requiresPhilosophyCapability(workspace)||requiresPhilosophyCapability(incoming))?PHILOSOPHY_CAPABILITY:null;
+  // Check only the actor's projected maps. Hidden drafts and placeholders must
+  // never cause an update prompt for another member.
+  const newer=map=>!map?.unavailable&&!map?.deletedAt&&map?.questionnaire&&map.questionnaire.version!==PILOT_VERSION;
+  const needsCatalog=!catalogCapable&&(workspace.maps.some(newer)||Array.isArray(changes)&&changes.some(c=>c?.kind==='map'&&newer(c.value)));
+  const missing=!questionnaireCapable&&usesQuestionnaire?QUESTIONNAIRE_CAPABILITY:needsCatalog?QUESTIONNAIRE_CATALOG_CAPABILITY:!placementCapable&&(requiresPlacementCapability(workspace.discussions)||requiresPlacementCapability(incoming.discussions))?PLACEMENT_CAPABILITY:!facilitationCapable&&workspace.facilitationHistory?.length?'facilitation-v1':!standstillCapable&&(requiresStandstillCapability(workspace.discussions)||requiresStandstillCapability(incoming.discussions))?STANDSTILL_CAPABILITY:!dialogueCapable&&(requiresDialogueCapability(workspace.discussions)||requiresDialogueCapability(incoming.discussions))?DIALOGUE_CAPABILITY:!counterpartCapable&&(requiresCounterpartCapability(workspace.discussions)||requiresCounterpartCapability(incoming.discussions))?COUNTERPART_CAPABILITY:!interactionCapable&&(requiresInteractionCapability(workspace.discussions)||requiresInteractionCapability(incoming.discussions))?INTERACTION_CAPABILITY:!argumentCapable&&(requiresArgumentCapability(workspace.discussions)||requiresArgumentCapability(incoming.discussions)||incoming.discussions.some(r=>r?.kind==='interaction'&&r.action==='dispute'))?ARGUMENT_CAPABILITY:!repliesCapable&&(requiresRepliesCapability(workspace.discussions)||requiresRepliesCapability(incoming.discussions))?REPLIES_CAPABILITY:!reflectionCapable&&(requiresReflectionCapability(workspace.discussions)||requiresReflectionCapability(incoming.discussions))?REFLECTION_CAPABILITY:!premiseCapable&&(requiresPremiseCapability(workspace.discussions)||requiresPremiseCapability(incoming.discussions))?PREMISE_CAPABILITY:!adoptionCapable&&(requiresAdoptionCapability(workspace)||requiresAdoptionCapability(incoming))?ADOPTION_CAPABILITY:!reasoningCapable&&(requiresReasoningCapability(workspace.discussions)||requiresReasoningCapability(incoming.discussions))?REASONING_CAPABILITY:!philosophyCapable&&(requiresPhilosophyCapability(workspace)||requiresPhilosophyCapability(incoming))?PHILOSOPHY_CAPABILITY:null;
   if(missing){
-    const error=new AccountError('This comparison uses a newer version of Harmonious. Keep this page open to download your unsaved work, then reopen Harmonious in a new tab. Your drafts have not been discarded.',409);error.code='CLIENT_UPDATE_REQUIRED';error.requiredCapability=missing;throw error;
+    const error=new AccountError((needsCatalog?'This questionnaire':'This comparison')+' uses a newer version of Harmonious. Keep this page open to download your unsaved work, then reopen Harmonious in a new tab. Your drafts have not been discarded.',409);error.code='CLIENT_UPDATE_REQUIRED';error.requiredCapability=missing;throw error;
   }
 }
 // Older clients may depend on aggregate counts or an earlier schema. A
@@ -153,6 +160,7 @@ export async function handleAccountAPI(request,env,dependencies={}){
     largeRosterCapable:declared.includes(LARGE_ROSTER_CAPABILITY),
     scopedRecordsCapable:declared.includes(SCOPED_RECORDS_CAPABILITY),
     questionnaireCapable:declared.includes(QUESTIONNAIRE_CAPABILITY),
+    catalogCapable:declared.includes(QUESTIONNAIRE_CATALOG_CAPABILITY),
     philosophyCapable:declared.includes(PHILOSOPHY_CAPABILITY),
     reasoningCapable:declared.includes(REASONING_CAPABILITY),
     adoptionCapable:declared.includes(ADOPTION_CAPABILITY),
@@ -231,7 +239,8 @@ export async function handleAccountAPI(request,env,dependencies={}){
     if(path==='/api/activity'&&request.method==='GET'){const query=new URL(request.url).searchParams;return accountResponse(await handleActivity(store,session.actor,'list',{filter:query.get('filter')||'all',cursor:query.get('cursor')}),200,cookies);}
     if(['/api/activity/open','/api/activity/read','/api/activity/mute'].includes(path)&&request.method==='POST'){
       const result=await handleActivity(store,session.actor,path.split('/').at(-1),await accountBody(request,16384));
-      if(result.workspaceEnvelope)checkLegacyCapacity(result.workspaceEnvelope.workspace,capabilities);
+      // Opening an alert can return the same maps as a full workspace read.
+      if(result.workspaceEnvelope)requireCompatibleWorkspace(result.workspaceEnvelope.workspace,capabilities);
       return accountResponse(result,200,cookies);
     }
     if(path==='/api/admin/test-accounts'&&request.method==='GET')return accountResponse(await currentTestAccountNames(store,await new TestAccounts(auth).list(session.actor,Number(new URL(request.url).searchParams.get('page')||1))),200,cookies);

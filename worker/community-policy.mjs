@@ -41,7 +41,7 @@ function validateMap(map){
     if(!ordinary)continue;
     check(typedId(node.ideaId,'idea')&&revision(node.ideaVersion)&&['original','linked','adapted'].includes(node.reuseMode));
     // A copied or co-signed placement carries wording, never a rating by
-    // its new author. The pilot model validates item, frame and rating.
+    // its new author. The saved version determines the item, frame and rating.
     if(node.questionnaireItem!==undefined)check(node.reuseMode==='original'&&!node.copiedFrom);
     const ref=node.copiedFrom;
     if(ref!=null)check(fields(ref,'mapId','nodeId','ideaId','version')&&typedId(ref.ideaId,'idea')&&revision(ref.version));

@@ -19,7 +19,8 @@ const browserRoles="(values ('anon'::name),('authenticated'::name)) roles(who)";
 const retained='harmonious_community_retained(uuid,text,jsonb)';
 const privateHelpers=['harmonious_community_erase_work(uuid,uuid,boolean)','harmonious_community_fresh_alert()'];
 
-// The nine Phase 4 upgrades and community migrations are schema-only.
+// The nine Phase 4 upgrades, community migrations and questionnaire
+// versions migration are schema-only.
 // Catch even an accidental write that matches zero rows.
 // These triggers exist in the disposable test database during DDL only.
 async function checkSchemaOnlyUpgrade(migration,first){
@@ -165,6 +166,8 @@ try{
   assert.equal(conversations,questionnaire+1);
   const safety=schema.findIndex(m=>m.name==='community_safety');
   assert.equal(safety,conversations+1);
+  const versions=schema.findIndex(m=>m.name==='questionnaire_versions');
+  assert.equal(versions,safety+1);
   for(const [index,m] of schema.entries()){
     if(m.name==='member_blocks'){
       // New safety tables should also be private when a host grants wide
@@ -190,7 +193,7 @@ try{
     if(index===safety){
       await db.exec('alter default privileges in schema public grant execute on functions to anon,authenticated,service_role');
     }
-    if(index>start && index<=safety)await checkSchemaOnlyUpgrade(m,index===start+1);
+    if(index>start && index<=versions)await checkSchemaOnlyUpgrade(m,index===start+1);
     else await db.exec(m.sql);
     if(m.name==='member_blocks')tableRights.blocks='DELETE INSERT SELECT';
     if(m.name==='member_reports')tableRights.reports='DELETE INSERT SELECT';
@@ -372,7 +375,8 @@ try{
     'facilitation_snapshot','profile_names','commit_independent','block','block_state','report','can_review','purge_reports',
     'community_maps','community_commit','community_membership','community_workspace','community_save','community_questionnaire',
     'community_activity','community_notify','community_block_alerts','community_contacts','community_contact_change',
-    'community_moderation','community_retained','community_erase_work','community_fresh_alert']){
+    'community_moderation','community_retained','community_erase_work','community_fresh_alert',
+    'questionnaire_known','questionnaire_offered']){
     assert(functions.has('harmonious_'+name),name);
   }
 }finally{await db.close();}

@@ -1,3 +1,4 @@
+import {QUESTIONNAIRE_CATALOG_CAPABILITY} from '../dist/questionnaire-catalog.mjs';
 import assert from 'node:assert/strict';
 import {fixture,alice,bob,caps} from './facilitation-fixture.mjs';
 import {reader} from './scale-fixture.mjs';
@@ -8,7 +9,7 @@ import {handleAccountAPI,accountWorkspace,saveAccountChanges} from '../worker/ac
 import {SupabaseStore} from '../worker/supabase-store.mjs';
 
 const f=await fixture(),{db,store,env}=f;
-const current=caps+',map-deletion-v1,philosophy-v1,questionnaire-v1,large-library-v1,large-roster-v1,scoped-records-v1';
+const current=caps+',map-deletion-v1,philosophy-v1,questionnaire-v1,large-library-v1,large-roster-v1,scoped-records-v1,'+QUESTIONNAIRE_CATALOG_CAPABILITY;
 const actors=Array.from({length:8},(_,i)=>reader(i+5));
 const rpcNames=[];
 const independent='harmonious_commit_independent',strict='harmonious_commit';

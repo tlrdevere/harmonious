@@ -300,8 +300,8 @@ export class WorkspaceSpaces{
     for(const [name,value] of Object.entries(scope))params.set(name,value);
     if(body?.changes&&!body.discussionAudience)this.bindAudience(body,this.audiences());
     try{
-      const pilot=body?.changes?.some(change=>change.kind==='map'&&change.value.questionnaire);
-      if(pilot)body={...body,questionnaireRevision:this.a.community.questionnaireSetting?.revision};
+      const questionnaire=body?.changes?.some(change=>change.kind==='map'&&change.value.questionnaire);
+      if(questionnaire)body={...body,questionnaireRevision:this.a.community.questionnaireSetting?.revision};
       const result=await this.a.request(this.endpoint+route.slice(4)+(body===undefined?'?'+params:''),
         body===undefined?undefined:{...body,...scope},method);
       if(this.leaving)throw Error('The workspace is closing.');
@@ -319,7 +319,7 @@ export class WorkspaceSpaces{
       throw error;
     }
   }
-  async setQuestionnaire(enabled,expectedRevision){
+  async setQuestionnaire(enabled,expectedRevision,version){
     const a=this.a,space=a.community;
     if(!space||this.leaving||!this.retry.hidden)throw Error('Check community access first.');
     if(a.saveRequest)await a.saveRequest;
@@ -327,7 +327,7 @@ export class WorkspaceSpaces{
     a.saving=true;
     try{
       const {questionnaireSetting}=await a.request(this.endpoint+'/questionnaire',{
-        ...this.scope,enabled,version:space.questionnaireSetting.version,expectedRevision
+        ...this.scope,enabled,version,expectedRevision
       });
       if(!this.leaving&&a.community===space)space.questionnaireSetting=questionnaireSetting;
     }catch(error){

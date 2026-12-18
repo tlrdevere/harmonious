@@ -1,9 +1,10 @@
-// Optional Phase 5D concurrency rehearsal. Disposable local PostgreSQL only.
+// Phase 5D and 6G concurrency rehearsal. Disposable local PostgreSQL only.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {withRecoverySandbox} from './recovery-sandbox.mjs';
 import {prepareCommunitySandbox} from './community-sandbox.mjs';
 import {createOwnedMap,synchronizeIdeas} from '../dist/adoption.mjs';
+import {LOCAL_VERSION} from '../dist/questionnaire-catalog.mjs';
 import {PILOT_VERSION,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,
   questionnaireAnswers,scoreQuestionnaire} from '../dist/questionnaire-model.mjs';
 
@@ -13,16 +14,16 @@ const owner=scope(oak),facilitator=scope(oak),member=scope(oak);
 const otherOwner=scope(river,owner.actor),otherMember=scope(river,member.actor);
 const args=s=>`'${s.actor}','${s.community}','${s.id}',${s.permission}`;
 const json=value=>`'${JSON.stringify(value).replaceAll("'","''")}'::jsonb`;
-const expected=(enabled,revision)=>({enabled,revision,version:PILOT_VERSION});
-const toggle=(s,enabled,revision)=>`${args(s)},'${PILOT_VERSION}',${enabled},${revision}`;
+const expected=(enabled,revision,version=PILOT_VERSION)=>({enabled,revision,version});
+const toggle=(s,enabled,revision,version=PILOT_VERSION)=>`${args(s)},'${version}',${enabled},${revision}`;
 const settingCall=(...input)=>`set role service_role; select public.test_setting(${toggle(...input)});`;
 const row=(value,expectedRevision=0,kind='map')=>({kind,id:value.id,value,expectedRevision});
 const batch=(s,view,...changes)=>`${args(s)},${view.revision},${json(changes)}`;
 const saveCall=(...input)=>`set role service_role; select public.test_save(${batch(...input)});`;
 const hold=expression=>`set local role service_role; do $$begin perform ${expression}; end $$`;
-function start(s,rating){
+function start(s,rating,version=PILOT_VERSION){
   const ws={participants:[{id:s.id,name:'Reader'}],maps:[],ideas:[]};
-  const map=startQuestionnaire(createOwnedMap(ws,{name:'My worldview',ownerId:s.id}));
+  const map=startQuestionnaire(createOwnedMap(ws,{name:'My worldview',ownerId:s.id}),version);
   saveQuestionnaireDraft(map,{4:{rating,note:'A private draft'}});
   return {ws,map};
 }
@@ -111,8 +112,36 @@ const result=await withRecoverySandbox(async({source:db})=>{
   assert.deepEqual((await view(otherMember)).questionnaireSetting,expected(true,1));
   await apply(member,row(map,3));
   assert.deepEqual(maps(await view(owner)),[]);
+
+  // A pilot form already in flight must not become a Local response. The
+  // same person in River can keep working on the independently enabled pilot.
+  assert.deepEqual(JSON.parse(await db.sql(settingCall(owner,true,4))),expected(true,5));
+  const pilotOpen=await view(member),newPilot=start(member,4);
+  const switchLocal=`public.harmonious_community_questionnaire(${toggle(owner,true,5,LOCAL_VERSION)})`;
+  assert.deepEqual(await race('switch_first',hold(switchLocal),[saveCall(member,pilotOpen,row(newPilot.map))]),['PT409']);
+  const localOpen=await view(member);
+  assert.deepEqual(localOpen.questionnaireSetting,expected(true,6,LOCAL_VERSION));
+  assert.equal(await db.sql(saveCall(member,localOpen,row(newPilot.map))),'PT403');
+  const local=start(member,3,LOCAL_VERSION);
+  const [switched]=await race('local_first',hold(`public.harmonious_community_save(${batch(member,localOpen,row(local.map))})`),
+    [settingCall(owner,true,6)]);
+  assert.deepEqual(JSON.parse(switched),expected(true,7));
+  assert.equal(await db.sql(saveCall(member,await view(member),row(start(member,3,LOCAL_VERSION).map))),'PT403');
+  submitQuestionnaire(local.map,questionnaireAnswers(local.map));
+  synchronizeIdeas(local.ws,local.map);
+  await apply(member,row(local.map,1),...local.ws.ideas.map(i=>row(i,0,'idea')));
+  assert.deepEqual(maps(await view(owner)),[]);
+  await apply(member,row({...local.map,visibility:'shared'},2));
+  const [visibleLocal]=maps(await view(owner));
+  assert.equal(visibleLocal.questionnaire.version,LOCAL_VERSION);
+  assert.equal(questionnaireAnswers(visibleLocal)[4].rating,3);
+  assert(!scoreQuestionnaire(questionnaireAnswers(visibleLocal),LOCAL_VERSION).plottable);
+  assert.equal(questionnaireAnswers(maps(await view(otherMember))[0])[4].rating,5);
+  assert.deepEqual((await view(otherMember)).questionnaireSetting,expected(true,1));
+  await apply(member,row(local.map,3));
+  assert.deepEqual(maps(await view(owner)),[]);
   assert.equal(await db.sql('select deadlocks from pg_stat_database where datname=current_database();'),'0');
   return {version,concurrentEnables:2,winningUpdates:1,exactRetries:1,acceptedBeforePause:1,
-    rejectedAfterPause:1,rejectedAfterDemotion:1,isolatedSpaces:2,deadlocks:0};
+    rejectedAfterPause:1,rejectedAfterDemotion:1,versionSwitchRaces:2,completedAfterSwitch:1,isolatedSpaces:2,deadlocks:0};
 });
 console.log(JSON.stringify(result));

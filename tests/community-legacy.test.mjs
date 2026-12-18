@@ -204,6 +204,14 @@ try{
   await db.exec(await readFile('supabase/migrations/20261217070000_community_safety.sql','utf8'));
   await db.exec('set role service_role');
   assert.deepEqual((await activity('snapshot')).mutes,[thread.id]);
+  // The version upgrade must leave a real pilot draft, a shared result,
+  // the active offering and a conversation on an answer unchanged.
+  const previousRows=await communityRows(),previousWorkspace=await workspace(alice,aliceMembership);
+  await db.exec('reset role');
+  await db.exec(await readFile('supabase/migrations/20261218010000_questionnaire_versions.sql','utf8'));
+  await db.exec('set role service_role');
+  assert.deepEqual(await communityRows(),previousRows);
+  assert.deepEqual(await workspace(alice,aliceMembership),previousWorkspace);
   const protectedRows=await communityRows();
   assert.equal(protectedRows.records.length,10+ws.ideas.length);
   assert.equal(protectedRows.events.length,1);

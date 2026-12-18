@@ -77,6 +77,58 @@
 .compass-answer .compass-note { white-space: pre-wrap; color: var(--muted); }
 .compass-view-switch { display: flex; flex-wrap:wrap; gap: .35rem; }
 .compass-view-switch button[aria-pressed=true] { background: var(--accent); color: white; border-color: var(--accent); }
+.compass-version {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: .4rem;
+  min-width: 0;
+  margin: 0;
+  font-weight: 600;
+}
+.compass-version select { min-width: 0; width: 100%; min-height: 44px; font: inherit; }
+.compass-version-name { text-align: center; font-weight: 600; color: var(--accent); margin: 0 0 1rem; overflow-wrap: anywhere; }
+.compass-explanation, #compass-reflection {
+  border-top: 1px solid var(--line);
+  margin: .75rem 0;
+  font-size: .95rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.compass-explanation > summary, #compass-reflection > summary {
+  min-height: 44px;
+  box-sizing: border-box;
+  cursor: pointer;
+  padding: .65rem 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+.compass-explanation > summary:hover { text-decoration: underline; text-underline-offset: .2rem; }
+.compass-explanation > p, #compass-reflection > p { margin: .25rem 0 .75rem; }
+.compass-explanation h4, .compass-contribution-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.compass-explanation h4 {
+  margin: 1.15rem 0 .45rem;
+  padding: .45rem .65rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-size: 1rem;
+  border-radius: .4rem;
+}
+.compass-contribution { padding: .55rem .15rem; }
+.compass-contribution + .compass-contribution { border-top: 1px solid var(--line); }
+.compass-contribution p { margin: 0 0 .25rem; color: var(--ink); }
+.compass-contribution .field-help { color: var(--muted); }
+.compass-contribution-line { margin-top: .5rem; }
+.compass-contribution-line strong { color: var(--accent); }
+#compass-reflection[open] { padding-bottom: .75rem; }
+#compass-reflection .questionnaire-field { grid-template-columns: minmax(0, 1fr); }
+#compass-reflection textarea { resize: vertical; }
 @media (max-width: 700px) {
   .compass-discovery { grid-template-columns: minmax(0, 1fr); }
   .compass-chart { max-width: 390px; }

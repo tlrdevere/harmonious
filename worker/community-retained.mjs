@@ -2,7 +2,7 @@ import {AccountError} from './account-policy.mjs';
 import {accountBody} from './account-auth.mjs';
 import {fields,uuid,text} from './community-api.mjs';
 import {membershipConfigured,membershipEnabled} from './community-membership.mjs';
-import {questionnaireDefinition} from '../dist/questionnaire-catalog.mjs';
+import {QUESTIONNAIRE_CATALOG_CAPABILITY,PILOT_VERSION,questionnaireDefinition} from '../dist/questionnaire-catalog.mjs';
 import {questionnaireAnswers,questionnaireRatingLabel,validateQuestionnaireMap} from '../dist/questionnaire-model.mjs';
 import {exampleMap} from '../dist/data.mjs';
 
@@ -24,7 +24,7 @@ function plain(value){
 // Build a static outline. A linked placement is still somebody else's
 // source. Keep any independent children, without the source or an empty
 // placeholder. Drop all identifiers, references, citations and live controls.
-function retainedMap(value,simple,membershipId){
+function retainedMap(value,simple,membershipId,catalog){
   verify(text(value?.name,100)&&Array.isArray(value.nodes));
   const map={name:value.name,status:null,nodes:[],notes:[]};
   if(simple){
@@ -49,6 +49,9 @@ function retainedMap(value,simple,membershipId){
     children.get(n.parent).push(n);
   }
   if(value.questionnaire){
+    if(catalog)map.questionnaireVersion=value.questionnaire.version;
+    else if(value.questionnaire.version!==PILOT_VERSION)
+      throw new AccountError('Refresh Harmonious to open this retained work.',409);
     map.status=value.questionnaire.status;
     if(map.status==='draft'){
       const answers=questionnaireAnswers(value);
@@ -85,7 +88,7 @@ function retainedMap(value,simple,membershipId){
   return map;
 }
 
-function project(result,membershipId){
+function project(result,membershipId,catalog){
   verify(fields(result,'group','records')&&group(result.group)&&result.group.membershipId===membershipId&&Array.isArray(result.records));
   const {name,endedAt,revision,mapCount}=result.group;
   const maps=[],definitions=[];
@@ -96,7 +99,7 @@ function project(result,membershipId){
       definitions.push({title:plain(title),body:plain(body)});
     }else{
       verify(kind==='map'||kind==='simple');
-      maps.push(retainedMap(value,kind==='simple',membershipId));
+      maps.push(retainedMap(value,kind==='simple',membershipId,catalog));
     }
   }
   verify(maps.length===mapCount);
@@ -118,7 +121,7 @@ export async function handleRetained(request,env,actor,store,declared){
   const {actorId,...input}=body;
   if(actorId!==actor.id)throw new AccountError('Your signed-in account changed. Reopen Harmonious.',409);
   const result=await store.communitySafety(actor.id,'retained',command,input);
-  if(command==='open')return project(result,input.membershipId);
+  if(command==='open')return project(result,input.membershipId,declared.includes(QUESTIONNAIRE_CATALOG_CAPABILITY));
   if(command==='list')verify(fields(result,'groups')&&Array.isArray(result.groups)&&result.groups.every(group));
   else verify(fields(result,'ok')&&result.ok===true);
   return result;

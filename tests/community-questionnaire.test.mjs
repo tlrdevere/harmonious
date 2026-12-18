@@ -4,6 +4,7 @@ import {membershipFixture} from './community-membership-fixture.mjs';
 import {accountChanges,accountKey,mapFingerprint,ownedAccountRecords} from '../dist/account-model.mjs';
 import {createOwnedMap,synchronizeIdeas} from '../dist/adoption.mjs';
 import {validateWorkspace} from '../dist/workspace.mjs';
+import {LOCAL_VERSION,QUESTIONNAIRE_CATALOG_CAPABILITY} from '../dist/questionnaire-catalog.mjs';
 import {
   PILOT_VERSION,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,addQuestionnaireAnswers,
   changeQuestionnaireAnswer,questionnaireAnswers,scoreQuestionnaire
@@ -11,7 +12,8 @@ import {
 
 const {db,env,owner,guest,third,outsider,store,auth}=await membershipFixture();
 const oldClient='community-membership-v1,community-workspace-v1';
-const capabilities=oldClient+',community-questionnaire-v1';
+const pilotOnly=oldClient+',community-questionnaire-v1';
+const capabilities=pilotOnly+','+QUESTIONNAIRE_CATALOG_CAPABILITY;
 const version=PILOT_VERSION;
 async function request(person,path,status=200,{body,method=body?'POST':'GET',headers,backend=store}={}){
   const response=await handleAccountAPI(new Request(env.APP_ORIGIN+'/api/'+path,{
@@ -66,12 +68,12 @@ function changes({workspace,actor,ownedKeys,revisions},edit){
   return accountChanges(own(candidate),baseline,revisions);
 }
 const edit=(view,id,update)=>changes(view,ws=>update(ws.maps.find(m=>m.id===id)));
-function newMap(view,{answers,copy}={}){
+function newMap(view,{answers,copy,version=PILOT_VERSION}={}){
   let map;
   const batch=changes(view,(ws,actor)=>{
     map=createOwnedMap(ws,{ownerId:actor.id,name:'My worldview',fromMapId:copy});
     map.visibility='private';
-    if(answers)saveQuestionnaireDraft(startQuestionnaire(map),answers);
+    if(answers)saveQuestionnaireDraft(startQuestionnaire(map,version),answers);
   });
   return {id:map.id,batch};
 }
@@ -107,7 +109,7 @@ try{
   await manage({...lead,communityId:river.communityId},true,0,404);
   await manage(oak,true,0,409,{headers:oldHeaders});
   await manage(oak,true,0,403,{headers:{'X-Harmonious-Participant':guest.id}});
-  for(const bad of [{enabled:'yes'},{version:'us-pilot-v2'},{expectedRevision:-1},{role:'owner'}])
+  for(const bad of [{enabled:'yes'},{version:'us-pilot-unknown'},{expectedRevision:-1},{role:'owner'}])
     await manage(oak,true,0,400,{body:{...access(oak),enabled:true,version,expectedRevision:0,...bad}});
 
   // The same person's answer can differ across groups. Start from an
@@ -376,6 +378,105 @@ try{
   assert.equal(second.philosophyNodes[1].details,changedNote);
   assert.notEqual(second.philosophyNodes[1].id,approved.batch[0].value.philosophyNodes[1].id);
   assert.deepEqual(score(await read(samRiver),riverId,10,-10),riverFirst);
+
+  // The selected offering and its revision belong to one community. A
+  // switch invalidates new starts while leaving the prior drafts usable.
+  const park=await create('Park neighbors'),guestPark=await admit(park,guest);
+  const legacy={headers:{'X-Harmonious-Capabilities':pilotOnly}};
+  const localSetting=(group,enabled,expectedRevision,status=200,options={})=>request(group.person,
+    route(group,'questionnaire'),status,{body:{...access(group),enabled,version:LOCAL_VERSION,expectedRevision},...options});
+  await manage(park,true,0,200,legacy);
+  const initial=await read(guestPark,200,legacy);
+  const originalDraft=newMap(initial,{answers:{4:{rating:4,note:'Pilot only'}}});
+  const oldStart=newMap(initial,{answers:{4:{rating:3}}});
+  await save(guestPark,originalDraft.batch,200,1,legacy);
+  await localSetting(guestPark,true,1,403);
+  await localSetting(park,true,1,409,legacy);
+  const localSelected={version:LOCAL_VERSION,enabled:true,revision:2};
+  assert.deepEqual((await localSetting(park,true,1)).questionnaireSetting,localSelected);
+  assert.deepEqual((await localSetting(park,true,1)).questionnaireSetting,localSelected);
+  await manage(park,true,1,409);
+  await manage(park,true,2,409,legacy);
+  await save(guestPark,oldStart.batch,409,1);
+  await save(guestPark,oldStart.batch,409,2);
+  await denyDatabase(guestPark,oldStart.batch);
+  const pilotView=await read(guestPark,200,legacy);
+  assert.deepEqual(pilotView.questionnaireSetting,{...localSelected,enabled:false});
+  await save(guestPark,edit(pilotView,originalDraft.id,m=>submitQuestionnaire(m,questionnaireAnswers(m))),200,undefined,legacy);
+  assert.equal(mapIn(await read(guestPark),originalDraft.id).questionnaire.version,PILOT_VERSION);
+  const localInput={version:LOCAL_VERSION,answers:{1:{rating:1,note:'Park meeting time'},4:{rating:5}}};
+  const ready=await read(guestPark);
+  const local=newMap(ready,localInput),lateLocal=newMap(ready,localInput);
+  await save(guestPark,local.batch,409,2,legacy);
+  await save(guestPark,local.batch,200,2);
+  await read(guestPark,409,legacy);
+  without(await read(park,200,legacy),local.id,'Park meeting time');
+  const opened=await read(guestPark);
+  const relabeled=edit(opened,local.id,m=>saveQuestionnaireDraft(m,{1:{rating:2}}));
+  relabeled.find(c=>c.kind==='map').value.questionnaire.version=PILOT_VERSION;
+  await save(guestPark,relabeled,400);
+  await denyDatabase(guestPark,relabeled);
+  await share(guestPark,local.id,'shared',revision(opened,local.id),403);
+
+  // The owner selects a different version after validation but before
+  // commit. A retried new start must recheck the setting under its lock.
+  let switches=0;
+  const switchDuringSave={...store,async saveCommunityWorkspace(...args){
+    if(++switches===1)await manage(park,true,2);
+    return store.saveCommunityWorkspace(...args);
+  }};
+  await save(guestPark,lateLocal.batch,409,2,{backend:switchDuringSave});
+  assert.equal(switches,1);
+  assert((await save(guestPark,local.batch,200,2)).replayed);
+  without(await read(guestPark),lateLocal.id);
+  without(await read(park,200,legacy),local.id,LOCAL_VERSION);
+  const localFinish=edit(opened,local.id,m=>submitQuestionnaire(m,questionnaireAnswers(m)));
+  await save(guestPark,localFinish);
+  assert((await save(guestPark,localFinish)).replayed);
+  const finished=await read(guestPark),finishedMap=mapIn(finished,local.id);
+  assert.equal(finishedMap.questionnaire.version,LOCAL_VERSION);
+  assert.equal(finishedMap.philosophyNodes[1].questionnaireItem,4);
+  await share(guestPark,local.id,'shared',revision(finished,local.id));
+  const audience=await read(park);
+  const visibleLocal=mapIn(audience,local.id);
+  assert.equal(questionnaireAnswers(visibleLocal)[1].note,'Park meeting time');
+  assert.equal(scoreQuestionnaire(questionnaireAnswers(visibleLocal),visibleLocal.questionnaire.version).plottable,false);
+  await read(park,409,legacy);
+  without(await read(river,200,legacy),local.id,'Park meeting time');
+  without(await read(samRiver),local.id,'Park meeting time');
+  const localCopy=await copyFrom(audience,local.id);
+  await saveCopy(park,localCopy);
+  const tryPair=status=>request(owner,route(park,'comparisons'),status,{
+    headers:{'X-Harmonious-Capabilities':pilotOnly+',community-conversations-v1'},
+    body:{...access(park),aMapId:localCopy.id,bMapId:local.id}
+  });
+  await tryPair(409); // Visible to this member, but the client cannot interpret it.
+  await store.block(owner.id,guest.id,true);
+  await tryPair(404); // A block must not reveal the other map's version.
+  const blocked=await read(park,200,legacy);
+  assert(!mapIn(blocked,local.id));
+  assert(!mapIn(blocked,localCopy.id).questionnaire);
+  assert(mapIn(blocked,localCopy.id).nodes.some(n=>n.details==='Park meeting time'));
+  await store.block(owner.id,guest.id,false);
+  await share(guestPark,local.id,'private',revision(await read(guestPark),local.id));
+  assert(!mapIn(await read(park,200,legacy),local.id));
+
+  // Simulate deploying a retirement before all Workers have updated.
+  // A stale Worker still cannot use the selected version for a new start.
+  await localSetting(park,true,3);
+  await db.exec(`reset role;
+    create or replace function public.harmonious_questionnaire_offered(p_version text)
+    returns boolean language sql immutable security invoker set search_path=''
+    as $$ select coalesce(p_version='us-pilot-v1',false) $$;
+    set role service_role;`);
+  await denyDatabase(guestPark,lateLocal.batch);
+  assert.deepEqual((await read(park)).questionnaireSetting,{version:LOCAL_VERSION,enabled:false,revision:4});
+  await localSetting(park,true,4,400);
+  await save(guestPark,edit(await read(guestPark),local.id,m=>addQuestionnaireAnswers(m,{2:{rating:4}})));
+  const retired=mapIn(await read(guestPark),local.id);
+  assert.equal(questionnaireAnswers(retired)[2].rating,4);
+  await manage(park,true,4);
+  assert.deepEqual((await read(park)).questionnaireSetting,setting(true,5));
   assert.deepEqual((await store.snapshot()).records,beta.records);
-  console.log('Community questionnaire passed for settings, scoped answers, private submission, edits, copy races, withdrawal and fresh membership.');
+  console.log('Community questionnaire passed for version switches, retirement, legacy reads, scoped answers, private submission, edits, copy races, withdrawal and fresh membership.');
 }finally{await db.close();}

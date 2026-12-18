@@ -7,6 +7,8 @@ import {convertV4MiniflareOptions,Miniflare} from 'miniflare';
 import {cloudflareBundle} from './build-cloudflare.mjs';
 import {accountKey,accountChanges,ownedAccountRecords} from '../dist/account-model.mjs';
 import {synchronizeIdeas} from '../dist/adoption.mjs';
+import {LOCAL_VERSION,QUESTIONNAIRE_CATALOG_CAPABILITY} from '../dist/questionnaire-catalog.mjs';
+import {startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,questionnaireAnswers,addQuestionnaireAnswers} from '../dist/questionnaire-model.mjs';
 import {makeDiscussion} from '../dist/discussion.mjs';
 import {initialAccountChanges} from '../worker/account-policy.mjs';
 import {saveAccountChanges} from '../worker/account-api.mjs';
@@ -72,7 +74,7 @@ function client(mf,origin){
     const response=await mf.dispatchFetch(origin+'/api/'+path,{
       method:changes?'PUT':input?'POST':'GET',body:JSON.stringify(changes?{changes}:input),
       headers:{origin,cookie:'__Host-harmonious-access='+actor.id,'content-type':'application/json',
-        'X-Harmonious-Capabilities':capabilities,...headers}});
+        'X-Harmonious-Capabilities':capabilities+','+QUESTIONNAIRE_CATALOG_CAPABILITY,...headers}});
     const result=await response.json();
     assert.equal(response.status,status,path+' '+(result.error||''));
     return result;
@@ -221,6 +223,48 @@ async function rehearse(primary,fallback,expected){
   assert(restored.workspace.discussions.some(d=>d.body==='A private request'));
   assert(!restored.workspace.discussions.some(d=>d.body==='Waiting in another tab'));
   assert.equal((await primary(alice,{path:'activity'})).unreadCount,0);
+
+  // A previous reader may keep working while all newer maps are private
+  // to someone else. After sharing, neither build may return data it cannot read.
+  const mineById=ws=>ws.maps.find(map=>map.id===id);
+  const answers={1:{rating:2,note:'Fictional town hall'},4:{rating:5}};
+  const draft=stage(await primary(newcomer),ws=>saveQuestionnaireDraft(startQuestionnaire(mineById(ws),LOCAL_VERSION),answers));
+  const refresh=async(request,actor,options={})=>{
+    const reply=await request(actor,{...options,headers:{'X-Harmonious-Capabilities':capabilities},status:409});
+    assert.equal(reply.code,'CLIENT_UPDATE_REQUIRED');
+    assert.equal(reply.requiredCapability,QUESTIONNAIRE_CATALOG_CAPABILITY);
+    assert(!JSON.stringify(reply).includes('Fictional town hall'));
+  };
+  await refresh(primary,newcomer,{changes:draft});
+  await primary(newcomer,{changes:draft});
+  assert((await fallback(newcomer,{changes:draft})).replayed);
+  await refresh(fallback,newcomer);
+  const legacyReader={headers:{'X-Harmonious-Capabilities':capabilities}};
+  assert(!find(await fallback(bob,legacyReader),id));
+  const openEvent={path:'activity/open',input:{id:eventId}};
+  assert(!find((await primary(alice,{...openEvent,...legacyReader})).workspaceEnvelope,id));
+  const resume=await fallback(newcomer);
+  assert.equal(find(resume,id).questionnaire.answers[1].note,answers[1].note);
+  const submit=stage(resume,ws=>submitQuestionnaire(mineById(ws),answers));
+  await fallback(newcomer,{changes:submit});
+  assert((await primary(newcomer,{changes:submit})).replayed);
+  const saved=await primary(newcomer),prior=questionnaireAnswers(find(saved,id));
+  const more=stage(saved,ws=>addQuestionnaireAnswers(mineById(ws),{3:{rating:1}}));
+  await primary(newcomer,{changes:more});
+  const revised=await fallback(newcomer);
+  assert.equal(questionnaireAnswers(find(revised,id))[1].nodeId,prior[1].nodeId);
+  await fallback(newcomer,{changes:[change(revised,id,{visibility:'shared'})]});
+  for(const request of [primary,fallback]){
+    await refresh(request,bob);
+    await refresh(request,alice,openEvent);
+    assert.equal(find((await request(alice,openEvent)).workspaceEnvelope,id).questionnaire.version,LOCAL_VERSION);
+    const visible=find(await request(bob),id);
+    assert.equal(visible.questionnaire.version,LOCAL_VERSION);
+    assert.equal(questionnaireAnswers(visible)[3].rating,1);
+  }
+  await primary(newcomer,{changes:[change(await primary(newcomer),id,{visibility:'private'})]});
+  assert(!find(await fallback(bob,legacyReader),id));
+  assert(!find((await fallback(alice,{...openEvent,...legacyReader})).workspaceEnvelope,id));
 }
 
 export async function checkFallback(){

@@ -1,17 +1,13 @@
 import {stableJSON} from './account-model.mjs';
 import {synchronizeIdeas} from './adoption.mjs';
 import {validateWorkspace} from './workspace.mjs';
-import {PILOT_VERSION,findQuestionnaire,questionnaireDefinition} from './questionnaire-catalog.mjs';
-import {questionnaireNodeSummary,questionnaireRatingLabel,canStartQuestionnaire,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,addQuestionnaireAnswers,questionnaireAnswers,scoreQuestionnaire,changeQuestionnaireAnswer} from './questionnaire-model.mjs';
-import {compassPlot} from './compass-ui.mjs';
-import {betaSignupNotice} from './home-ui.mjs';
+import {PILOT_VERSION,findQuestionnaire,offeredQuestionnaires,questionnaireTitle} from './questionnaire-catalog.mjs';
+import {questionnaireNodeSummary,questionnaireRatingLabel,canStartQuestionnaire,startQuestionnaire,saveQuestionnaireDraft,submitQuestionnaire,addQuestionnaireAnswers,questionnaireAnswers,explainQuestionnaireScore,changeQuestionnaireAnswer} from './questionnaire-model.mjs';
+import {compassPlot,compassExplanation,repeatedQuestionPrompt} from './compass-ui.mjs';
+import {betaSignupNotice,questionnairePrompts} from './home-ui.mjs';
 import {communityMapAudience,communityQuestionnaireOffered,communityShareAction} from './community-sharing-ui.mjs';
 
 const qFrames={status:'Status Quo',action:'Transformative Action',goal:'Goal State',philosophy:'Philosophy'};
-const qPrompts={status:'How accurately does this describe the present?',action:'How much do you agree with this action or its expected effect?',goal:'Would this describe a future you want?',philosophy:'How much do you agree with this underlying belief or principle?'};
-const qPilot=questionnaireDefinition(PILOT_VERSION);
-const qCoreCount=qPilot.items.filter(item=>item.core).length;
-const qOptionalCount=qPilot.items.length-qCoreCount;
 const qAnswered=answer=>answer.rating!==null||!!answer.note.trim();
 const qById=id=>document.getElementById(id);
 function qEl(tag,text='',cls=''){
@@ -75,8 +71,14 @@ export class QuestionnaireUI{
     this.dialog.setAttribute('aria-labelledby','questionnaire-heading');document.body.append(this.dialog);
     this.dialog.addEventListener('close',()=>{if(!this.dialog.open){this.session=null;this.dialog.replaceChildren();}});
     this.dialog.addEventListener('cancel',event=>{event.preventDefault();this.dismiss();});
-    this.dialog.addEventListener('input',()=>{if(this.session)this.session.dirty=true;});
-    this.dialog.addEventListener('change',()=>{if(this.session)this.session.dirty=true;});
+    // A reflection is never a map edit or a draft. It belongs only to the
+    // currently rendered result and has no save or navigation side effects.
+    const changed=event=>{
+      if(this.session&&event.target.id!=='questionnaire-version'&&!event.target.closest('#compass-reflection'))this.session.dirty=true;
+    };
+    this.dialog.addEventListener('input',changed);
+    this.dialog.addEventListener('change',changed);
+    window.addEventListener('pagehide',()=>this.clearReflection());
     window.addEventListener('beforeunload',event=>{if(this.session?.dirty&&!this.c.account?.spaces?.leaving){event.preventDefault();event.returnValue='';}});
   }
   editable(map){return this.c.canEditMap(map)&&!this.c.account?.facilitator?.context;}
@@ -84,7 +86,7 @@ export class QuestionnaireUI{
   refresh(){
     const c=this.c,map=c.activeMap(),source=c.participation.source(),draft=map?.questionnaire?.status==='draft';
     const space=c.account?.community;
-    this.start.hidden=!this.editable(map)||!(map?.questionnaire||canStartQuestionnaire(map)&&(!space||communityQuestionnaireOffered(space)));
+    this.start.hidden=!this.editable(map)||!(map?.questionnaire||canStartQuestionnaire(map)&&(space?communityQuestionnaireOffered(space):offeredQuestionnaires().length));
     this.start.textContent=draft?'Resume questionnaire':map?.questionnaire?'Questionnaire results':'Start questionnaire';
     this.philosophy.hidden=!map?.philosophyNodes||!this.readable(map);
     this.source.hidden=!this.readable(source)||source.questionnaire?.status!=='submitted';
@@ -95,32 +97,21 @@ export class QuestionnaireUI{
     const s=this.session;
     if(s){
       const current=c.workspace.maps.find(m=>m.id===s.mapId);
-      if(!this.readable(current)||s.actor!==(c.account?.actor?.id||null)||!s.readOnly&&!this.editable(current)||
+      if(!this.readable(current)||s.actor!==(c.account?.actor?.id||null)||s.space!==(space?.id||null)||!s.readOnly&&!this.editable(current)||
         current.questionnaire&&current.questionnaire.version!==s.definition?.version)this.close();
-      else if(s.readOnly&&s.baseline!==stableJSON(current)){
+      else if((s.readOnly||s.page==='results'&&!s.busy)&&s.baseline!==stableJSON(current)){
         const focus=document.activeElement?.id,top=this.content.scrollTop,outer=this.dialog.scrollTop;
+        const calculation=this.content.querySelector('.compass-explanation')?.open;
         s.baseline=stableJSON(current);this.render();
+        const details=this.content.querySelector('.compass-explanation');
+        if(calculation&&details)details.open=true;
         this.content.scrollTop=top;this.dialog.scrollTop=outer;
         const previous=qById(focus);
         (this.dialog.contains(previous)?previous:this.heading).focus({preventScroll:true});
       }
     }
   }
-  configureCreate(){
-    if(this.c.renameMap)return;
-    const select=qById('map-start-input'),pilot=select.querySelector('option[value="questionnaire"]');
-    if(!pilot)return;
-    const enabled=qById('map-type-input').value==='personal'&&!this.c.account?.facilitator?.context;
-    if(!enabled&&select.value==='questionnaire')select.value='';
-    pilot.disabled=!enabled;pilot.hidden=!enabled;
-    const chosen=select.value==='questionnaire';
-    qById('confirm-map').textContent=chosen?'Continue to questionnaire':'Create map';
-    const guide=`${qCoreCount} core statements and ${qOptionalCount} optional ones. Skip any or save a draft. `+(this.c.fileMode
-      ?'Submitting downloads your workspace. Your map starts private in the file. You can share it there later.'
-      :'Submitting creates a private map. You choose whether to share it later.');
-    qById('map-start-group').querySelector('.field-help').textContent=chosen?guide:select.value?'Copying retains the source attribution and records no co-signs.':'Start with the three main frames. You can add your own nodes.';
-  }
-  open(mapId,page=null,readOnly=false,itemId=null){
+  open(mapId,page=null,readOnly=false,itemId=null,version){
     const c=this.c;
     if(!readOnly&&!c.collectWork())return;
     const map=c.workspace.maps.find(m=>m.id===mapId);
@@ -133,11 +124,15 @@ export class QuestionnaireUI{
       return c.showMapDialog(false,{questionnaire:true,startOnMapId:map.id});
     if(dest==='philosophy'&&!map.philosophyNodes||['results','answer','skipped'].includes(dest)&&map.questionnaire?.status!=='submitted')return;
     const opener=document.activeElement?.closest('[data-outline-node]')?.dataset.outlineNode;
-    // Only a new intake gets the default. A copied Philosophy section can
-    // legitimately exist without a questionnaire or scoring identity.
-    const definition=map.questionnaire?findQuestionnaire(map.questionnaire.version):dest==='intake'?qPilot:null;
-    if(map.questionnaire&&!definition)return c.message('This questionnaire version is unavailable.');
-    this.session={mapId,definition,actor:c.account?.actor?.id||null,readOnly,page:dest,itemId,opener,baseline:stableJSON(map),dirty:false};
+    // Only a new, empty personal map gets a choice. A copied Philosophy
+    // section can legitimately exist without a questionnaire.
+    const choices=dest==='intake'&&!map.questionnaire?offeredQuestionnaires():[];
+    const definition=map.questionnaire?findQuestionnaire(map.questionnaire.version):
+      version===undefined?choices[0]:choices.find(form=>form.version===version);
+    if((map.questionnaire||dest==='intake')&&(!definition||version!==undefined&&definition.version!==version))
+      return c.message('This questionnaire version is unavailable.');
+    this.session={mapId,definition,choices:version===undefined?choices:[],actor:c.account?.actor?.id||null,space:c.account?.community?.id||null,
+      readOnly,page:dest,itemId,opener,baseline:stableJSON(map),dirty:false};
     this.render();if(!this.dialog.open)this.dialog.showModal();
     this.heading.focus();
   }
@@ -145,6 +140,7 @@ export class QuestionnaireUI{
   map(){return this.c.workspace.maps.find(m=>m.id===this.session?.mapId);}
   close(){
     const s=this.session,map=this.map();
+    this.clearReflection();
     if(this.dialog.open)this.dialog.close();this.session=null;this.dialog.replaceChildren();
     if(s?.revealOnClose&&this.c.mode==='individual'&&this.c.activeMapId===s.mapId&&this.editable(map)&&map.questionnaire?.status==='submitted')this.c.editor.revealFirstTier();
     // New maps have no persistent opener. Saving an answer can also replace
@@ -162,6 +158,7 @@ export class QuestionnaireUI{
   render(){
     const s=this.session,map=this.map();
     if(!s||!map)return;
+    this.clearReflection();
     this.dialog.dataset.readOnly=String(s.readOnly);this.dialog.replaceChildren();
     const head=qEl('div','','questionnaire-header'),titles=qEl('div');
     this.heading=qEl('h2');this.heading.id='questionnaire-heading';this.heading.tabIndex=-1;
@@ -186,7 +183,7 @@ export class QuestionnaireUI{
   }
   row(item,answer){
     const row=qEl('fieldset','','questionnaire-row');
-    const statement=qEl('p',item.statement,'questionnaire-statement'),prompt=qEl('p',qPrompts[item.frame],'field-help');
+    const statement=qEl('p',item.statement,'questionnaire-statement'),prompt=qEl('p',questionnairePrompts[item.frame],'field-help');
     statement.id='questionnaire-statement-'+item.id;prompt.id='questionnaire-prompt-'+item.id;
     row.append(qEl('legend','Question '+item.id+' · '+qFrames[item.frame]),qEl('small',item.topic),statement,prompt,qRating(item,answer,this.session.definition.ratingLabels));
     const notes=qEl('details'),toggle=qItemControl(qEl('summary','Add a note'),'Add a note',item);
@@ -202,7 +199,8 @@ export class QuestionnaireUI{
     progress.id='questionnaire-progress';progress.setAttribute('role','status');progress.setAttribute('aria-atomic','true');
     this.dialog.querySelector('.questionnaire-header').append(progress);
     const core=qEl('section'),extra=qEl('details','','questionnaire-extra');
-    core.append(qEl('h3','Core questions'));extra.append(qEl('summary','Additional questions ('+optionalCount+')'));
+    const hasOptional=this.session.definition.items.some(item=>!item.core);
+    core.append(qEl('h3',hasOptional?'Core questions':'Questions'));extra.append(qEl('summary','Additional questions ('+optionalCount+')'));
     extra.open=!coreCount;
     for(const item of items)(item.core?core:extra).append(this.row(item,answers[item.id]));
     if(coreCount)this.content.append(core);
@@ -214,7 +212,7 @@ export class QuestionnaireUI{
         if(item.core)coreDone++;else optionalDone++;
       }
       const counts=[];
-      if(coreCount)counts.push(`${coreDone}/${coreCount} core`);
+      if(coreCount)counts.push(`${coreDone}/${coreCount}`+(hasOptional?' core':''));
       if(optionalCount)counts.push(`${optionalDone}/${optionalCount} optional`);
       const count=(this.session.page==='skipped'?'New answers ':'Answered ')+counts.join(' · ');
       if(progress.textContent!==count)progress.textContent=count;
@@ -234,15 +232,39 @@ export class QuestionnaireUI{
     this.alert.scrollIntoView({block:'nearest'});
   }
   intake(map){
-    const {items,version}=this.session.definition;
-    this.heading.textContent='Worldview questionnaire';
+    const session=this.session,{items,version,description,scoring}=session.definition;
+    this.heading.textContent=version===PILOT_VERSION?'Worldview questionnaire':questionnaireTitle(session.definition);
+    if(session.choices.length>1){
+      const select=qEl('select');
+      for(const option of session.choices){
+        const label=option.version===PILOT_VERSION?'U.S. pilot':questionnaireTitle(option);
+        const entry=qEl('option',label);entry.value=option.version;select.append(entry);
+      }
+      select.value=version;
+      select.onchange=()=>{
+        const chosen=session.choices.find(item=>item.version===select.value);
+        if(!chosen||session.attempt||session.dirty&&!confirm('Discard these unsaved answers and switch questionnaires?')){
+          select.value=version;
+          if(session.attempt)this.alert.textContent='Reopen the latest map to check the last save before switching questionnaires.';
+          return;
+        }
+        session.definition=chosen;this.navigate('intake',null,'questionnaire-version');
+      };
+      this.content.append(qField('Choose a questionnaire',select,'questionnaire-version'));
+    }
     const saveHelp=this.c.fileMode
       ?'Save draft or submit to download your workspace. Keep the file private.'
       :'Save a draft or submit to build your private map. You can answer skipped questions later.';
+    // The chooser or map dialog has already introduced the selected pilot.
+    // Keep the first statement visible above the actions on a small phone.
+    if(session.choices.length>1||version!==PILOT_VERSION){
+      const count=items.length+(items.length===1?' statement':' statements');
+      this.content.append(qEl('p',description+' '+count+(scoring?'.':' · Map only, no Compass point.'),'questionnaire-intro'));
+    }
     this.content.append(qEl('p','Rate 1–5, write a note or skip. '+saveHelp,'questionnaire-intro'));
     const missing='Enter at least one rating or note before submitting, or save a draft.';
     this.questions(items,questionnaireAnswers(map),missing);
-    this.content.append(qEl('p','Each answer creates one editable node. Six statements contribute to the U.S. pilot compass. Open Questionnaire results to revise answers or return to skipped questions.','field-help'));
+    this.content.append(qEl('p','Each answer creates one editable node. Open Questionnaire results to revise answers or return to skipped questions.','field-help'));
     const save=submit=>{
       const entries=Object.fromEntries(items.map(({id})=>[id,qReadAnswer(id)]));
       if(submit&&!Object.values(entries).some(qAnswered)){this.missingAnswer(missing);return;}
@@ -256,7 +278,8 @@ export class QuestionnaireUI{
   }
   audience(map){
     const space=this.c.account?.community;
-    const text=space?(map.visibility==='shared'?'Members of '+space.name+' can see your answers, notes and any Compass changes as soon as you save.':'Only you can see these answers in '+space.name+'.'):
+    const changes=this.session.definition?.scoring?'answers, notes and any Compass changes':'answers and notes';
+    const text=space?(map.visibility==='shared'?'Members of '+space.name+' can see your '+changes+' as soon as you save.':'Only you can see these answers in '+space.name+'.'):
       this.c.fileMode?'Anyone with the downloaded file can read your answers and notes.':
       map.visibility==='shared'?'Shared with beta participants. They can read your ratings and notes as soon as you save.':'Your map stays private.';
     const notice=qEl('p',text,'questionnaire-audience');notice.id='questionnaire-audience';this.content.append(notice);
@@ -321,10 +344,11 @@ export class QuestionnaireUI{
   }
   communitySharing(map){
     const account=this.c.account,space=account.community,s=this.session,shared=map.visibility==='shared';
+    const scored=s.definition.scoring;
     const privacy=qEl('section','','questionnaire-privacy');
     const explanation=qEl('p',shared?
-      'Making this private removes your map and answers from shared views and the community Compass. Members keep independent copies.':
-      'Sharing lets current and future members of '+space.name+' see your map, answers, notes and any Compass point. They can keep independent copies.','questionnaire-intro');
+      'Making this private removes your map and answers from shared views'+(scored?' and the community Compass':'')+'. Members keep independent copies.':
+      'Sharing lets current and future members of '+space.name+' see your map, answers'+(scored?', notes and any Compass point':' and notes')+'. They can keep independent copies.','questionnaire-intro');
     explanation.id='questionnaire-share-details';
     // Always use the same separate, revision-checked confirmation as the
     // community Library. A visibility change is never part of an answer save.
@@ -344,31 +368,74 @@ export class QuestionnaireUI{
     privacy.append(qEl('h3',communityMapAudience(space,map)),explanation,button);
     this.content.append(privacy);
   }
+  clearReflection(){
+    const reflection=this.dialog.querySelector('#compass-reflection');
+    if(!reflection)return;
+    for(const field of reflection.querySelectorAll('select,textarea'))field.value='';
+    reflection.open=false;
+  }
+  reflection(score){
+    // No answers leave these controls. Closing, changing or replacing a
+    // result destroys its reflection, even if the next map has the same point.
+    const details=qEl('details'),summary=qEl('summary','Review my point privately');
+    details.id='compass-reflection';
+    const select=(id,label,choices)=>{
+      const field=qEl('select');field.autocomplete='off';
+      for(const [value,text] of [['','Choose if you like'],...choices]){
+        const option=qEl('option',text);option.value=value;field.append(option);
+      }
+      return qField(label,field,id);
+    };
+    const note=(id,label)=>{
+      const area=qEl('textarea');area.rows=2;area.maxLength=2000;area.autocomplete='off';area.spellcheck=false;
+      return qField(label,area,id);
+    };
+    const total=score.axes.x.items.length+score.axes.y.items.length;
+    const coverage=score.complete?'All '+total+' ratings contributed to this point.':
+      (score.xCount+score.yCount)+' of '+total+' ratings contributed. A different point is possible if you answer more questions.';
+    const clear=qButton('Clear and close',()=>{this.clearReflection();summary.focus();},'compass-clear');
+    details.append(summary,
+      qEl('p','Optional. Your thoughts stay on this screen. Leaving or changing this result clears them. Nothing is sent or saved.','field-help'),
+      qEl('p',coverage),
+      select('compass-fit','How well does this point fit your views?',[
+        ['closely','Very well'],['mostly','Mostly'],['partly','Only partly'],['poorly','Poorly'],['unsure','Unsure']]),
+      note('compass-accurate','What feels accurate?'),
+      note('compass-missing','What does the point miss?'),
+      select('compass-reconsider','Did seeing the ratings behind the point change your assessment?',[
+        ['yes','Yes'],['no','No'],['unsure','Unsure'],['unread','I haven’t looked yet']]),
+      clear);
+    this.content.append(details);
+  }
   results(map){
     this.heading.textContent='Questionnaire results';
-    const {items,version,scoring}=this.session.definition;
+    const {items,version,scoring}=this.session.definition,title=questionnaireTitle(this.session.definition);
     const answers=questionnaireAnswers(map),shared=map.visibility==='shared';
     if(!this.session.readOnly&&this.session.revealOnClose&&this.c.activeMapId===map.id&&this.c.mode==='individual')this.nextSteps(map);
     const remaining=items.length-Object.keys(answers).length;
     if(!this.session.readOnly&&remaining)this.content.append(qButton(`Answer skipped questions (${remaining})`,()=>this.navigate('skipped'),'questionnaire-skipped'));
     if(scoring){
-      const score=scoreQuestionnaire(answers,version),{x,y}=scoring.axes;
+      const score=explainQuestionnaireScore(answers,version),{x,y}=scoring.axes;
       this.content.append(qEl('h3','Political compass'));
       if(score.plottable)this.content.append(compassPlot([{mapId:map.id,label:map.name,x:score.x,y:score.y}],null));
       const value=n=>n===null?'Insufficient answers':Number(n.toFixed(1)).toString();
       this.content.append(qEl('p','Economic '+value(score.x)+' ('+score.xCount+'/'+x.items.length+') · Social '+value(score.y)+' ('+score.yCount+'/'+y.items.length+')'));
-      if(!score.plottable)this.content.append(qEl('p','A point appears when at least two of the three scored questions on each axis have ratings.','field-help'));
-      this.content.append(qEl('p','The U.S. pilot estimates a position from six questions. The other answers describe the map in more detail.','field-help'));
-    }
+      const context=version===PILOT_VERSION?'The U.S. pilot estimates a position from six questions. The other answers describe the map in more detail.':
+        title+' uses '+(x.items.length+y.items.length)+' questions to estimate a position.';
+      if(!score.plottable)this.content.append(qEl('p','A point requires '+x.minimum+' economic and '+y.minimum+' social ratings. Skips and notes alone don’t count.','field-help'));
+      const explanation=compassExplanation(this.session.definition,score);
+      explanation.querySelector('summary').id='questionnaire-calculation';
+      this.content.append(qEl('p',context,'field-help'),explanation);
+      if(!this.session.readOnly&&score.plottable&&this.editable(map))this.reflection(score);
+    }else this.content.append(qEl('p',title+' creates a map without a Compass point.','questionnaire-intro'));
     if(!this.session.readOnly&&this.c.account?.community)this.communitySharing(map);
     else if(!this.session.readOnly){
       const privacy=qEl('section','','questionnaire-privacy');
       const local=this.c.fileMode;
       const explanation=qEl('div');explanation.id='questionnaire-share-details';
-      if(local)explanation.append(qEl('p','Sharing lists this map on the compass inside this file when it has both scores. Anyone with the workspace file can read its contents.'));
+      if(local)explanation.append(qEl('p',(scoring?'Sharing lists this map on the compass inside this file when it has both scores. ':'Sharing lists this map inside this file. ')+'Anyone with the workspace file can read its contents.'));
       else{
         const signup=betaSignupNotice(this.c.account?.signup);
-        const audience=(shared?'Current':'If you share, current')+' and future beta members can see your map, ratings, notes and any Compass point.';
+        const audience=(shared?'Current':'If you share, current')+' and future beta members can see your map, ratings'+(scoring?', notes and any Compass point.':' and notes.');
         const copies='Copies can keep your ratings and notes even after you make the map private.';
         explanation.append(qEl('p',[signup,audience].filter(Boolean).join(' '),'questionnaire-intro'),qEl('p',shared?'Making the map private removes it from shared views. '+copies:copies,'questionnaire-intro'));
         if(!shared)explanation.append(qEl('p','When both maps are shared, only you and the other owner can read earlier messages.','questionnaire-intro'));
@@ -384,7 +451,10 @@ export class QuestionnaireUI{
       const answer=answers[item.id];if(!answer)continue;
       const card=qEl('article','','questionnaire-answer');
       const statement=qEl('h4',item.statement);
-      card.append(qEl('small',qFrames[item.frame]+' · '+item.topic),statement,qEl('p',questionnaireRatingLabel(answer.rating,version)));
+      card.append(qEl('small',qFrames[item.frame]+' · '+item.topic),statement);
+      const prompt=repeatedQuestionPrompt(this.session.definition,item);
+      if(prompt)card.append(qEl('p',prompt,'field-help'));
+      card.append(qEl('p',questionnaireRatingLabel(answer.rating,version)));
       if(answer.note)card.append(qEl('p',answer.note,'questionnaire-note'));
       if(!this.session.readOnly)card.append(this.answerButton(item,statement));
       this.content.append(card);
@@ -452,7 +522,8 @@ export class QuestionnaireUI{
     const key=stableJSON(intent);
     const prepare=workspace=>{
       const current=workspace.maps.find(m=>m.id===s.mapId);
-      if(this.session!==s||!this.editable(current)||s.actor!==(c.account?.actor?.id||null))throw Error('This map is no longer available for editing.');
+      if(this.session!==s||!this.editable(current)||s.actor!==(c.account?.actor?.id||null)||(s.space??null)!==(c.account?.community?.id||null))
+        throw Error('This map is no longer available for editing.');
       const fingerprint=stableJSON(current);
       if(s.attempt?.fingerprint===fingerprint){
         if(s.attempt.key===key)return {workspace};

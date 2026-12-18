@@ -5,7 +5,7 @@ import {fields,revision,uuid,text} from './community-api.mjs';
 import {membershipConfigured,membershipEnabled} from './community-membership.mjs';
 import {validateCommunityChanges,projectCommunityWorkspace} from './community-policy.mjs';
 import {accountKey,mapFingerprint,stableJSON} from '../dist/account-model.mjs';
-import {PILOT_VERSION} from '../dist/questionnaire-catalog.mjs';
+import {QUESTIONNAIRE_CATALOG_CAPABILITY,PILOT_VERSION,findQuestionnaire,questionnaireOffered} from '../dist/questionnaire-catalog.mjs';
 import {validateQuestionnaireMap} from '../dist/questionnaire-model.mjs';
 
 const unavailable=()=>new AccountError('This community is unavailable.',404);
@@ -13,11 +13,13 @@ const invalid=()=>new AccountError('Check the community workspace request.',400)
 const conflict=()=>new AccountError('This item changed. Check the saved version in this community before trying again.',409);
 const updateNeeded=()=>new AccountError('Refresh Harmonious to use this community questionnaire.',409);
 const settingRevision=n=>Number.isSafeInteger(n)&&n>=0;
-function checkedSetting(value){
-  if(!fields(value,'version','enabled','revision')||value.version!==PILOT_VERSION||
+function checkedSetting(value,catalog){
+  if(!fields(value,'version','enabled','revision')||!findQuestionnaire(value.version)||
     typeof value.enabled!=='boolean'||!settingRevision(value.revision))
     throw new AccountError('Could not check the community questionnaire. Please try again.',503);
-  return value;
+  // Retiring a questionnaire also closes old community offers without
+  // rewriting any settings. Pilot-only readers can still use their maps.
+  return {...value,enabled:value.enabled&&questionnaireOffered(value.version)&&(catalog||value.version===PILOT_VERSION)};
 }
 const scopeKeys=['membershipId','permissionRevision'];
 function scopeFromURL(params){
@@ -83,7 +85,7 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
   if(!declared.includes('community-workspace-v1'))throw new AccountError('Refresh Harmonious to use community maps.',409);
   const {pathname,searchParams}=new URL(request.url),[, , ,communityId,part,action]=pathname.split('/');
   const reading=request.method==='GET',sharing=part==='sharing',settings=part==='questionnaire';
-  const capable=declared.includes('community-questionnaire-v1');
+  const capable=declared.includes('community-questionnaire-v1'),catalog=declared.includes(QUESTIONNAIRE_CATALOG_CAPABILITY);
   if(!uuid(communityId))throw unavailable();
   if(part==='comparisons'||part==='activity')return handleCommunityConversations(request,actor,store,communityId,part,action,declared);
   if(sharing||settings?request.method!=='POST':!['GET','PUT'].includes(request.method))
@@ -97,9 +99,19 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
   const scope={communityId,membershipId,permissionRevision};
   if(settings){
     if(!capable)throw updateNeeded();
-    if(body.version!==PILOT_VERSION||typeof body.enabled!=='boolean'||!settingRevision(body.expectedRevision))throw invalid();
+    if(!findQuestionnaire(body.version)||typeof body.enabled!=='boolean'||!settingRevision(body.expectedRevision))throw invalid();
+    if(!questionnaireOffered(body.version)&&body.enabled)throw conflict();
+    if(!catalog){
+      // A legacy toggle cannot select or overwrite a different offering.
+      // The RPC rechecks the revision and the caller's role under lock.
+      if(body.version!==PILOT_VERSION)throw updateNeeded();
+      const snapshot=await store.communitySnapshot(actor.id,scope);
+      const current=checkedSetting(snapshot.questionnaireSetting,false);
+      if(current.version!==PILOT_VERSION)throw updateNeeded();
+      if(body.expectedRevision>current.revision)throw conflict();
+    }
     const result=await store.setCommunityQuestionnaire(actor.id,scope,body);
-    return {questionnaireSetting:checkedSetting(result)};
+    return {questionnaireSetting:checkedSetting(result,catalog)};
   }
   if(body.questionnaireRevision!==undefined&&!settingRevision(body.questionnaireRevision))throw invalid();
   if(body.copySource!==undefined){
@@ -121,9 +133,12 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
       body.changes?.some(c=>c.kind==='discussion'&&c.value.comparisonId))requireConversations(declared);
     // A 5C client cannot explain the audience for answers and notes.
     // Only consider maps actually selected for this membership.
-    if(!capable&&(snapshot.records.some(r=>r.kind==='map'&&r.value.questionnaire)||
-      body.changes?.some(c=>c.kind==='map'&&c.value.questionnaire)||body.questionnaireRevision!==undefined))throw updateNeeded();
-    const questionnaireSetting=capable?checkedSetting(snapshot.questionnaireSetting):undefined;
+    const unsupported=q=>q&&(!capable||!catalog&&q.version!==PILOT_VERSION&&findQuestionnaire(q.version));
+    if(snapshot.records.some(r=>r.kind==='map'&&r.ownerId===r.value.ownerId&&
+      (r.ownerId===membershipId||r.value.visibility==='shared'&&r.value.questionnaire?.status!=='draft')&&unsupported(r.value.questionnaire))||
+      body.changes?.some(c=>c.kind==='map'&&unsupported(c.value.questionnaire))||
+      !capable&&body.questionnaireRevision!==undefined)throw updateNeeded();
+    const questionnaireSetting=capable?checkedSetting(snapshot.questionnaireSetting,catalog):undefined;
     if(reading){
       const {workspace,ownedKeys,revisions}=projectCommunityWorkspace(snapshot,membershipId);
       return {actor:{id:membershipId,name:person.name},workspace,ownedKeys,revisions,questionnaireSetting};
@@ -157,8 +172,9 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
       if(change.kind!=='map'||change.value.ownerId!==membershipId||!change.value.questionnaire)continue;
       const prior=owned.get(accountKey('map',change.id))?.value.questionnaire;
       if(prior)continue;
-      if(change.value.questionnaire.version!==questionnaireSetting.version||body.questionnaireRevision===undefined)throw invalid();
-      if(!questionnaireSetting.enabled||body.questionnaireRevision!==questionnaireSetting.revision)
+      const version=change.value.questionnaire.version;
+      if(!findQuestionnaire(version)||body.questionnaireRevision===undefined)throw invalid();
+      if(!questionnaireSetting.enabled||version!==questionnaireSetting.version||body.questionnaireRevision!==questionnaireSetting.revision)
         throw new AccountError('Questionnaire availability changed. Reopen this community before starting.',409);
     }
     let accepted;

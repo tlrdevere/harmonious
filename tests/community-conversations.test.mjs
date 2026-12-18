@@ -6,11 +6,14 @@ import {createOwnedMap,synchronizeIdeas} from '../dist/adoption.mjs';
 import {newId,validateWorkspace} from '../dist/workspace.mjs';
 import {createChildStatement} from '../dist/model.mjs';
 import {makeDiscussion} from '../dist/discussion.mjs';
+import {LOCAL_VERSION,QUESTIONNAIRE_CATALOG_CAPABILITY} from '../dist/questionnaire-catalog.mjs';
+import {startQuestionnaire,submitQuestionnaire} from '../dist/questionnaire-model.mjs';
 import {standstillState,standstillProposalMetadata,standstillEventMetadata} from '../dist/standstill.mjs';
 
 const {db,env,owner,guest,third,store,auth}=await membershipFixture();
 const oldClient='community-membership-v1,community-workspace-v1,community-questionnaire-v1';
-const capabilities=oldClient+',community-conversations-v1';
+const priorClient=oldClient+',community-conversations-v1';
+const capabilities=priorClient+','+QUESTIONNAIRE_CATALOG_CAPABILITY;
 async function request(person,path,status=200,{body,method=body?'POST':'GET',headers,backend=store}={}){
   const response=await handleAccountAPI(new Request(env.APP_ORIGIN+'/api/'+path,{
     method,body:body&&JSON.stringify(body),headers:{origin:env.APP_ORIGIN,'content-type':'application/json',
@@ -133,6 +136,23 @@ try{
   const notice=inbox.items[0];
   assert.equal(notice.body,q.body);assert.equal(notice.route.entry,q.id);
   assert.equal((await open(b,notice.id)).workspaceEnvelope.actor.id,b.membershipId);
+  // An unrelated alert opens a complete workspace. An old client should
+  // only have to refresh while a newer questionnaire is actually visible.
+  const oldOpen=status=>post(b,'activity/open',{id:notice.id},status,{headers:{'X-Harmonious-Capabilities':priorClient}});
+  const offer=await post(a,'questionnaire',{enabled:true,version:LOCAL_VERSION,expectedRevision:0});
+  let localId;
+  const localBatch=changes(await read(a),(ws,actor)=>{
+    const map=createOwnedMap(ws,{ownerId:actor.id,name:'Local test'});
+    map.visibility='private';localId=map.id;
+    submitQuestionnaire(startQuestionnaire(map,LOCAL_VERSION),{1:{rating:4}});
+  });
+  await put(a,{changes:localBatch,questionnaireRevision:offer.questionnaireSetting.revision});
+  without(await oldOpen(200),localId);
+  await visibility(a,{mapId:localId},'shared');
+  await oldOpen(409);
+  assert.equal(mapIn((await open(b,notice.id)).workspaceEnvelope,localId).questionnaire.version,LOCAL_VERSION);
+  await visibility(a,{mapId:localId},'private');
+  without(await oldOpen(200),localId);
   await open(a,notice.id,404);
   await open(c,notice.id,404);
   await open(other,notice.id,404);

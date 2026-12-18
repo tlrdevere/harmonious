@@ -1,5 +1,5 @@
 import {exampleMap,roots} from './data.mjs';
-import {PILOT_VERSION,questionnaireDefinition} from './questionnaire-catalog.mjs';
+import {PILOT_VERSION,questionnaireDefinition,questionnaireOffered} from './questionnaire-catalog.mjs';
 export {PILOT_VERSION,PILOT_ITEMS,RATING_LABELS} from './questionnaire-catalog.mjs';
 
 const indexes=new WeakMap();
@@ -67,6 +67,25 @@ export function scoreQuestionnaire(answers,version){
   return {x:x.value,y:y.value,xCount:x.count,yCount:y.count,plottable:x.value!==null&&y.value!==null};
 }
 
+// Explain only the issued key and the ratings used for this exact result.
+// Keep the coordinates unrounded, including when a rating is neutral.
+export function explainQuestionnaireScore(answers,version){
+  const definition=questionnaireDefinition(version),key=definition.scoring;
+  if(!key)return null;
+  const score=scoreQuestionnaire(answers,version);
+  function describe({items,minimum},count,value){
+    return {minimum,count,value,items:items.map(({id,direction})=>{
+      const raw=answers?.[id]?.rating;
+      const rating=isRating(definition,raw)?raw:null;
+      const contribution=rating===null?null:direction*key.multiplier*(rating-key.neutral)/count||0;
+      return {id,direction,rating,contribution};
+    })};
+  }
+  const {x,y}=key.axes;
+  return {...score,version,keyVersion:key.version,complete:score.xCount===x.items.length&&score.yCount===y.items.length,
+    axes:{x:describe(x,score.xCount,score.x),y:describe(y,score.yCount,score.y)}};
+}
+
 export function canStartQuestionnaire(map){
   if(!map||map.unavailable||map.deletedAt||map.questionnaire||map.philosophyNodes||map.mapType!=='personal'||map.visibility==='shared')return false;
   if(map.nodes?.length!==roots.length||map.relations?.length!==0)return false;
@@ -78,6 +97,7 @@ export function canStartQuestionnaire(map){
 }
 export function startQuestionnaire(map,version){
   const definition=questionnaireDefinition(arguments.length<2?PILOT_VERSION:version);
+  if(!questionnaireOffered(definition.version))throw Error('This questionnaire is closed to new starts.');
   if(!canStartQuestionnaire(map))throw Error('Start the questionnaire on a new, empty private worldview map.');
   map.visibility='private';
   map.nodes=map.nodes.map(node=>({...node,summary:'',details:''}));
