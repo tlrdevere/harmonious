@@ -2,7 +2,7 @@
 
 December 18, 2026 (New York) · `feature/post-roadmap-readiness` from Phase 8 `10baec7` · [Work plan](next-work-plan.md#return-after-the-roadmap) · [Deployment history](deployment-status.md)
 
-**Ship the current build for live testing, then continue feature releases.** The owner is testing on `projectharmonious.app` ahead of marketing. The development branch verifies the [exact Worker 74 transition](cloud-deployment.md#worker-74-transition). All 168 local checks passed. The [18 migrations](post-roadmap/migration-review.md#hosted-verification) are applied and verified. Worker 74 is still serving traffic. The next decision is approval to publish and deploy the reviewed build. Backups and wider launch preparation are deferred. See the [release sequence](#release-sequence).
+**Ship the current build for live testing, then continue feature releases.** The owner is testing on `projectharmonious.app` ahead of marketing. The development branch verifies the [exact Worker 74 transition](cloud-deployment.md#worker-74-transition). All 168 local checks passed. The [18 migrations](post-roadmap/migration-review.md#hosted-verification) are applied and verified. Worker 74 is still serving traffic. The owner approved publishing and deploying the reviewed build after all checks pass, with no spending. Backups and wider launch preparation are deferred. See the [release sequence](#release-sequence).
 
 ## 1. Simultaneous community saves
 
@@ -155,7 +155,7 @@ node scripts/availability-alerts.mjs
 
 1. **Database complete.** [Steps 23–40](post-roadmap/migration-review.md) and the permission corrections were applied and verified. Do not replay them.
 2. **Release revision.** The migration guard was updated after hosted verification. Confirm the protected owner designation and environment, review any outstanding jobs, and verify the exact release revision and both artifacts. Account for the GitHub preview workflow on `main`. Keep spending and publication under owner control.
-3. **Worker.** With separate approval, use the [manual owner workflow](cloud-deployment.md) on the reviewed `main` revision. Require the provider-backed check, deploy the tested pair's primary build and verify the served version and public routes. Use the matching strict fallback only if independent saves fail. Never revert to Worker 74 once blocks are possible.
+3. **Worker.** For this approved testing release, use the [manual owner workflow](cloud-deployment.md) on the reviewed `main` revision. Require the provider-backed check, deploy the tested pair's primary build and verify the served version and public routes. Use the matching strict fallback only if independent saves fail. Never revert to Worker 74 once blocks are possible.
 4. **Resume feature work.** Check sign-in, private edits, reload and access with approved test accounts. Record the deployed IDs and any issues. Branch from the released revision for the next feature and repeat focused tests and release checks.
 
 **Before wider use.** Revisit recovery, monitoring and alerts, [full maintenance controls](post-roadmap/maintenance.md), real-device coverage, email delivery limits, retention and member disclosures. The owner will address these during development, well before public launch. This release does not authorize invitations or marketing.

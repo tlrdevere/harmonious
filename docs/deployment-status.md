@@ -10,7 +10,9 @@ The post-upgrade check confirmed the pinned Worker 74 was still the latest uploa
 
 **Compatibility.** In a separate local check with fictional accounts and the application service role, the reconstructed Worker 74 saved a private map before and after applying the 18 changes. The candidate and strict fallback reopened it. Cross-version retries acknowledged earlier saves, all three rejected stale edits, and a second account could not see the map. This covers personal saves. Worker 74 still ignores blocks.
 
-**Release preparation.** The local guard and its test now recognize the verified SQL tree at `5809538`. Both Worker digests match the [rehearsed pair](post-roadmap-readiness.md#verified-artifacts). The offline check passed with zero pending migrations. GitHub listed 45 Actions runs with none open during the check. The production environment and its secret names returned 403. The owner reported that the production environment lacked `MODERATION_ADMIN_ID`. The [protected designation](cloud-deployment.md#one-time-setup) must match the confirmed owner before promotion. Publication and deployment still require owner approval.
+**Release preparation.** The local guard and its test now recognize the verified SQL tree at `5809538`. Both Worker digests match the [rehearsed pair](post-roadmap-readiness.md#verified-artifacts). The offline check passed with zero pending migrations. GitHub listed 45 Actions runs with none open during the check. The production environment and its secret names returned 403. After finding `MODERATION_ADMIN_ID` missing, the owner reported adding it. This workspace could not independently confirm it. The [protected check](cloud-deployment.md#check-or-release) must confirm the designation and both Cloudflare credentials before promotion.
+
+**Release authorization.** The owner approved publishing this branch, advancing `main` with its Pages preview and deploying the testing build to `projectharmonious.app` if all checks pass without cost. This entry records approval only. Confirm the actual deployment and served version separately. Keep backups, reports and communities off.
 
 ## December 18 · Live testing release
 
