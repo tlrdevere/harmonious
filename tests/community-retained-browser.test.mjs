@@ -115,13 +115,14 @@ try{
   await use(dialog(desktop).locator('[data-community-id]'));
   await use(button(desktop,'Leave community'));
   await ready(desktop,'#community-confirm');
-  assert.match(await dialog(desktop).innerText(),/Past work/);
+  assert.match(await dialog(desktop).locator('#community-effect').innerText(),/Past work until you delete it.*both sides.*Independent copies/);
   await use(desktop.locator('#community-confirm'));
   await ready(desktop,'#communities-list');
   await past(desktop,first);
   const prior=await dialog(desktop).innerText();
   for(const word of [draft,'Questionnaire draft',answer,'Strongly agree','Read only'])assert(prior.includes(word),word);
   assert(!prior.includes('Owner only'));
+  assert.match(prior,/Closed conversations remain stored but neither person can open them/);
   await screen(desktop,'past-work');
   assert(await desktop.evaluate(value=>![location.href,history.state,localStorage,sessionStorage,document.cookie]
     .some(item=>JSON.stringify(item).includes(value)),answer));
@@ -150,6 +151,8 @@ try{
   await use(remove);
   await ready(phone,'#past-delete-effect');
   assert((await dialog(phone).innerText()).includes(draft)&&!(await dialog(phone).innerText()).includes(other));
+  assert.equal(await button(phone,'Delete permanently').getAttribute('aria-describedby'),'past-delete-effect');
+  assert.match(await dialog(phone).locator('#past-delete-effect').innerText(),/drafts.*both sides.*other person’s replies.*Independent copies.*other memberships.*record of the membership and deletion/);
   await screen(phone,'past-delete-phone');
   await use(button(phone,'Cancel'));
   assert(await remove.evaluate(el=>document.activeElement===el));

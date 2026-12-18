@@ -94,6 +94,7 @@ async function enter(page,id,value){
 async function invite(page,recipient){
   await activate(button(page,'Invite member'));
   await enter(page,'#community-email',recipient.email);
+  assert.match(await dialog(page).innerText(),/expires in seven days[\s\S]*record after the code expires/);
   await activate(button(page,'Create invitation'));
   await ready(page,'#community-code[readonly]');
   const code=await page.locator('#community-code').inputValue();
@@ -126,6 +127,7 @@ async function join(page,code,inviter){
   await ready(page,'#community-preview');
   const preview=await dialog(page).innerText();
   for(const expected of [name,purpose,inviter.name,'Joining shares none of your maps.'])assert(preview.includes(expected));
+  assert.match(preview,/Past work until you delete it.*both sides.*Independent copies remain/);
   await activate(button(page,'Join'));
   await ready(page,'#community-detail');
   assert.equal(await dialog(page).locator('.community-role').innerText(),'Member');
@@ -135,6 +137,9 @@ async function join(page,code,inviter){
 async function confirm(page,action,scope,next='#community-detail'){
   await activate(button(page,action,scope));
   await ready(page,'#community-confirm');
+  if(['Archive community','Remove','Leave community'].includes(action)){
+    assert.match(await dialog(page).locator('#community-effect').innerText(),/Past work.*both sides.*Independent copies/);
+  }
   await activate(page.locator('#community-confirm'));
   await ready(page,next);
 }

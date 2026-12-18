@@ -146,6 +146,7 @@ try{
   const nodeEvidence=await preview(reader);
   await reader.locator('#safety-submit').waitFor();
   assert(nodeEvidence.includes(claim)&&!nodeEvidence.includes(question));
+  assert.match(await reader.locator('#safety-retention').innerText(),/30 days.*until the next cleanup/);
   await escape(reader,nodeAction);
   await reader.setViewportSize({width:1280,height:860});
   await visit(reader,source('canvas'),'canvas');
@@ -286,6 +287,8 @@ try{
     assert.match(await reader.locator('#safety-title').innerText(),/Send directly to/);
     assert.match(await dialog(reader).innerText(),/Alice is the Harmonious admin and the only recipient/);
     assert.equal(await reader.locator('#safety-submit').innerText(),'Send directly to Alice');
+    assert.match(await reader.locator('#safety-submit').getAttribute('aria-describedby'),/safety-retention/);
+    assert.match(await reader.locator('#safety-retention').innerText(),/30 days.*until the next cleanup/);
     assert.equal(count('report'),1);
     if(cancel){
       await reader.setViewportSize({width:320,height:430});
@@ -340,6 +343,7 @@ try{
   assert.equal(await reader.locator('#safety-report').innerText(),'Prepare report');
   assert((await preview(reader)).includes(claim));
   assert.match(await dialog(reader).innerText(),/admin can’t receive this report/i);
+  assert.equal(await reader.locator('#safety-retention').count(),0);
   assert.equal(await reader.locator('#safety-submit').count(),0);
   assert.equal(count('report'),2);
   await escape(reader,nodeAction);

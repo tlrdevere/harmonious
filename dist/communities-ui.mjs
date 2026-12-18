@@ -210,7 +210,7 @@ export function installCommunities(account,menu){
         rows.append(open);
       }
       page('Past work',actions(all()),note(groups.length?
-        'Only you can read or delete your work from these memberships. Rejoining a community starts a separate membership.':
+        'Your saved work stays here until you delete it. Only you can read it. Rejoining starts a separate membership.':
         'You have no saved work from previous memberships.'),rows);
       past={state:JSON.stringify(groups)};
     }
@@ -273,14 +273,14 @@ export function installCommunities(account,menu){
         const selected=summary(mapCount(maps.length));
         for(const map of maps.slice(0,2))selected.append(el('strong',map.name));
         if(maps.length>2)selected.append(note('And '+(maps.length-2)+' more.'));
-        const effect=note('This deletes all your work from this membership, including questionnaire answers and definitions. It erases both sides of closed conversations. Independent copies on other people’s maps remain. Other memberships are unaffected. You can’t undo this.');
+        const effect=note('This permanently deletes your maps, answers, drafts and definitions from this membership. It also erases both sides of your closed conversations, including the other person’s replies. Independent copies and work from other memberships remain. We keep a record of the membership and deletion. You can’t undo this.');
         effect.id='past-delete-effect';confirm.setAttribute('aria-describedby',effect.id);
         page('Delete past work?',selected,effect,actions(cancel,confirm));
         past={membershipId,revision};
       },'danger');
       function show(){
         page('Past work',actions(button('Previous memberships',loadPast,'text-button')),summary('Read only'),items,
-          group('community-section',note('Only you can read this work. Conversations and other members’ sources are unavailable.'),actions(remove)));
+          group('community-section',note('Only you can read this work. Closed conversations remain stored but neither person can open them. Deleting this work erases those conversations for both people.'),actions(remove)));
         past={membershipId,revision};
       }
       show();
@@ -336,14 +336,15 @@ export function installCommunities(account,menu){
       page('Review invitation',view,
         note('Joining shares none of your maps. The owner can see your display name on the member list.'),
         note('Current and future members can see and copy shared work. A site admin can inspect shared content for safety, even across a block. Private maps, drafts and conversations stay out of this review.'),
-        note('You can leave from Communities at any time. Sharing and conversations end. You can read or delete your work under Past work. People keep independent copies.'),
-        note('Declining ends this invitation. Close to decide later.'),
+        note('Leaving ends sharing and closes conversations for both people. Your own work stays under Past work until you delete it. That also erases both sides of your closed conversations. Independent copies remain.'),
+        note('We record when you join or decline. Close to decide later.'),
         actions(button('Decline',()=>respond('decline')),button('Join',()=>respond('join'),'primary')));
     }
     function invite(community){
       const email=field('email','Recipient’s email address',254,'email');
       email.input.spellcheck=false;email.input.autocapitalize='none';
-      form('Invite member',[nameOf(community),note('Only an account verified with this address can join. You’ll get a single-use code to send privately. Harmonious won’t send email.'),
+      form('Invite member',[nameOf(community),note('Only an account verified with this address can join. Send the single-use code privately. It expires in seven days. Harmonious won’t send email.'),
+        note('We keep an invitation record after the code expires. It includes a protected fingerprint of the address and code.'),
         note('A block prevents use of a code. After unblocking, send a new invitation.'),
         note(community.role==='owner'?'A new code replaces any pending invitation here for this address.':'A new code replaces your previous invitation here for this address.')],
         [email],'Create invitation',address=>run(async()=>{
@@ -449,7 +450,7 @@ export function installCommunities(account,menu){
             'You’ll stay the owner until they accept. Then they’ll be the sole owner, you’ll become a member and your pending invitations will be revoked. A block between you cancels a pending offer.',
             'offer',target,'Ownership offered.'));
           choices.append(decision(community,'Remove',subject,
-            'They’ll lose access and their pending invitations will be revoked. Their shares will be withdrawn and conversations closed. They can read or delete their own past work. Independent copies remain. A new invitation starts a fresh membership.',
+            'They’ll lose access and their pending invitations will be revoked. Their shared maps will disappear. Neither person can reopen their conversations. They can read or delete their own Past work. Deletion erases both sides of those conversations. Independent copies remain. A new invitation starts a fresh membership.',
             'remove',target,'Member removed.',true));
           row.append(choices);
         }
@@ -471,12 +472,12 @@ export function installCommunities(account,menu){
         detail.append(roster(community));
         bottom.append(note('Transfer ownership before leaving. Archiving closes the community for everyone.'),
           actions(decision(community,'Archive community','',
-            'Everyone will lose access. All invitations and ownership offers will be revoked, all shares withdrawn and conversations closed. Each person can read or delete their own work under Past work. Independent copies remain. You can’t undo this.',
+            'Everyone will lose access. All invitations and ownership offers will be revoked, all shares withdrawn and conversations closed. Each person can read or delete their own Past work. Deleting it erases both sides of their closed conversations. Independent copies remain. You can’t undo this.',
             'archive',{},'Community archived.',true)));
       }else{
         bottom.append(note('Your personal maps stay separate. You can leave at any time.'),
           actions(decision(community,'Leave community','',
-            'You’ll lose access. Your shares will be withdrawn, conversations closed and pending invitations revoked. You can read or delete your work under Past work. People keep independent copies. Rejoining requires a new invitation and starts a fresh membership.',
+            'You’ll lose access. Your shared maps will disappear and pending invitations will be revoked. Neither person can reopen your conversations. Your work stays under Past work until you delete it. That erases both sides of those conversations. Independent copies remain. Rejoining requires a new invitation and starts a fresh membership.',
             'leave',{},'You left the community.',true)));
       }
       detail.append(bottom);

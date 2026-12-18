@@ -191,8 +191,9 @@ try{
   await db.exec('delete from harmonious_reports');
   await call(alice,'report',approved);
   await db.exec("reset role; update harmonious_reports set created_at=now()-interval '31 days'; set role service_role");
+  assert.equal(await countReports(),1,'Expiry alone does not schedule a database cleanup.');
   assert.deepEqual((await call(outsider,'queue')).items,[]);
-  assert.equal(await countReports(),0);
+  assert.equal(await countReports(),0,'Reading the queue removes expired reports.');
   for(let i=0;i<11;i++){
     const options={...conversation,note:'Case '+i};
     const {proof}=await call(alice,'preview',options);

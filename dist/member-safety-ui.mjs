@@ -182,13 +182,14 @@ export function installMemberSafety(account,menu){
           notify('Report submitted.');
         },true);
       const submit=primary(direct?'Send directly to '+evidence.author.name:'Submit report',send,'safety-submit');
-      submit.setAttribute('aria-describedby',direct?'safety-recipient safety-disclosure':'safety-recipient');
+      const retention=()=>el('p','Reports leave the inbox after 30 days, when the admin removes them or when either account closes. Expired records can remain stored until the next cleanup. This service is not for emergencies.','safety-retention');
+      submit.setAttribute('aria-describedby',direct?'safety-recipient safety-disclosure safety-retention':'safety-recipient safety-retention');
       if(direct){
         const check=primary('Check recipient',()=>{
           page('Send directly to the person you’re reporting?',
             el('strong',evidence.author.name+' is the Harmonious admin and the only recipient.','safety-recipient'),
             el('p','They will see your display name, account ID, the item, your reason and any note. No one else will review it.','safety-disclosure'),
-            el('p','You can close this window or block them without sending anything.'),
+            retention(),el('p','You can close this window or block them without sending anything.'),
             actions(button('Back',()=>preview(input,data)),blockButton(member),submit));
         },'safety-check-recipient');
         check.setAttribute('aria-describedby','safety-recipient');controls.append(check);
@@ -196,7 +197,7 @@ export function installMemberSafety(account,menu){
       page('Preview report',el(direct?'strong':'p',direct?'You’re reporting the admin. The person you’re reporting would receive this directly, including your identity.':
         enabled?'Only the Harmonious admin will receive this report. It includes both display names and the item and account IDs.':'The admin can’t receive this report. This preview won’t be submitted.','safety-recipient'),
         evidenceCard(evidence,true));
-      if(enabled)content.append(el('p','Reports leave the inbox after 30 days, when removed or when either account closes. This service is not for emergencies.'));
+      if(enabled)content.append(retention());
       content.append(controls);
     }
     function memberSearch(){

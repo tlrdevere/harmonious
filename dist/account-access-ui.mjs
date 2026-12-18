@@ -20,7 +20,12 @@ export function installAccountAccess(account,menu){
       <h3>Other devices</h3>
       <p id="account-access-warning">This browser stays signed in. People using your account elsewhere may still see your maps until their current access expires. Signing out won’t remove downloaded copies.</p>
       <button type="button" id="signout-others" aria-describedby="account-access-warning">Sign out other devices</button>
-      <p id="account-access-status" role="status" tabindex="-1"></p>`;
+      <p id="account-access-status" role="status" tabindex="-1"></p>
+      <details id="account-data">
+        <summary>What happens to my data?</summary>
+        <p>Signing out keeps your account and saved work. Deleting a map removes it from view and keeps a private record. Independent copies on other people’s maps remain.</p>
+        <p>Account closure isn’t available in the app yet.</p>
+      </details>`;
     dialog.querySelector('#account-recovery').textContent=account.testAccount?
       'Use your test username and password. Ask the organizer for a new password if you lose yours.':
       'Sign in with the same email address to get a new code. If you lose access to your inbox, contact your email provider. A new account won’t restore your maps.';

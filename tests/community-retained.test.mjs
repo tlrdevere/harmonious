@@ -92,6 +92,38 @@ function place(ws,id,target,title){
   return m;
 }
 
+// Count what a proposed policy would cover without modifying the fixture or
+// changing the clock. Only the first membership end closes a pair. A block
+// or withdrawal alone must never start this clock. Keep the creator audit
+// entry because the account-closure rehearsal still depends on it.
+async function projectedCounts(communityId,days){
+  const {rows:[counts]}=await db.query(`
+    with horizon as (select now()+$2::int*interval '1 day' as at),
+    due as (
+      select t.id
+      from harmonious_community_records t
+      join harmonious_community_memberships m on m.community_id=t.community_id
+        and t.content->'participants' ? m.id::text
+      where t.community_id=$1 and t.kind='comparison_thread'
+      group by t.id
+      having min(m.ended_at)<=(select at from horizon)-interval '30 days'
+    )
+    select
+      (select count(*)::int from due) as pairs,
+      (select count(*)::int from harmonious_community_records
+        where community_id=$1 and kind='discussion' and content->>'comparisonId' in (select id from due)) as messages,
+      (select count(*)::int from harmonious_community_events
+        where community_id=$1 and comparison_id in (select id from due)) as alerts,
+      (select count(*)::int from harmonious_community_mutes
+        where community_id=$1 and comparison_id in (select id from due)) as mutes,
+      (select count(*)::int from harmonious_community_invitations
+        where community_id=$1 and expires_at<=at-interval '30 days') as invitations,
+      (select count(*)::int from harmonious_community_audit
+        where community_id=$1 and action<>'create' and created_at<=at-interval '90 days') as actions
+    from horizon`,[communityId,days]);
+  return counts;
+}
+
 try{
   const before=await store.snapshot();
   const {communityId}=await command(owner,'create',{name:'Oak Street',purpose:'Test community',requestId:crypto.randomUUID()});
@@ -127,12 +159,36 @@ try{
   });
   const thread=await ask(b,mine,original,'Private question');
   const notice=(await alerts(a)).items[0].id;
+  assert.equal(await ask(a,original,mine,'Question in return'),thread);
+  // A closed exchange can remain in storage after it vanishes from both
+  // participants’ views. Verify the storage boundary, including both authors.
+  const storedAuthors=async()=>new Set((await db.query(`
+    select membership_id from public.harmonious_community_records
+    where community_id=$1 and kind='discussion' and content->>'comparisonId'=$2
+  `,[communityId,thread])).rows.map(r=>r.membership_id));
+  const both=new Set([a.membershipId,b.membershipId]);
+  assert.deepEqual(await storedAuthors(),both);
   await post(a,'activity/mute',{comparisonId:thread,muted:true});
   await open(guest,b.membershipId,404);
   assert.deepEqual(await list(guest),{groups:[]});
+  assert.equal((await projectedCounts(communityId,365)).pairs,0,'No expiry for an active pair.');
   await command(owner,'remove',{...scope(a),targetId:b.membershipId,targetRevision:1});
+  assert.deepEqual(await projectedCounts(communityId,29),{pairs:0,messages:0,alerts:0,mutes:0,invitations:0,actions:0});
+  const month=await projectedCounts(communityId,31);
+  assert.equal(month.pairs,1);
+  assert.equal(month.messages,2);
+  assert(month.alerts>0&&month.mutes>0);
+  assert.equal(month.invitations,0,'Time runs from the code’s expiry, not its issue date.');
+  assert.equal((await projectedCounts(communityId,38)).invitations,2);
+  assert.equal((await projectedCounts(communityId,89)).actions,0);
+  const later=await projectedCounts(communityId,91);
+  const actions=(await db.query('select action from harmonious_community_audit where community_id=$1',[communityId])).rows;
+  assert(actions.some(r=>r.action==='create')&&later.actions>0);
+  assert.equal(later.actions,actions.filter(r=>r.action!=='create').length);
   await read(b,404);
   await post(a,'activity/open',{id:notice},404);
+  without(await read(a),thread,'Private question','Question in return');
+  assert.deepEqual(await storedAuthors(),both);
   const [group]=(await list(guest)).groups;
   assert.equal(group.membershipId,b.membershipId);
   assert.equal(group.mapCount,7);
@@ -178,7 +234,7 @@ try{
     [['action',1,'Another answer'],['philosophy',4,'My principle']]);
   assert.deepEqual(map('Submitted answers').nodes.map(n=>n.summary),['','']);
   assert.deepEqual(retained.definitions,[{title:'My definition',body:'Private meaning'}]);
-  without(retained,thread,'Private question',mine.nodeId,a.membershipId,c.membershipId,'citation.example.test',original.mapId,owner.email);
+  without(retained,thread,'Private question','Question in return',mine.nodeId,a.membershipId,c.membershipId,'citation.example.test',original.mapId,owner.email);
   const fresh=await join(a,guest);
   assert.notEqual(fresh.membershipId,b.membershipId);
   without(await read(fresh),mine.mapId,thread,'Only in my draft','Private question','My neighborhood');
@@ -186,7 +242,17 @@ try{
   await erase(guest,{...group,membershipId:fresh.membershipId},404);
   await assert.rejects(db.query('select public.harmonious_community_erase_work($1,$2,false)',[communityId,b.membershipId]),
     e=>e.code==='42501');
+  assert.deepEqual(await storedAuthors(),both,'Unconfirmed, stale and unauthorized requests must preserve both authors.');
   assert.deepEqual(await erase(guest,group),{ok:true});
+  assert.equal((await storedAuthors()).size,0);
+  const erased=await projectedCounts(communityId,91);
+  for(const key of ['pairs','messages','alerts','mutes'])assert.equal(erased[key],0);
+  assert.equal((await db.query(`select id from harmonious_community_records
+    where community_id=$1 and kind='comparison_thread' and id=$2`,[communityId,thread])).rows.length,0);
+  assert.equal((await db.query(`select id from harmonious_community_memberships
+    where id=$1 and account_id=$2 and ended_at is not null`,[b.membershipId,guest.id])).rows.length,1);
+  assert.equal((await db.query(`select id from harmonious_community_audit
+    where actor_id=$1 and community_id=$2 and action='delete-retained'`,[guest.id,communityId])).rows.length,1);
   await erase(guest,group,404);
   await open(guest,b.membershipId,404);
   assert.deepEqual(await list(guest),{groups:[]});

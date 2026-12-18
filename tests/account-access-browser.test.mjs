@@ -80,6 +80,9 @@ try{
   assert.match(await dialog.innerText(),/email provider/i);
   assert.match(await dialog.innerText(),/until .*access expires/i);
   assert.match(await dialog.innerText(),/downloaded copies/i);
+  await dialog.locator('#account-data summary').press('Enter');
+  assert.match(await dialog.locator('#account-data').innerText(),/private record.*Independent copies/);
+  assert.match(await dialog.innerText(),/Account closure isn’t available in the app yet/);
   await page.keyboard.press('Escape');await checkClosed();
   assert.deepEqual(writes,[]);
 
