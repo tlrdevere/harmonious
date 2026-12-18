@@ -2,7 +2,7 @@
 
 December 18, 2026 (New York) · `feature/post-roadmap-readiness` from Phase 8 `10baec7` · [Work plan](next-work-plan.md#return-after-the-roadmap) · [Deployment history](deployment-status.md)
 
-**Keep the current beta running. Hold the upgrade and community invitations.** Worker 74 serves the verified Worker 73 code. Public checks passed. The owner confirmed the custom domain and disabled automatic production builds. Hold pushes and merges pending [review of existing jobs and preview triggers](#live-worker-and-public-routes). The promotion helper rejects version 74, and 18 database migrations are pending. There is no verified live recovery point. No spending, production write, real invitation, export of member data, backup activation or change to `main` occurred.
+**Keep the current beta running. Hold the upgrade and community invitations.** Worker 74 serves the verified Worker 73 code. Public checks passed. The owner confirmed the custom domain and disabled automatic production and preview builds. Hold pushes and merges pending [review of outstanding jobs](#live-worker-and-public-routes). The promotion helper rejects version 74, and 18 database migrations are pending. There is no verified live recovery point. No spending, production write, real invitation, export of member data, backup activation or change to `main` occurred.
 
 ## 1. Simultaneous community saves
 
@@ -61,11 +61,15 @@ The fresh read-only check at `b5379d7` found Worker 74 still active at 100% and 
 
 **Offline release checks.** Both candidate bundles reproduced their recorded digests. With network calls replaced by fixtures, check, deploy and fallback each rejected the 40-file candidate before any provider call. In a separate simulation using the reviewed 22-file tree, all three rejected the observed untagged Worker 74 ID before any write. The release code and reviewed migration tree were unchanged.
 
-**December 18 · Preview builds enabled.** The owner’s **Previews Base** screenshot shows **Builds for Preview branches** on. Cloudflare explicitly warns that builds will run with Preview URLs disabled. The configuration uses `npm run build` and `npx wrangler preview` from `/`, with `*` in the include paths. A matching push could consume build minutes. This is separate from the production deploy command. The screenshot shows no build history.
+**December 18 · Initial preview settings.** The owner’s **Previews Base** screenshot showed **Builds for Preview branches** on. Cloudflare explicitly warns that builds will run with Preview URLs disabled. The configuration uses `npm run build` and `npx wrangler preview` from `/`, with `*` in the include paths. A matching push could consume build minutes. This is separate from the production deploy command. The screenshot shows no build history.
+
+**December 18, 15:01 UTC · Preview builds paused.** The owner confirmed turning off **Builds for Preview branches**. The earlier screenshot already showed Preview URLs disabled. The Worker subdomain API independently confirmed `previews_enabled: false`. This flag controls URLs only. Both build switches are owner-confirmed. Cloudflare denied reads of build configuration and triggers (403) and history (401).
+
+The recheck at `33fe846` found the same deployment and latest upload, 100% of traffic on Worker 74 and the expected module digest, runtime, origin and binding types. All six signed-out checks passed. No build or deployment was triggered by this check.
 
 **Still open before a push or merge**
 
-- Confirm **Previews Base → Builds for Preview branches** is **off** after refresh. Keep **Production → Disable builds** **on** and leave Preview URLs disabled. Check for queued or running jobs separately. Do not push a test commit.
+- Check queued or running jobs before pushing. A pause on new builds cannot establish whether earlier jobs have finished. Do not push a test commit.
 - The [custom-domain list](https://developers.cloudflare.com/api/workers/domains/methods/list/) returned HTTP 403. The dashboard confirmation covers the apex mapping. The certificate configuration, `www` rule and former hostname still need independent review before release.
 - Both `main` and this candidate reject the untagged live version in the promotion helper. The candidate additionally stops **before any provider request** on the 22-to-40 migration mismatch, even in check mode. Keep both protections. Review a narrowly pinned transition from the verified version and digest, with the explicit owner designation and regression tests for other dashboard versions. Do not grant moderation implicitly or accept arbitrary dashboard changes.
 - Recheck both providers immediately before a separately approved release. Verify protected GitHub environment settings, hosted Auth redirects and email delivery, maintenance controls and recovery. No authenticated walkthrough, release workflow, message, export or backup ran against the live beta.
