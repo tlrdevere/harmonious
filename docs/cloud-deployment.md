@@ -1,5 +1,7 @@
 # Release the beta from GitHub
 
+**Upgrade on hold.** Check the [current release assessment](post-roadmap-readiness.md#release-sequence) first. The migration guard still covers the 22-file beta. Verify the active Worker and the latest upload before merging or publishing.
+
 The owner can run [Deploy beta](https://github.com/tlrdevere/harmonious/actions/workflows/deploy-beta.yml) from any device once the reviewed workflow reaches `main`. Only manual **deploy** and **fallback** operations change traffic. Before merging, verify that no separate Cloudflare build trigger can deploy automatically. Read the [Phase 4 release assessment](phase-4-release-readiness.md) before attempting an upgrade.
 
 ## One-time setup

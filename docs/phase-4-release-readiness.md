@@ -1,5 +1,7 @@
 # Phase 4F · Release decision for projectharmonious.app
 
+**Historical review.** The [December 18 assessment](post-roadmap-readiness.md#release-sequence) supersedes the nine-file upgrade procedure below. The post-roadmap branch now has **18** pending migrations. The release remains on hold.
+
 December 17, 2026, New York · Worker `1993b77` and service permissions `48152f5` on `feature/phase-4-public-readiness` · Initial assessment at `49ac685` · [Last recorded application release](deployment-status.md) at `e0c9edb`.
 
 **Keep the existing beta running. Hold the software upgrade.** The address works for the owner. Moving the site to the new address kept the existing application and database. The improvements below are still in development.

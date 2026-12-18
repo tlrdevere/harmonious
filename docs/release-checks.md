@@ -8,6 +8,12 @@ node scripts/verify.mjs
 
 The runner uses installed runtimes directly; npm is not needed to run it. It never installs dependencies, queries a vulnerability registry, applies a live migration, deploys, or pushes code. All account/browser/database checks use their existing disposable fixtures. No production Cloudflare or Supabase credentials are required.
 
+## Additional beta checks
+
+After the complete run, use `node scripts/check-release-readiness.mjs` on a clean checkout. It verifies the migration prefix, local Worker pair and fresh rebuild without accessing a service. Exit 2 reports pending migrations and blocks promotion. Exit 1 is a diagnostic error. Exit 0 cannot confirm a hosted release. See [current readiness](post-roadmap-readiness.md#reproduce-the-checks) for optional isolated exercises.
+
+The separate `node scripts/check-public-beta.mjs --public` command makes signed-out requests to the live public site and its www alias. Use it from an approved network. It checks routing and access boundaries without following redirects or starting sign-in. The full suite tests the checker offline.
+
 ## What runs
 
 1. Every `node tests/…` command registered in the package `test` script.

@@ -1,6 +1,14 @@
 # Deployment status
 
-Updated December 17, 2026 (America/New_York).
+Updated December 18, 2026 (America/New_York).
+
+## December 18 · Post-roadmap checks, upgrade on hold
+
+[Current release assessment and next steps](post-roadmap-readiness.md) · `feature/post-roadmap-readiness` from Phase 8 `10baec7`.
+
+Read-only Supabase metadata matched the first 22 migration names and SQL after normalization. Excess browser-role access to the facilitation audit counter remains on the beta. The local upgrade to 40 migrations includes the correction and preserved 226 fictional records. The release guard remains on the 22-file baseline.
+
+The workspace could not verify the public routes or the active Cloudflare version and build triggers. Verify these before any merge. Worker 73 remains the last documented application release. No production data, settings, schema, invitation or release changed. The owner deferred automatic deletion and administrative time limits. Backups and the separate testing site remain deferred. There is no verified recovery point for the live beta.
 
 ## December 17 · Beta preflight, no live changes
 

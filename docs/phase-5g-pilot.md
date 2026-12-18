@@ -1,5 +1,7 @@
 # Phase 5G · Oak Street pilot rehearsal
 
+**December 18 follow-up.** The [new rehearsal](post-roadmap-readiness.md#1-simultaneous-community-saves) improved independent private saves from four to eight first-request successes out of eight. The [retention decisions](retention-and-deletion.md) remain open. The original results below are the Phase 5 baseline.
+
 December 17, 2026 · `feature/phase-5-communities` · [Phase 5 plan](phase-5-communities.md) · [Release status](deployment-status.md)
 
 **Recommendation — keep real invitations on hold.** The fictional pilot worked from joining to leaving. The privacy checks passed, including the case where a private reply creates a shared node. Four of eight simultaneous saves in one community needed a second request. The live service still needs a separately approved upgrade and operational checks.

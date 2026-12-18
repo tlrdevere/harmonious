@@ -35,13 +35,13 @@ The [Phase 1 review](production-readiness.md) on `feature/phase-1-scalability` a
 
 ### Return after the roadmap
 
-**Owner decision · December 17.** Revisit these items after Phase 8, before a live community pilot or wider release. They do not block local work on Phases 6–8. Keep real invitations on hold.
+**December 18, 2026 · [After Phase 8](post-roadmap-readiness.md).** The three follow-ups have been reviewed on `feature/post-roadmap-readiness`. The live upgrade, real invitations and wider publication remain separate decisions.
 
-| Return to | What to check |
+| Follow-up | Result and next decision |
 | --- | --- |
-| [Community saves](phase-5g-pilot.md#what-needs-attention-before-invitations) | In a simultaneous burst, four of eight people needed to try again. Reduce conflicts between independent saves. Explain when the group is busy and give a clear retry action. Check for lost drafts, duplicate nodes, stale overwrites and changes to access. |
-| [Retention and deletion](phase-5f-safety.md#leaving-removal-and-rejoining) | Decide how long to keep former members’ work, closed conversations, invitation and moderation records. Confirm what happens to both sides of a conversation when one person deletes past work or closes an account. Explain provider retention and protect independent copies. |
-| [Phase 4 release readiness](phase-4-release-readiness.md#progress-on-the-five-steps) and [pilot decision](phase-5g-pilot.md#release-decision) | Recheck the live version, automatic deployments, database changes, permissions, maintenance and fallback, monitoring, email, real devices, moderation and recovery risk. Decide separately on the beta upgrade, a small invited group and wider publication. |
+| [Community saves](post-roadmap-readiness.md#1-simultaneous-community-saves) | In two local runs, all eight independent private creations and edits succeeded on the first request, up from four. The app keeps drafts available for retry when busy. Shared and dependent writes still need stricter checks. Verify on the host before expanding. |
+| [Retention and deletion](retention-and-deletion.md) | Confirmed deletion removes both sides of the related conversations and preserves independent copies. The owner left automatic deletion and administrative time limits undecided. Verify provider retention and agree on disclosures before a community pilot. |
+| [Beta release](post-roadmap-readiness.md#release-sequence) | The beta has 22 migrations. All 18 additions passed a local upgrade rehearsal. Verify Cloudflare’s active version, latest upload and deployment triggers before a merge. Resolve permissions, maintenance, recovery, monitoring, hosted email, mobile and moderation checks before launch. |
 
 The one-time backup, ongoing backup activation and separate testing site remain deferred. Revisit the risk of having no verified recovery point before any live changes. These notes authorize no purchases, exports, invitations or deployments.
 
@@ -173,7 +173,7 @@ All 141 local release checks and six preview cases passed. The [verification rec
 
 All 143 local release checks and six desktop and phone preview cases passed. The [verification record](phase-5g-pilot.md#verification) includes the additional database and rollback tests.
 
-**Deferred until [after the roadmap](#return-after-the-roadmap).** Keep community access and reports off by default. Address simultaneous saves, retention and release readiness before inviting people.
+**[Follow-up after the roadmap](#return-after-the-roadmap).** Keep community access and reports off by default while release and retention decisions remain open.
 
 ### Phase 6 — Questionnaires and Compass feedback
 
@@ -209,7 +209,7 @@ Explore maps keeps titles first and can group visible results by owner. The [pho
 
 **December 17 · Phase 8 development checks complete.** All 165 local release checks, the [offline group example](https://github.com/tlrdevere/harmonious/raw/8221448b0ac51fbb4948a6b46c9afaed6d5dcfe5/docs/phase-8/Harmonious-consensus.html) and six standard previews passed. No change was made to the live beta.
 
-**Next after Phase 8.** Revisit [independent community saves, retention and release readiness](#return-after-the-roadmap) in that order. Use the [reading exercise](user-testing-checklist.md#phase-8--reading-a-group-result) to check the matching defaults with people. Keep activation, real invitations and wider publication separate.
+**After Phase 8.** See [independent community saves, retention and release readiness](#return-after-the-roadmap) for the December 18 results. Use the [reading exercise](user-testing-checklist.md#phase-8--reading-a-group-result) to check the matching defaults with people. Keep activation, real invitations and wider publication separate.
 
 ### Consensus pods as a view
 

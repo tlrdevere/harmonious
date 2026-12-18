@@ -1,6 +1,6 @@
 # Backups and production readiness
 
-**Historical Phase 1 review.** Use the [Phase 4 release assessment](phase-4-release-readiness.md) for the current eight migrations, safety requirements and release order. The fallback tested below ignores member blocks.
+**Historical Phase 1 review.** Use the [post-roadmap assessment](post-roadmap-readiness.md) for the current migration inventory, safety requirements and release order. The fallback tested below ignores member blocks.
 
 December 15, 2026 · `feature/phase-1-scalability` · implementation `724a2a8` · includes `main` at `87b3129`.
 
