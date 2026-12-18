@@ -30,7 +30,7 @@ export class AccountWorkspace{
   constructor(controller){
     this.controller=controller;this.actor=null;this.baseline=new Map();this.revisions={};this.ownedKeys=[];this.timer=null;this.draftTimer=null;this.saving=false;this.blocked=false;this.loading=false;
     this.authIntent='signin';this.authEpoch=0;this.pendingCode=null;this.codeCooldowns=new Map();this.verifyCooldowns=new Map();this.sending=false;this.verifying=false;
-    this.community=null;this.spaces=new WorkspaceSpaces(this);
+    this.community=null;this.communityBusy=false;this.spaces=new WorkspaceSpaces(this);
     this.mount();this.install();this.facilitator=new FacilitatorUI(this);this.activity=new ActivityUI(this);
   }
   mount(){
@@ -491,6 +491,12 @@ export class AccountWorkspace{
   status(message=null){
     if(this.spaces?.leaving)return;
     const c=this.controller;c.mapHistory?.refresh();accountText('save-workspace',this.blocked?'Retry save':'Save now');
+    const busy=this.blocked&&this.communityBusy;
+    if(this.spaces?.saveRetry){
+      this.spaces.saveRetry.hidden=!busy||c.editor.hasChildDraft?.();
+      this.spaces.saveRetry.disabled=this.saving||this.loading;
+    }
+    if(busy&&!this.saving&&!message)message='Community busy · Changes not saved yet';
     accountUI('storage-status').dataset.state=c.workspaceDirty?'dirty':'saved';
     const text=message||(!this.actor?'Sign in to open your maps':this.saving?'Saving…':this.blocked?'Save needs attention':c.workspaceDirty?'Changes waiting to save':c.editor.hasChildDraft?.()?'Child node draft · Add child node to save':c.editor.hasDraft()?'Node changes waiting to save':c.discussion?.dirty?(this.community?'Unsaved conversation draft':'Conversation draft · Add to map to save'):c.argument?.dirty?'Argument draft - Save the form':c.comparisonDirty?'Comparison draft · Record to save':'All changes saved');
     accountText('storage-status',text);
@@ -502,7 +508,10 @@ export class AccountWorkspace{
     const c=this.controller;if(!this.actor||!c.ready||this.loading||this.spaces?.leaving)return;if(this.saving){this.schedule();return;}
     clearTimeout(this.timer);if(flush&&!c.editor.flushDraft())return;c.captureActive();
     const records=ownedAccountRecords(c.workspace,this.actor.id,this.ownedKeys),changes=accountChanges(records,this.baseline,this.revisions);
-    if(!changes.length){c.workspaceDirty=false;this.status();return;}
+    if(!changes.length){
+      if(this.communityBusy){this.communityBusy=false;this.blocked=false;c.message();}
+      c.workspaceDirty=false;this.status();return;
+    }
     // A Philosophy attachment changes what readers see on a map. Bind
     // both records to the exact audience reviewed in this tab, even when
     // none of the map's own node text changed.
@@ -518,8 +527,14 @@ export class AccountWorkspace{
       this.saveRequest=this.request('/api/workspace',{changes},'PUT');
       const result=await this.saveRequest;this.revisions={...this.revisions,...result.revisions};if(result.facilitationHistory)c.workspace.facilitationHistory=result.facilitationHistory;
       for(const r of changes){const key=accountKey(r.kind,r.id);this.baseline.set(key,accountClone(r.value));if(!this.ownedKeys.includes(key))this.ownedKeys.push(key);}
-      this.blocked=false;c.workspaceDirty=accountChanges(ownedAccountRecords(c.workspace,this.actor.id,this.ownedKeys),this.baseline,this.revisions).length>0;c.message();this.activity?.refresh({force:true});
-    }catch(error){if(this.spaces?.leaving)return;this.blocked=true;c.workspaceDirty=true;c.message(this.community?'Your changes are still in this space. '+error.message:`${error.message} Download a backup to keep your current work.${error.status===401?' Sign in again in a new tab, then retry this save.':''}`);}
+      this.blocked=false;this.communityBusy=false;c.workspaceDirty=accountChanges(ownedAccountRecords(c.workspace,this.actor.id,this.ownedKeys),this.baseline,this.revisions).length>0;c.message();this.activity?.refresh({force:true});
+    }catch(error){
+      if(this.spaces?.leaving)return;
+      this.blocked=true;c.workspaceDirty=true;
+      this.communityBusy=!!this.community&&error.code==='community_busy';
+      if(this.communityBusy)c.message('Your changes are still in this tab. Retry the save before leaving.');
+      else c.message(this.community?'Your changes are still in this space. '+error.message:`${error.message} Download a backup to keep your current work.${error.status===401?' Sign in again in a new tab, then retry this save.':''}`);
+    }
     finally{this.saveRequest=null;this.saving=false;if(this.spaces?.leaving)return;accountUI('save-workspace').disabled=false;this.status();if(c.workspaceDirty&&!this.blocked)this.schedule();}
   }
   // A reviewed choice stays staged until the whole account batch is acknowledged. The

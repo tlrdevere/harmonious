@@ -125,6 +125,18 @@ async function draft(page,wording){
 const saved=page=>page.waitForFunction(()=>document.getElementById('storage-status')?.textContent==='All changes saved');
 const saving=(page,group)=>page.waitForResponse(response=>response.request().method()==='PUT'&&
   new URL(response.url()).pathname==='/api/communities/'+group.id+'/workspace');
+// The read before submit carries scope in its query. Fail just the write,
+// then let every retry use the Worker and current database permissions.
+async function busyMap(page,group){
+  await page.route(env.APP_ORIGIN+'/api/communities/'+group.id+'/workspace',route=>{
+    assert.equal(route.request().method(),'PUT');
+    return route.fulfill({status:409,json:{code:'community_busy',error:'Community busy.'}});
+  },{times:1});
+  const submit=page.locator('#community-map-save');
+  await activate(submit);
+  await submit.filter({hasText:'Retry save'}).waitFor();
+  await fits(page);
+}
 async function create(page,group,{copy=false,name=title}={}){
   if(copy)await activate(button(cards(page),'Copy map'));
   else await activate(button(page,'Create map'));
@@ -354,6 +366,7 @@ try{
   const stale=b.locator('#community-map-dialog');
   await stale.waitFor();
   assert.equal(await b.locator('#community-map-name').inputValue(),title+' (copy)');
+  await busyMap(b,oak);
   await activate(button(source,'Open map'));
   await activate(a.locator('#map-settings'));
   const updated='My worldview for Oak Street';
@@ -366,6 +379,8 @@ try{
   await cards(a).filter({hasText:updated}).waitFor();
   await activate(b.locator('#community-map-save'));
   await stale.locator('[role=status]').filter({hasText:/map changed or is no longer available/i}).waitFor();
+  assert.equal(await b.locator('#community-map-save').innerText(),'Create copy');
+  assert.equal(await b.locator('#community-map-name').inputValue(),title+' (copy)');
   assert(!calls.some(c=>c.page===b&&c.method==='PUT'));
   await activate(button(stale,'Close'));
   await cards(b).filter({hasText:updated}).waitFor();
@@ -423,7 +438,18 @@ try{
   // Even an unfinished form must not suppress an access check.
   await outline(b);
   await draft(b,'A draft left open when access changes');
+  const denied=await signedIn(guest,320,640,'space='+oak.id+'&library=maps');
+  await ready(denied,oak);
+  await activate(button(denied,'Create map'));
+  const unsaved='Do not save outside Oak Street';
+  await denied.locator('#community-map-name').fill(unsaved);
+  await busyMap(denied,oak);
   await oak.remove();
+  await activate(denied.locator('#community-map-save'));
+  await denied.locator('#workspace-unavailable').waitFor();
+  assert(!calls.some(c=>c.page===denied&&c.method==='PUT'));
+  assert(!(await denied.locator('body').innerText()).includes(unsaved));
+  await denied.close();
   await b.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await b.locator('#workspace-unavailable').waitFor();
   assert(!(await b.locator('body').innerText()).includes(oak.idea));

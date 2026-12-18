@@ -567,10 +567,15 @@ export class QuestionnaireUI{
     }catch(error){
       // A dropped response can follow a successful write. Keep the form and
       // the previous attempt so the next save checks what reached the map.
-      if(this.session===s)this.alert.textContent=
-        error.code==='WORKSPACE_UNREACHABLE'&&['draft','submit','add','answer'].includes(intent[0])
-          ?'We couldn’t confirm the save. Your answers are still here. Check your connection and try again.'
-          :error.message;
+      if(this.session===s){
+        if(error.code==='community_busy'){
+          const label=trigger?.tagName==='BUTTON'&&this.actions.contains(trigger)&&trigger.textContent;
+          this.alert.textContent='This community is busy. Your changes are still here. '+
+            (label?'Choose “'+label+'” again to retry.':'Wait a moment and try saving again.');
+        }else if(error.code==='WORKSPACE_UNREACHABLE'&&['draft','submit','add','answer'].includes(intent[0])){
+          this.alert.textContent='We couldn’t confirm the save. Your answers are still here. Check your connection and try again.';
+        }else this.alert.textContent=error.message;
+      }
     }
     finally{
       s.busy=false;this.dialog.removeAttribute('aria-busy');

@@ -57,7 +57,7 @@ function communityPanel(account,id,title){
   dialog.onclose=()=>dialog.remove();
   const current=()=>dialog.open&&communityCurrent(account,space);
   const notify=message=>{status.textContent=message;status.focus();status.scrollIntoView({block:'nearest'});};
-  const run=async action=>{
+  const run=async(action,submit)=>{
     if(busy||!current())return;
     busy=close.disabled=true;dialog.setAttribute('aria-busy','true');
     status.textContent='Checking…';
@@ -68,6 +68,10 @@ function communityPanel(account,id,title){
       if(!current())dialog.close();
     }catch(error){
       if(!current())dialog.close();
+      else if(submit&&error.code==='community_busy'){
+        submit.textContent='Retry save';
+        notify('This community is busy. Your changes are still here. Wait a moment, then choose Retry save.');
+      }
       else notify(error.message||'Couldn’t confirm this change. Check your connection and try again.');
     }finally{
       busy=close.disabled=false;dialog.removeAttribute('aria-busy');
@@ -125,6 +129,11 @@ export function communityMapDialog(account,rename=false,{type='personal',fromMap
   if(!questionnaire)form.append(kindLabel,kind);
   const save=communityEl('button',questionnaire?'Start questionnaire':rename?'Save name':source?'Create copy':'Create map','primary');
   save.id='community-map-save';save.type='submit';
+  const actionName=save.textContent;
+  form.addEventListener('input',()=>{
+    if(save.textContent===actionName)return;
+    save.textContent=actionName;panel.status.textContent='';
+  });
   if(rename&&!draft){
     const share=communityShareAction(account,source,{panel});
     context.append(share);
@@ -136,6 +145,7 @@ export function communityMapDialog(account,rename=false,{type='personal',fromMap
   let pending=null;
   form.onsubmit=event=>{
     event.preventDefault();
+    save.textContent=actionName;
     const label=startOnMapId?source.name:name.value.trim(),mapType=questionnaire?'personal':kind.value;
     if(!label){name.setCustomValidity('Enter a map name.');name.reportValidity();return;}
     run(async()=>{
@@ -184,7 +194,7 @@ export function communityMapDialog(account,rename=false,{type='personal',fromMap
       if(!current())return;
       dialog.close();
       if(c.library.openMap(mapId)!==false&&questionnaire)c.questionnaire.open(mapId);
-    });
+    },save);
   };
   name.addEventListener('input',()=>name.setCustomValidity(''));
   open();if(!startOnMapId){name.focus();if(source)name.select();}

@@ -1,6 +1,6 @@
 // The Phase 5 pilot. One continuous set of fictional identities and one
 // disposable database. Simulate signed-in identities, the HTTP transport
-// and one busy save. Use the controls for every invitation and workspace action.
+// and busy saves. Use the controls for every invitation and workspace action.
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {clientAssets} from '../scripts/client-assets.mjs';
@@ -147,32 +147,39 @@ async function newMap(p,name){
   await p.locator('#outline-map').waitFor();
   return p.locator('#map-select').inputValue();
 }
-// Reproduce the retry ceiling observed in rehearse-community-retries.mjs.
-// Keep real reads and validation, but make the first PUT lose all four races.
-async function busySave(p,name){
-  const field=p.locator('#community-map-name'),save=p.locator('#community-map-save');
-  await field.fill(name);
+// Keep real authorization and validation. Make every commit attempt within
+// one request lose a race, regardless of the server's retry budget.
+async function forceBusy(p,control){
   const original=store.saveCommunityWorkspace,attempts=[];
   store.saveCommunityWorkspace=async(actor,scope,revision,changes)=>{
-    attempts.push(changes[0].id);
+    attempts.push(changes);
     throw Object.assign(Error('snapshot_changed'),{snapshotChanged:true});
   };
   const path='/api/communities/'+hash(p).get('space')+'/workspace';
   try{
-    await use(save);
-    const status=p.locator('#community-map-dialog [role=status]');
-    await status.filter({hasText:'before trying again'}).waitFor();
-    assert(await status.evaluate(el=>el===document.activeElement));
+    const response=p.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith(path));
+    await use(control);
+    assert.equal((await (await response).json()).code,'community_busy');
     assert.deepEqual(errors,[[path,409]]);
     errors.length=0;
     assert.equal(attempts.length,4);
-    assert.equal(new Set(attempts).size,1);
-    assert.equal(await field.inputValue(),name);
-    assert(await save.isEnabled());
-    await screen(p,'retry');
+    for(const attempt of attempts)assert.deepEqual(attempt.map(c=>c.id),attempts[0].map(c=>c.id));
+    return attempts[0];
   }finally{store.saveCommunityWorkspace=original;}
+}
+async function busySave(p,name){
+  const field=p.locator('#community-map-name'),save=p.locator('#community-map-save');
+  await field.fill(name);
+  const [attempt]=await forceBusy(p,save);
+  const status=p.locator('#community-map-dialog [role=status]');
+  await status.filter({hasText:'community is busy'}).waitFor();
+  assert(await status.evaluate(el=>el===document.activeElement));
+  assert.equal(await field.inputValue(),name);
+  assert(await save.isEnabled());
+  assert.equal(await save.innerText(),'Retry save');
+  await screen(p,'retry');
   const id=await newMap(p);
-  assert.equal(id,attempts[0]);
+  assert.equal(id,attempt.id);
   return id;
 }
 async function addMap(p,name,text,{busy=false}={}){
@@ -180,14 +187,21 @@ async function addMap(p,name,text,{busy=false}={}){
   const id=busy?await busySave(p,name):await newMap(p,name);
   await use(p.locator('#outline-map [data-outline-node="status"] [data-outline-action="add"]').first());
   await p.locator('#child-title').fill(text);
+  const attempted=await forceBusy(p,p.locator('#child-submit'));
+  const child=attempted.find(c=>c.kind==='map').value.nodes.find(n=>n.title===text);
+  const retry=p.locator('#community-retry-save');
+  await retry.waitFor();
+  assert.equal(await p.locator('#title').inputValue(),text);
+  await screen(p,'retry-node-'+p.viewportSize().width);
   const saved=p.waitForResponse(r=>r.request().method()==='PUT'&&r.url().endsWith('/workspace'));
-  await use(p.locator('#child-submit'));
+  await use(retry);
   assert((await saved).ok());
+  await retry.waitFor({state:'hidden'});
   await use(p.locator('.node-face-done'));
   await p.locator('#storage-status').filter({hasText:'All changes saved'}).waitFor();
   await reload(p);
   assert.equal(maps(p).filter(m=>m.name===name).length,1);
-  assert(maps(p).some(m=>m.id===id&&m.visibility==='private'&&m.nodes.some(n=>n.title===text)));
+  assert.deepEqual(maps(p).find(m=>m.id===id&&m.visibility==='private').nodes.filter(n=>n.title===text).map(n=>n.id),[child.id]);
   return id;
 }
 async function activity(p,body){
@@ -233,6 +247,10 @@ try{
   const item=sam.locator('fieldset').filter({has:sam.locator('#questionnaire-rating-4')});
   await use(item.locator('summary'));
   await item.locator('textarea').fill(note);
+  await forceBusy(sam,sam.locator('#questionnaire-submit'));
+  await sam.locator('#questionnaire-dialog [role=alert]').filter({hasText:'community is busy'}).waitFor();
+  assert.equal(await item.locator('textarea').inputValue(),note);
+  assert.equal(await sam.locator('#questionnaire-rating-4').inputValue(),'5');
   await use(sam.locator('#questionnaire-submit'));
   await sam.locator('#questionnaire-skipped').waitFor();
   await screen(sam,'private');
@@ -298,6 +316,12 @@ try{
   for(const word of ['Lee',oak,'Transformative Action'])assert(audience.includes(word));
   const send=button(panel(sam),'Send response and add shared node');
   await screen(sam,'reply',send);
+  const failed=await forceBusy(sam,send);
+  const warning=panel(sam).locator('[role=alert]').filter({hasText:'community is busy'});
+  await warning.waitFor();
+  assert((await warning.innerText()).includes('Send response and add shared node'));
+  assert.equal(await panel(sam).locator('#interaction-new-title').inputValue(),idea);
+  assert.equal(await panel(sam).locator('#interaction-comment').inputValue(),reply);
   await use(send);
   await button(panel(sam),'Edit').first().waitFor();
   await activity(lee,reply);
@@ -305,6 +329,10 @@ try{
   await reload(lee);
   await panel(lee).getByText(reply,{exact:true}).first().waitFor();
   const added=maps(lee).find(m=>m.id===shared.id).nodes.find(n=>n.title===idea);
+  assert.deepEqual(maps(lee).find(m=>m.id===shared.id).nodes.filter(n=>n.title===idea).map(n=>n.id),
+    [failed.find(c=>c.kind==='map').value.nodes.find(n=>n.title===idea).id]);
+  assert.deepEqual(views.get(lee).workspace.discussions.filter(d=>d.body===reply).map(d=>d.id),
+    [failed.find(c=>c.kind==='discussion').id]);
   await press(panel(lee),'Show referenced node');
   await button(lee,'Back to conversation').waitFor();
   assert.equal(hash(lee).get('node'),added.id);
@@ -372,7 +400,7 @@ try{
   assert.deepEqual(maps(a).map(m=>m.id),[leeMap]);
   absent(views.get(a),note,idea,shared.id,copied,question,reply);
   assert.deepEqual(errors,[]);
-  console.log('Oak Street pilot passed for private entry, named sharing, Compass, a node conversation, independent copying, departure and old links.');
+  console.log('Oak Street pilot passed for busy saves, private entry, named sharing, Compass, a node conversation, independent copying, departure and old links.');
 }finally{
   await browser.close();
   await db.close();

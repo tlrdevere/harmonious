@@ -260,7 +260,9 @@ export class InteractionUI{
         if(!discussionSource(this.c.workspace,anchor)||[target.entryId,replyTo?.entryId].some(id=>id&&!d.allEntries().some(r=>r.id===id&&r.status==='active'))){
           box.replaceChildren(interactionEl('p','The original node or message is unavailable. Your draft is still here.','review-warning'));
         }
-        this.error(form,error.message);
+        this.error(form,error.code==='community_busy'
+          ?'This community is busy. Your draft is still here. Choose “'+submit.textContent+'” again to retry.'
+          :error.message);
       }finally{d.saving=false;d.host.inert=false;this.c.status();d.positionPopover();}
     };d.positionPopover();this.showPanel(true);
   }

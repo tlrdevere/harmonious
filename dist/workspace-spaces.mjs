@@ -75,6 +75,16 @@ export class WorkspaceSpaces{
     this.retry.textContent='Retry';this.retry.hidden=true;
     this.retry.onclick=()=>this.check();
     bar.append(label,this.select,this.notice,this.retry);
+    // The account menu is closed during editing and phone layouts hide
+    // the top bar status. Keep failed autosaves actionable in every view.
+    if(this.id){
+      this.saveRetry=document.createElement('button');
+      this.saveRetry.id='community-retry-save';this.saveRetry.type='button';
+      this.saveRetry.textContent='Community busy · Retry save';
+      this.saveRetry.hidden=true;
+      this.saveRetry.onclick=()=>this.a.save();
+      bar.append(this.saveRetry);
+    }
     document.getElementById('workspace-message').before(bar);
     document.addEventListener('visibilitychange',this.focus);
     window.addEventListener('focus',this.focus);

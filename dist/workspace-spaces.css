@@ -16,6 +16,8 @@
 #workspace-space:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
 #workspace-spaces [role=status] {min-width:0;font-size:.85rem}
 #workspace-spaces [role=status]:empty {display:none}
+#community-retry-save {min-height:44px;max-width:100%;white-space:normal;background:var(--accent-soft);color:var(--accent)}
+@media(max-width:650px){#community-retry-save {flex-basis:100%}}
 #workspace-label {display:block;color:var(--accent);font-size:.85rem;font-weight:650;overflow-wrap:anywhere;margin-bottom:6px}
 #workspace-switch-dialog {
   max-width:min(30rem,calc(100vw - 24px));padding:1.4rem;overflow-wrap:anywhere;
