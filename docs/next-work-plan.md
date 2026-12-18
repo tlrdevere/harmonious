@@ -5,8 +5,18 @@
 **Owner direction, December 18, 2026.** [Worker 75](deployment-status.md#worker-75-live-for-testing) is live on [projectharmonious.app](https://projectharmonious.app) for testing. Continue feature development and small, tested deployments. Marketing has not started. The live site already allows public signup, so preserve privacy, ownership and authorization on every release.
 
 1. Check sign-in, a private edit, reload and access with approved test accounts. The deployment verified signed-out access. The beta database is verified through migration 40.
-2. Branch from the released source at `13a64c0` for the next feature. Keep the Status Quo experiment separate. Preserve the release notes from `feature/post-roadmap-readiness` in the next reviewed update.
+2. Review the [first visit](#public-site-and-first-visit) on `feature/public-onboarding`, which includes the released source at `13a64c0` and the rollout notes at `bedcf3c`. Keep the Status Quo experiment separate.
 3. Follow the [testing release sequence](post-roadmap-readiness.md#release-sequence) for each change. Revisit backups, wider monitoring, device coverage and launch policies during development, well before marketing or general use.
+
+## Public site and first visit
+
+**December 18, 2026 · Private review.** The changes in `ca72849` on `feature/public-onboarding` are local. Worker 75 remains live. Use **public site** for Home, How it works, About and account entry, and **workspace** for maps, questionnaires, comparisons and conversations. The public footer links to the project's Substack. The [first-visit checklist](user-testing-checklist.md#public-site-and-workspace--first-visit) covers both logos, direct registration, the new About page and the **Get started** dialog.
+
+**Try it.** The U.S. worldview questionnaire comes first. Switch to Local participation from the dropdown or expand **Start from scratch** to see the Compass warning. An account is still required to answer. With fictional data, rate questions 4, 5, 6 and 9 on the U.S. pilot, save a draft, reload and submit. That gives enough answers for an estimated point with partial coverage. Check that the map stays private.
+
+**Local verification.** All 169 checks passed across runs. The full run passed 168 checks, then correctly rejected a fallback built before the tablet font adjustment. The earlier digest matched with just that CSS change reversed in memory. The fallback rehearsal, final build, account build test and release pair check passed together on the committed code. The six standalone examples passed. A separate fictional walkthrough in Chromium at 390 and 1,366 pixels covered registration, draft resumption, scoring, the private map, sign-out and return. About also worked with JavaScript disabled. Physical phones and hosted checks remain untested for this change.
+
+**Next decision.** Consider [temporary guest maps](guest-mapping-proposal.md) with a local Compass result and a printable outline. The proposal also covers an optional animated example, importance and suggestions tied to a specific disagreement. Showing real members to guests would require a new sharing decision. Keep existing audiences and scores unchanged. Revisit participation agreements later.
 
 ## Planning notes · December 16, 2026
 
