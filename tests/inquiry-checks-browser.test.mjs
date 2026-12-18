@@ -221,6 +221,20 @@ try{
   const reason=await send(a,'Send request',['assumption','change_mind']);
   await has(panel(a),'Underlying assumption','What would change your mind?');
   assert.equal(reason.interaction.version,8);
+  // A private comparison cannot solicit a response yet. It must display
+  // the audience and cannot imply that another person received a check.
+  await edit(store,alice,ws=>{ws.maps.find(m=>m.id===mine.mapId).visibility='private';});
+  await open(a,second);
+  await has(checkRow(a,second),'Only you can see this check');
+  assert(!(await checkRow(a,second).innerText()).includes('Waiting for a response'));
+  await click(a,'Check again');
+  await field(a).fill('A privately saved restatement');
+  const privateCheck=await send(a,'Save for myself',['understanding']);
+  await has(checkRow(a,privateCheck),'Only you can see this check');
+  assert(!(await workspace(bob)).discussions.some(r=>r.id===privateCheck.id));
+  await edit(store,alice,ws=>{ws.maps.find(m=>m.id===mine.mapId).visibility='shared';});
+  assert((await workspace(bob)).discussions.some(r=>r.id===privateCheck.id));
+
   // An open review must lose all its excerpts on loss of source access.
   await open(a,second);
   await has(checkRow(a,second),revised);
