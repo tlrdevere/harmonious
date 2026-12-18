@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 // Desktop and GitHub CI open the export from disk. Restricted cloud browsers
 // can run the same self-contained HTML, including reloads, over loopback.
 export async function openPortable(page, filename) {
-  if (!/^Harmonious-(radial|interactions-preview|discussion)\.html$/.test(filename)) {
+  if (!/^Harmonious-(radial|interactions-preview|discussion|consensus)\.html$/.test(filename)) {
     throw new Error('Unexpected standalone example');
   }
   const file = new URL('../review/' + filename, import.meta.url);

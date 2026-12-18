@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import {openPortable} from '../tests/open-portable.mjs';
+const {chromium}=await import(process.env.HARMONIOUS_PLAYWRIGHT?pathToFileURL(process.env.HARMONIOUS_PLAYWRIGHT).href:'playwright');
+const browser=await chromium.launch({channel:process.env.HARMONIOUS_BROWSER||'chromium'});
+try{
+  for(const width of [1280,320]){
+    const phone=width===320;
+    const context=await browser.newContext({viewport:{width,height:860},isMobile:phone,hasTouch:phone,reducedMotion:'reduce'});
+    const page=await context.newPage(),errors=[];
+    page.on('request',r=>{if(!r.isNavigationRequest())errors.push('Unexpected request '+r.url().slice(0,100));});
+    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+    page.setDefaultTimeout(5500);
+    await openPortable(page,'Harmonious-consensus.html');
+    await context.setOffline(true);
+    const dialog=page.locator('#consensus-dialog'),results=dialog.locator('#consensus-results');
+    const groups=results.locator('.consensus-group h3');
+    const run=()=>dialog.locator('#consensus-run').click();
+    const fit=async()=>assert(await dialog.evaluate(d=>[d,document.documentElement].every(e=>e.scrollWidth<=e.clientWidth+1)));
+    await groups.first().waitFor();
+    assert.match(await dialog.locator('header').innerText(),/Fictional maps/);
+    assert.deepEqual((await groups.allTextContents()).sort(),['Alex, Blair, and Casey','Casey, Devon, and Ellis']);
+    const first=await groups.first().boundingBox();
+    assert(first.y>=0&&first.y+first.height<=860,'A group should be visible on opening.');
+    const pair=results.locator('.consensus-pair').filter({hasText:'Casey'}).first();
+    await pair.locator('summary').click();
+    await pair.getByText('Casey · No rating',{exact:true}).waitFor();
+    await fit();
+    await dialog.locator('#consensus-mode').selectOption('exclusive');
+    assert.equal(await groups.count(),0);
+    await run();
+    assert.deepEqual((await groups.allTextContents()).sort(),['Alex and Blair','Devon and Ellis']);
+    await dialog.locator('#consensus-version').selectOption('us-pilot-v1');
+    await run();
+    assert.deepEqual(await groups.allTextContents(),['Alex and Blair']);
+    await dialog.locator('#consensus-threshold').selectOption('90');
+    await run();
+    assert.deepEqual(await groups.allTextContents(),['Alex, Blair, and Devon']);
+    assert.match(await results.innerText(),/9 of 10 shared ratings match/);
+    await fit();
+    const evidence=results.locator('.consensus-pair').first();
+    await evidence.locator('summary').click();
+    await evidence.getByRole('button',{name:/Open source answer/}).first().click();
+    await page.locator('#discover-workspace').waitFor();
+    const route=new URLSearchParams(new URL(page.url()).hash.slice(1));
+    assert(route.get('source')&&route.get('node'));
+    assert.deepEqual(errors,[]);
+    console.log(width+'px offline example passed for gaps, thresholds, questionnaire changes and source navigation.');
+    await context.close();
+  }
+}finally{await browser.close();}
