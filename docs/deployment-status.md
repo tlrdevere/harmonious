@@ -6,7 +6,9 @@ Updated December 18, 2026 (America/New_York).
 
 Read-only inspection from `feature/post-roadmap-readiness` at `7ebd688` found **Worker 74** serving 100% of traffic and also the latest upload. Deployment `eac85c21-72e8-4a97-84be-d7f2acf79dbc` activated version `eee8597c-ca5a-4d8b-85c0-ebd89723abb2` on December 16 at 23:20 UTC. The dashboard changed `APP_ORIGIN` to the canonical domain. The deployed module's SHA-256 exactly matches [Worker 73](#current-release--worker-73). Mixed client line endings explain the previous rebuild discrepancy. All six signed-out HTTPS checks passed, including both `www` redirects.
 
-**Before merging**, verify Cloudflare's build triggers and domain configuration in the dashboard. Both API reads returned 403. The [read-only check](release-checks.md#read-only-cloudflare-check) reports these gaps separately. The release helper still rejects version 74 because it lacks the workflow tag. No guard was relaxed.
+**December 18, 14:49 UTC follow-up at `6a3cfb5`.** The owner confirmed `projectharmonious.app` under Custom Domains and reported completing GitHub setup in Cloudflare. The read-only recheck showed the same deployment, latest upload and code. All six signed-out checks still passed. The API denied access to build settings, triggers, build history and the domain list.
+
+**Hold pushes and merges** until the repository connection and automatic build behavior are confirmed. A push could start a build outside the manual release workflow. The [read-only check](release-checks.md#read-only-cloudflare-check) reports the trigger and domain results separately. The release helper still rejects version 74 because it lacks the workflow tag. No guard was relaxed.
 
 All 191 compared database definitions matched the 22-migration baseline. Excess counter and service-role privileges remain, 18 migrations are pending, and there is no verified live recovery point. See [provider evidence and open decisions](post-roadmap-readiness.md#live-worker-and-public-routes). No deployment, hosted write, backup, invitation or purchase occurred.
 

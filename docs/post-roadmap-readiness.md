@@ -2,7 +2,7 @@
 
 December 18, 2026 (New York) · `feature/post-roadmap-readiness` from Phase 8 `10baec7` · [Work plan](next-work-plan.md#return-after-the-roadmap) · [Deployment history](deployment-status.md)
 
-**Keep the current beta running. Hold the upgrade and community invitations.** Worker 74 serves the verified Worker 73 code. Public checks passed. [Automatic builds and domain settings](#live-worker-and-public-routes) remain unverified, the promotion helper rejects version 74, and 18 database migrations are pending. There is no verified live recovery point. No spending, production write, real invitation, export of member data, backup activation or change to `main` occurred.
+**Keep the current beta running. Hold the upgrade and community invitations.** Worker 74 serves the verified Worker 73 code. Public checks passed. The owner confirmed the custom domain. [GitHub build settings](#live-worker-and-public-routes) still need review before a push. The promotion helper rejects version 74, and 18 database migrations are pending. There is no verified live recovery point. No spending, production write, real invitation, export of member data, backup activation or change to `main` occurred.
 
 ## 1. Simultaneous community saves
 
@@ -51,9 +51,12 @@ A fresh LF build of `e0c9edb` with esbuild 0.25.12 produced `9ecc32427e8b4cb3086
 
 **Old bookmarks remain a risk.** With network access disabled and fictional settings, the reconstructed module returned the shell and bootstrap on the old `workers.dev` hostname, then rejected session and workspace requests with 403. The same requests on the configured origin returned 200 and 401 respectively. A direct visit to the former hostname may look like a broken sign-in unless an upstream rule intervenes. Check the actual route from an approved network. Keep credentials and API calls on the canonical origin.
 
-**Still open before a merge**
+**December 18, 14:49 UTC follow-up.** The owner confirmed `projectharmonious.app` as a Custom Domain and reported setting up GitHub in Cloudflare. A fresh read-only check from `6a3cfb5` found the same deployment and newest upload, matching module and all six signed-out checks passing. Remote `main` and the feature branch remained at `87b3129` and `7ebd688` respectively. Cloudflare denied access to [build configuration](https://developers.cloudflare.com/api/builds/workers/methods/get/) and [triggers](https://developers.cloudflare.com/api/builds/triggers/methods/list/) (403) and to build history (401). A build could have started without producing a Worker version.
 
-- The [Workers Builds trigger list](https://developers.cloudflare.com/api/builds/triggers/methods/list/) using the Worker's system tag and the [custom-domain list](https://developers.cloudflare.com/api/workers/domains/methods/list/) both returned HTTP 403. The zone lookup returned no visible matching zone. In **Workers & Pages → harmonious-beta → Settings**, check **Build** for connected repositories, automatic deployments and branches, and **Domains & Routes** for the apex and former hostname. Verify the zone's certificate status and `www` redirect rule. Successful HTTPS requests establish current behavior only. Do not infer that triggers are absent.
+**Still open before a push or merge**
+
+- Check **Workers & Pages → harmonious-beta → Settings → Build** (or **Builds**) for a named repository or a Disconnect control. GitHub authorization alone does not establish a Worker connection. If linked, review the production branch, deploy command and preview triggers. [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) can publish independently of the owner-only GitHub workflow. Do not push a test commit or change settings to find out.
+- The [custom-domain list](https://developers.cloudflare.com/api/workers/domains/methods/list/) returned HTTP 403. The dashboard confirmation covers the apex mapping. The certificate configuration, `www` rule and former hostname still need independent review before release.
 - Both `main` and this candidate reject the untagged live version in the promotion helper. The candidate additionally stops **before any provider request** on the 22-to-40 migration mismatch, even in check mode. Keep both protections. Review a narrowly pinned transition from the verified version and digest, with the explicit owner designation and regression tests for other dashboard versions. Do not grant moderation implicitly or accept arbitrary dashboard changes.
 - Recheck both providers immediately before a separately approved release. Verify protected GitHub environment settings, hosted Auth redirects and email delivery, maintenance controls and recovery. No authenticated walkthrough, release workflow, message, export or backup ran against the live beta.
 
