@@ -3,10 +3,14 @@ function openPhaseSevenExample(controller,pair,actorLabel,actorSelect){
   const ws=controller.workspace,d=controller.discussion;
   const [alex,blair]=ws.maps.map(m=>m.ownerId);
   const node={type:'node',mapId:ws.maps[1].id,nodeId:'sample-blair-action'};
+  // Opening a file can generate the entire sample in one millisecond.
+  // Give each fictional turn a distinct time so checks read in order.
+  const started=Date.now()-15*60_000;
   function add(author,action,mode,options,body,{parent,replyTo,placement}={}){
     const target=parent?{type:'entry',entryId:parent.id}:node;
     const record=makeDiscussion(ws,{kind:'interaction',comparisonId:pair.id,action,body,target,
       interaction:{mode,options,...(replyTo?{replyTo:{entryId:replyTo.id,version:replyTo.version},placement}:{})}},author);
+    record.createdAt=record.updatedAt=new Date(started+ws.discussions.length*60_000).toISOString();
     ws.discussions.push(record);
     return record;
   }

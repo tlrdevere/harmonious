@@ -1,4 +1,4 @@
-// Phases 5E and 5G. Race independent PostgreSQL 17 sessions against disposable
+// Phases 5E, 5G and 7. Race independent PostgreSQL 17 sessions against disposable
 // fictional records. No hosted API, participant export or delivery service.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -10,6 +10,7 @@ import {makeDiscussion} from '../dist/discussion.mjs';
 import {counterpartUnlinkInput} from '../dist/counterparts.mjs';
 import {startComparisonThread} from '../dist/workspace.mjs';
 
+const understanding=process.argv.includes('--understanding');
 const group=randomUUID(),admit=(name,actor=randomUUID())=>({actor,id:randomUUID(),name});
 const alice=admit('Alice'),bob=admit('Bob'),third=admit('Lee'),people=[alice,bob,third];
 const args=p=>`'${p.actor}','${group}','${p.id}',1`;
@@ -32,6 +33,7 @@ function addNode(map,title){
 const result=await withRecoverySandbox(async({source:db})=>{
   const {version,race,schema}=await prepareCommunitySandbox(db);
   assert(schema.some(m=>m.name==='community_conversations'));
+  if(understanding)assert(schema.some(m=>m.name==='inquiry_checks'));
   await db.sql(`insert into auth.users(id) values ${people.map(p=>`('${p.actor}')`).join(',')};
     insert into public.harmonious_records(kind,id,owner_id,revision,content)
       select 'profile',id::text,id,1,jsonb_build_object('id',id,'name','Reader') from auth.users;
@@ -79,8 +81,10 @@ const result=await withRecoverySandbox(async({source:db})=>{
 
   // Two in-flight versions of one request must leave exactly one question
   // and one notification, even after a stale or repeated write.
-  const question=()=>makeDiscussion(ws,{comparisonId:thread.id,kind:'interaction',action:'request_reason',
-    target,body:'Why does this matter?',interaction:{mode:'inquiry',options:['reason']}},alice.id);
+  const question=()=>makeDiscussion(ws,{comparisonId:thread.id,kind:'interaction',target,
+    action:understanding?'request_explanation':'request_reason',
+    body:understanding?'You mean that only households need safe water.':'Why does this matter?',
+    interaction:{mode:'inquiry',options:[understanding?'understanding':'reason']}},alice.id);
   const inquiry=question(),request=message(inquiry,'inquiry');
   const post=save(alice,await view(alice),request);
   const writes=await race('same_question',lock,[post,post]);
@@ -91,8 +95,8 @@ const result=await withRecoverySandbox(async({source:db})=>{
   ws.discussions.push(inquiry);
   const cited=addNode(b,'Everyone needs access to a safe supply.');
   const reply=makeDiscussion(ws,{comparisonId:thread.id,kind:'interaction',action:'respond',
-    target:{type:'entry',entryId:inquiry.id},body:'Here is my reasoning.',
-    interaction:{mode:'inquiry',options:['answer'],reference:cited}},bob.id);
+    target:{type:'entry',entryId:inquiry.id},body:understanding?'I also mean schools and workplaces.':'Here is my reasoning.',
+    interaction:{mode:'inquiry',options:[understanding?'partly_accurate':'answer'],reference:cited}},bob.id);
   const answer=message(reply,'respond');
   const withNode=[row('map',b,2),row('idea',ws.ideas.at(-1))];
 
@@ -138,6 +142,13 @@ const result=await withRecoverySandbox(async({source:db})=>{
   assert.deepEqual(await replyState(),{mapRevision:3,nodes:1,ideas:1,replies:1,alerts:1,thirdPartyAlerts:0});
   assert.deepEqual(await counts(),[1,2,2]);
   assert.deepEqual((await alerts(alice)).map(e=>e.recordId),[reply.id]);
+  if(understanding){
+    const saved=pairRows(await view(alice)).find(r=>r.id===reply.id).value;
+    assert.equal(saved.interaction.version,8);
+    assert.equal(saved.interaction.options[0],'partly_accurate');
+    assert.equal(saved.sourceSnapshots[0].wording.body,inquiry.body);
+    assert.deepEqual(saved.interaction.reference.target,cited);
+  }
   const observer=await view(third);
   assert(observer.records.some(r=>r.id===b.id&&r.value.nodes.some(n=>n.id===cited.nodeId)));
   await assertHidden(third);
@@ -190,7 +201,7 @@ const result=await withRecoverySandbox(async({source:db})=>{
   await assertHidden(fresh);
   assert.deepEqual(await counts(),[1,4,4]);
   assert.equal(await db.sql('select deadlocks from pg_stat_database where datname=current_database();'),'0');
-  return {version,pairStarts:2,winningPairs:1,duplicateQuestions:0,duplicateEvents:0,invalidDeliveriesRolledBack:1,
+  return {version,...(understanding?{inquiryVersion:8}:{}),pairStarts:2,winningPairs:1,duplicateQuestions:0,duplicateEvents:0,invalidDeliveriesRolledBack:1,
     rejectedAfterWithdrawal:2,rejectedAfterBlock:2,partialReplies:0,repliesAfterRestoringAccess:1,
     rejectedAfterRemoval:2,unlinkedMissingSource:1,thirdPartyEvents:0,deadlocks:0};
 });

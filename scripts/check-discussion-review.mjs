@@ -35,8 +35,27 @@ try{
     page.once('dialog',d=>d.dismiss());
     await button('Argument').click();
     assert.equal(await page.locator('#interaction-comment').inputValue(),'A practice draft');
+    // Both people use the actual portable composer. Expand a long
+    // restatement and confirm that the reply is attributed to its owner.
+    const text='The meetings alternate between mornings and evenings. '.repeat(6).trim();
+    await page.locator('#interaction-comment').fill(text);
+    const action=name=>page.locator('.discussion-popover').getByRole('button',{name,exact:true});
+    await action('Send request').click();
+    await review.locator('li').nth(2).waitFor();
+    await actor.selectOption({label:'Blair'});
+    await action('Respond').click();
+    await page.locator('input[value="partly_accurate"]').check();
+    await page.locator('#interaction-comment').fill('Any daytime hour would work.');
+    await action('Send response').click();
+    await review.locator('li').nth(2).waitFor();
+    await actor.selectOption({label:'Alex'});
+    const latest=review.locator('li').last();
+    await latest.locator('summary').click();
+    assert((await latest.innerText()).includes(text));
+    assert.match(await latest.innerText(),/Blair · Partly accurate[\s\S]*Any daytime hour would work/);
+    await fit();
     assert.deepEqual(errors,[]);
-    console.log(width+'px offline example passed for actor switching, return navigation and draft cancellation.');
+    console.log(width+'px offline example passed for actor switching, corrections, return navigation and draft cancellation.');
     await context.close();
   }
 }finally{await browser.close();}
