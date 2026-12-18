@@ -2,7 +2,15 @@
 
 Updated December 18, 2026 (America/New_York).
 
-## December 18 · Post-roadmap checks, upgrade on hold
+## December 18 · Worker 74 verified, upgrade still on hold
+
+Read-only inspection from `feature/post-roadmap-readiness` at `7ebd688` found **Worker 74** serving 100% of traffic and also the latest upload. Deployment `eac85c21-72e8-4a97-84be-d7f2acf79dbc` activated version `eee8597c-ca5a-4d8b-85c0-ebd89723abb2` on December 16 at 23:20 UTC. The dashboard changed `APP_ORIGIN` to the canonical domain. The deployed module's SHA-256 exactly matches [Worker 73](#current-release--worker-73). Mixed client line endings explain the previous rebuild discrepancy. All six signed-out HTTPS checks passed, including both `www` redirects.
+
+**Before merging**, verify Cloudflare's build triggers and domain configuration in the dashboard. Both API reads returned 403. The [read-only check](release-checks.md#read-only-cloudflare-check) reports these gaps separately. The release helper still rejects version 74 because it lacks the workflow tag. No guard was relaxed.
+
+All 191 compared database definitions matched the 22-migration baseline. Excess counter and service-role privileges remain, 18 migrations are pending, and there is no verified live recovery point. See [provider evidence and open decisions](post-roadmap-readiness.md#live-worker-and-public-routes). No deployment, hosted write, backup, invitation or purchase occurred.
+
+## December 18 · Earlier post-roadmap checks
 
 [Current release assessment and next steps](post-roadmap-readiness.md) · `feature/post-roadmap-readiness` from Phase 8 `10baec7`.
 
@@ -10,7 +18,7 @@ All 165 local checks passed. The primary and strict fallback from `d81e18a` matc
 
 Read-only Supabase metadata matched the first 22 migration names and SQL after normalization. Excess browser-role access to the facilitation audit counter remains on the beta. The local upgrade to 40 migrations includes the correction and preserved 226 fictional records. The release guard remains on the 22-file baseline.
 
-The workspace could not verify the public routes or the active Cloudflare version and build triggers. Verify these before any merge. Worker 73 remains the last documented application release. No production data, settings, schema, invitation or release changed. The owner deferred automatic deletion and administrative time limits. Backups and the separate testing site remain deferred. There is no verified recovery point for the live beta.
+The initial review lacked Cloudflare and public access. The follow-up above establishes the live version and public routing. No production data, settings, schema, invitation or release changed. The owner deferred automatic deletion and administrative time limits. Backups and the separate testing site remain deferred. There is no verified recovery point for the live beta.
 
 ## December 17 · Beta preflight, no live changes
 

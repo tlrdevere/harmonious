@@ -14,6 +14,23 @@ After the complete run, use `node scripts/check-release-readiness.mjs` on a clea
 
 The separate `node scripts/check-public-beta.mjs --public` command makes signed-out requests to the live public site and its www alias. Use it from an approved network. It checks routing and access boundaries without following redirects or starting sign-in. The full suite tests the checker offline.
 
+### Read-only Cloudflare check
+
+With the dedicated read-only HTTP secret `CLOUDFLARE_API_TOKEN` scoped to `api.cloudflare.com`, run these separate commands in the configured Node 24 cloud workspace. Keep the secret out of builds, tests, public requests and command arguments.
+
+```sh
+node --use-env-proxy scripts/check-cloudflare-beta.mjs --read-only
+env -u CLOUDFLARE_API_TOKEN node --use-env-proxy scripts/check-public-beta.mjs --public
+```
+
+The [Worker diagnostic](../scripts/check-cloudflare-beta.mjs) requires one visible account. It uses GETs only and refuses redirects. It compares deployment, newest upload, runtime, binding names and types, origin and module bytes with the [December 16 baseline](post-roadmap-readiness.md#live-worker-and-public-routes). It checks the format of the organizer ID only. It also looks for the apex domain and lists Workers Builds triggers. Only the first command uses the secret. Its [offline tests](../tests/cloudflare-beta.test.mjs) use a fictional transport.
+
+- **Exit 0** means the scoped comparison matched, the apex mapping was visible and the trigger list was empty. External automation, TLS configuration, administrator identity, protected environment settings and database readiness require separate review.
+- **Exit 2** means a comparison failed or an additional read was incomplete. A 403 on a list leaves its contents unknown.
+- **Exit 1** means the required checks stopped, including ambiguous accounts, missing access, changed traffic or a newer upload. Reconcile the named stage before proceeding.
+
+None of these outcomes changes the promotion guard. Keep the owner-only workflow separate. Never paste provider responses, access headers or binding values into project notes.
+
 ## What runs
 
 1. Every `node tests/…` command registered in the package `test` script.
