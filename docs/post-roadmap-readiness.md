@@ -61,9 +61,11 @@ The fresh read-only check at `b5379d7` found Worker 74 still active at 100% and 
 
 **Offline release checks.** Both candidate bundles reproduced their recorded digests. With network calls replaced by fixtures, check, deploy and fallback each rejected the 40-file candidate before any provider call. In a separate simulation using the reviewed 22-file tree, all three rejected the observed untagged Worker 74 ID before any write. The release code and reviewed migration tree were unchanged.
 
+**December 18 · Preview builds enabled.** The owner’s **Previews Base** screenshot shows **Builds for Preview branches** on. Cloudflare explicitly warns that builds will run with Preview URLs disabled. The configuration uses `npm run build` and `npx wrangler preview` from `/`, with `*` in the include paths. A matching push could consume build minutes. This is separate from the production deploy command. The screenshot shows no build history.
+
 **Still open before a push or merge**
 
-- Check queued or running builds and review **Previews Base** for matching branches, build commands and any upload or deployment step. A new upload alone can affect later binding inheritance. Disabled preview URLs and unchanged traffic do not establish whether preview builds run. Do not push a test commit.
+- Confirm **Previews Base → Builds for Preview branches** is **off** after refresh. Keep **Production → Disable builds** **on** and leave Preview URLs disabled. Check for queued or running jobs separately. Do not push a test commit.
 - The [custom-domain list](https://developers.cloudflare.com/api/workers/domains/methods/list/) returned HTTP 403. The dashboard confirmation covers the apex mapping. The certificate configuration, `www` rule and former hostname still need independent review before release.
 - Both `main` and this candidate reject the untagged live version in the promotion helper. The candidate additionally stops **before any provider request** on the 22-to-40 migration mismatch, even in check mode. Keep both protections. Review a narrowly pinned transition from the verified version and digest, with the explicit owner designation and regression tests for other dashboard versions. Do not grant moderation implicitly or accept arbitrary dashboard changes.
 - Recheck both providers immediately before a separately approved release. Verify protected GitHub environment settings, hosted Auth redirects and email delivery, maintenance controls and recovery. No authenticated walkthrough, release workflow, message, export or backup ran against the live beta.

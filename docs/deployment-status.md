@@ -10,7 +10,7 @@ Read-only inspection from `feature/post-roadmap-readiness` at `7ebd688` found **
 
 **December 18, 14:52 UTC · Production builds disabled by the owner.** Cloudflare’s Production tab had shown automatic deployment from `main`. The owner confirmed switching on **Disable builds**. The follow-up from `b144b1f` found Worker 74 still serving 100% of traffic with no newer upload. All six public checks passed. The API still denied access to build settings and history, so the switch state comes from the owner.
 
-**Hold pushes and merges.** [Check pending builds and preview triggers](post-roadmap-readiness.md#live-worker-and-public-routes) before pushing. In separate offline checks, the missing release tag on Worker 74 and the migration mismatch each blocked promotion. Both guards remain intact.
+**Hold pushes and merges.** The [Previews Base screenshot](post-roadmap-readiness.md#live-worker-and-public-routes) shows that branch builds remain enabled even with Preview URLs disabled. Confirm the preview build switch is off and check for queued or running builds before pushing. In separate offline checks, the missing release tag on Worker 74 and the migration mismatch each blocked promotion. Both guards remain intact.
 
 All 191 compared database definitions matched the 22-migration baseline. Excess counter and service-role privileges remain, 18 migrations are pending, and there is no verified live recovery point. See [provider evidence and open decisions](post-roadmap-readiness.md#live-worker-and-public-routes). No deployment, hosted write, backup, invitation or purchase occurred.
 
