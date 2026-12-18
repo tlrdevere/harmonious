@@ -67,11 +67,20 @@ async function enter(page,version){
   await click(page,'home-questionnaire');
   const chooser=page.locator('#questionnaire-chooser');
   assert.equal(await page.locator('#home-explore').count(),0);
-  assert(await chooser.locator('#chooser-blank').isVisible());
+  assert(await chooser.locator('#chooser-scratch summary').isVisible());
+  assert(await chooser.locator('#chooser-continue').isVisible());
+  const switcher=chooser.getByRole('combobox',{name:'Choose another questionnaire'});
+  await switcher.selectOption(local);
   if(version===local){
+    assert.equal(await chooser.locator('#chooser-continue').count(),0);
+    assert.match(await chooser.locator('.chooser-description').innerText(),/without a Compass score/);
     await chooser.locator('#chooser-local-preview summary').press('Enter');
     assert.match(await chooser.innerText(),/local decisions/i);
     assert(await chooser.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }else{
+    await switcher.selectOption(pilot);
+    assert.equal(await chooser.locator('#chooser-local').count(),0);
+    assert.match(await chooser.locator('.chooser-description').innerText(),/political compass/);
   }
   await click(page,version===local?'chooser-local':'chooser-continue');
   await click(page,'account-intent-signin');

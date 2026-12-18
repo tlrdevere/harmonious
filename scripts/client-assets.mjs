@@ -7,12 +7,15 @@ export const clientFiles=['index.html','questionnaire-releases.mjs','questionnai
 export async function clientAssets({accounts=true}={}){
   await checkReleases();
   const assets={};
+  // Public pages belong to the hosted site. The downloadable map opens directly in the workspace.
+  const publicFile=name=>readFile(new URL('../dist/'+name,import.meta.url),'utf8');
+  const footer=accounts?await publicFile('public-footer.html'):'';
   for(const file of clientFiles){
     let body=await readFile(new URL('../dist/'+file,import.meta.url),'utf8');
     if(accounts&&file==='index.html'){
       const styles=['accounts.css','activity.css','design.css','home.css'];
       // Hide workspace controls even before the module graph finishes loading.
-      const gate='<main id="account-gate" class="account-gate"><p class="home-status" role="status">Opening Harmonious…</p><noscript>Turn on JavaScript to use Harmonious.</noscript></main>';
+      const gate='<main id="account-gate" class="account-gate"><p class="home-status" role="status">Opening Harmonious…</p><noscript>Turn on JavaScript to use Harmonious.</noscript>'+footer+'</main>';
       body=body.replace('<link rel="stylesheet" href="./design.css">',
         styles.map(name=>`<link rel="stylesheet" href="./${name}">`).join(''))
         .replace('</head>', '<link rel="manifest" href="/harmonious.webmanifest">'+
@@ -27,6 +30,8 @@ export async function clientAssets({accounts=true}={}){
   // Only the online account application has a stable launch origin.
   // Keep the portable files and the older Sites demo independent of it.
   if(accounts){
+    const about=(await publicFile('about.html')).replace('<!-- public footer -->',footer);
+    assets['/about']={body:about,type:'text/html; charset=utf-8'};
     assets['/harmonious.webmanifest']={
       body:await readFile(new URL('../dist/harmonious.webmanifest',import.meta.url),'utf8'),
       type:'application/manifest+json; charset=utf-8'

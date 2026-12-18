@@ -40,6 +40,20 @@ const styles=body=>[...body.matchAll(/<link rel="stylesheet" href="\.\/([^"]+)">
 assert(html.includes('<body class="accounts account-locked"><main id="account-gate"'));
 const portableAssets=await clientAssets({accounts:false}),standalone=portableAssets['/'].body;
 assert(!standalone.includes('account-locked'));
+const aboutResponse=await get('/about'),about=await aboutResponse.text();
+assert.equal(aboutResponse.status,200);
+assert.equal(aboutResponse.headers.get('content-type'),'text/html; charset=utf-8');
+assert(!about.includes('<script')&&!about.includes('<!-- public footer -->'));
+assert(!Object.hasOwn(portableAssets,'/about'));
+assert(!standalone.includes('site-footer'));
+for(const page of [html,about]){
+  assert.equal(page.match(/<footer class="site-footer">/g)?.length,1);
+  assert(page.includes('href="https://projectharmonious.substack.com/"'));
+}
+const aboutHead=await worker.fetch(new Request(origin+'/about',{method:'HEAD'}),{});
+assert.equal(aboutHead.status,200);
+assert.equal(aboutHead.body,null);
+assert.equal((await worker.fetch(new Request(origin+'/about',{method:'POST'}),{})).status,405);
 assert(!standalone.includes('rel="manifest"')&&!standalone.includes('apple-touch-icon'));
 assert(html.includes('<link rel="manifest" href="/harmonious.webmanifest">'));
 assert(html.includes('<link rel="apple-touch-icon" sizes="180x180" href="/harmonious-180.png">'));

@@ -1,5 +1,7 @@
 # Phase 3B · Homepage and shared design
 
+For the revised entrance, see the [public site and workspace checklist](user-testing-checklist.md#public-site-and-workspace--first-visit). The description below records the original design.
+
 December 15, 2026 · `feature/phase-3-design-discovery` · implementation `b661e15` and `689bd87` · local development
 
 The [Phase 3A homepage study](phase-3a-design.md) now leads into the account app. The original logo and **Think together. Act together.** appear above three separate lines. Each line describes one step from making a personal map to finding a change people can support. **How it works** introduces the three frames with expandable questions. The page uses no issue-specific artwork or sample participants.

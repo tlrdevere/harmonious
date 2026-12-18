@@ -109,9 +109,20 @@ Use two disposable accounts and a pair of shared maps with the same title. Try e
 - [ ] Open a co-sign in **Activity**, then return from the node to Activity. Visit a pod’s source and return to the same pod. Confirm that simply browsing the Library and conversations leaves other alerts unread.
 - [ ] Try larger text, a long map title and the keyboard on screen. Note if people miss Explore or expect a dedicated Conversations tab. Use these observations to revisit the navigation before moving Pods.
 
+## Public site and workspace · First visit
+
+Use fictional details in the development build. The **public site** includes Home, How it works, About and account entry. The **workspace** includes maps, questionnaires, comparisons and conversations.
+
+- [ ] On a small screen and on desktop, find the header logo, the central logo and **Get started**. Find **Register** directly under **Sign in**. Can you tell which one to use?
+- [ ] Visit **About** at `/about`. Follow the two neighbors’ different explanations for a late bus. Check that the project status and Substack link are easy to find.
+- [ ] Check that the Substack link appears at the bottom of each public page and stays out of the workspace. Check it opens in another tab, without losing a partially completed form.
+- [ ] Use **Register**. Check that it opens account creation with the display name field focused. Return home, check focus on Register, then open **Sign in**. The name and email fields should be clear.
+- [ ] Open **Get started** with a keyboard. Read the example, then switch to **Local participation** from the dropdown. Check that the description explains the lack of a Compass score. Switch back to the worldview questionnaire. Close with Escape and check focus on Get started.
+- [ ] Reopen **Get started** and expand **Start from scratch**. Check that the Compass warning is visible before continuing. Confirm that the map starts blank and private.
+
 ## Phase 3C · Questionnaire onboarding (development branch)
 
-- [ ] On a phone, open **Choose a questionnaire**. Read the example before signing in. Close it and check that **Start from scratch** remains available. On desktop, use Tab, Enter and Escape.
+- [ ] On a phone, open **Get started**. Read the example before signing in. Close the example and check that **Start from scratch** remains available in the dialog. On desktop, use Tab, Enter and Escape.
 - [ ] Sign in directly with an unused starter map. Can you find the pilot and **Explore maps** without opening or editing a map first?
 - [ ] Rate a statement neutral, answer another with only a note, and skip a third. Check both counts, including an additional question. Save a draft and sign out.
 - [ ] Choose the pilot again and sign in. Check the answers on the original map. With two saved drafts, identify each by name, count and last update. Choose the older one and check that the other is unchanged.

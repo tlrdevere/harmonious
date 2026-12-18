@@ -1,5 +1,7 @@
 # Phase 3C · Choosing a questionnaire and reaching a first map
 
+For the revised entrance, see the [public site and workspace checklist](user-testing-checklist.md#public-site-and-workspace--first-visit). The description below records the original design.
+
 December 15, 2026 · `feature/phase-3-design-discovery` · implementation `07ec17a`
 
 ## First visit

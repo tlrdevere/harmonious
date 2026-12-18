@@ -32,7 +32,11 @@ export class HomeUI{
         <span class="home-brand">Harmonious</span>
         <nav aria-label="Homepage" id="home-nav" hidden>
           <button type="button" id="home-how">How it works</button>
-          <button type="button" id="home-signin">Sign in</button>
+          <a href="/about">About</a>
+          <div class="home-account">
+            <button type="button" id="home-signin">Sign in</button>
+            <button type="button" id="home-register">Register</button>
+          </div>
         </nav>
         <button type="button" id="home-back" hidden>Back to home</button>
       </header>
@@ -41,10 +45,9 @@ export class HomeUI{
         <h1 id="home-title">Think together.<br><em>Act together.</em></h1>
         <p><span class="home-step">Map your worldview.</span> <span class="home-step">Exchange ideas with others.</span> <span class="home-step">Build consensus and act.</span></p>
         <div class="home-choices">
-          <button type="button" id="home-questionnaire">Choose a questionnaire
+          <button type="button" id="home-questionnaire">Get started
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
           </button>
-          <button type="button" id="home-blank">Start from scratch</button>
         </div>
         <div class="home-private">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></svg>
@@ -64,6 +67,7 @@ export class HomeUI{
       </section>`);
     const logo=document.querySelector('.brand-logo').cloneNode();
     logo.className='home-logo';logo.alt='';
+    panel.querySelector('.home-brand').prepend(logo.cloneNode());
     homeElement('home-intro').prepend(logo);
     this.back=homeElement('home-back');
     this.back.onclick=()=>{
@@ -77,9 +81,8 @@ export class HomeUI{
       this.origin='home-how';this.show('guide');homeElement('home-guide-title').focus({preventScroll:true});
     };
     homeElement('home-signin').onclick=()=>this.authenticate();
-    homeElement('home-questionnaire').hidden=!offeredQuestionnaires().length;
+    homeElement('home-register').onclick=()=>this.authenticate(null,{register:true});
     homeElement('home-questionnaire').onclick=()=>this.choose();
-    homeElement('home-blank').onclick=()=>this.authenticate('blank');
     homeElement('home-retry').onclick=()=>{
       homeElement('home-retry').hidden=true;homeElement('home-status').textContent='Opening Harmonious…';account.initialize();
     };
@@ -91,17 +94,21 @@ export class HomeUI{
     const picker=document.createElement('dialog');
     picker.id='questionnaire-chooser';
     picker.setAttribute('aria-labelledby','chooser-title');
+    const forms=offeredQuestionnaires();
     picker.innerHTML=`
       <header>
-        <h2 id="chooser-title" tabindex="-1" autofocus>Choose a questionnaire</h2>
+        <h2 id="chooser-title" tabindex="-1" autofocus>${member?'Choose a questionnaire':'Build your worldview map'}</h2>
         <button type="button" id="chooser-close" aria-label="Close">×</button>
       </header>
-      <p>Rate statements from 1 to 5 or add notes in your own words. Each response becomes an editable idea on your private map.</p>
       <div class="chooser-options"></div>
-      <p>Choose <strong>Save draft</strong> to pause. You can answer skipped questions even after you submit.</p>
-      <p>If you share the map, everyone in the beta, including people who join later, can read its nodes, answers and notes. Conversations stay between map owners.</p>
-      ${member?'':'<p class="chooser-signin">Next, sign in or create an account.</p>'}
-      <button type="button" id="chooser-blank">Start from scratch</button>`;
+      <div class="chooser-alternatives">
+        <select id="chooser-version" aria-label="Choose another questionnaire" hidden></select>
+        <details id="chooser-scratch">
+          <summary>Start from scratch</summary>
+          <p id="chooser-warning">A blank map won’t be placed on the political Compass automatically. The Compass needs ratings from a scored questionnaire.</p>
+          <button type="button" id="chooser-blank" aria-describedby="chooser-warning">Continue with a blank map</button>
+        </details>
+      </div>`;
     const proceed=choice=>{
       picker.close();
       if(member!==this.account.actor?.id)return;
@@ -109,30 +116,35 @@ export class HomeUI{
       else this.authenticate(choice);
     };
     const options=picker.querySelector('.chooser-options');
-    for(const form of offeredQuestionnaires()){
+    const switcher=picker.querySelector('#chooser-version');
+    const showForm=form=>{
       const {items,version,ratingLabels}=form,pilot=version===PILOT_VERSION;
-      const name=pilot?'U.S. pilot':questionnaireTitle(form);
       const card=document.createElement('article');
       card.innerHTML=`
-        <h3></h3>
-        <p class="chooser-counts"></p>
+        <h3 tabindex="-1"></h3>
         <p class="chooser-description"></p>
         <details>
           <summary>Preview a statement</summary>
           <blockquote></blockquote>
           <p class="chooser-prompt"></p>
           <div class="chooser-scale"><span></span><span></span></div>
+          <p class="chooser-counts"></p>
+          <p>Each response becomes an editable idea on your private map. Choose <strong>Save draft</strong> to pause. You can answer skipped questions even after you submit.</p>
+          <p>If you share your map, everyone in the beta, including people who join later, can read its ideas, answers and notes. Conversations stay between map owners.</p>
         </details>
-        <button type="button" class="primary"></button>`;
+        <button type="button" class="primary"></button>
+        ${member?'':'<p class="chooser-signin">Next, sign in or register. Your map starts private.</p>'}`;
       const heading=card.querySelector('h3'),button=card.querySelector('button');
-      heading.id='chooser-name-'+version;heading.textContent=name;
+      heading.id='chooser-name-'+version;
+      heading.textContent=pilot?'Worldview questionnaire · U.S. pilot':questionnaireTitle(form);
       card.setAttribute('aria-labelledby',heading.id);
       const core=items.filter(item=>item.core).length;
-      const count=core&&core<items.length?`${core} core statements · ${items.length-core} additional`:
+      const count=core&&core<items.length?`${core} core statements and ${items.length-core} additional statements`:
         items.length===1?'1 statement':`${items.length} statements`;
-      card.querySelector('.chooser-counts').textContent=count;
-      const outcome=form.scoring?'With enough ratings, you’ll see a Compass estimate.':'You’ll get a map without a Compass score.';
-      card.querySelector('.chooser-description').textContent=[form.description,outcome].filter(Boolean).join(' ');
+      card.querySelector('.chooser-counts').textContent='This questionnaire has '+count+'.';
+      const outcome=form.scoring?'With enough ratings, you’ll see an estimate of where you fall on the political compass.':'This questionnaire creates a map without a Compass score.';
+      card.querySelector('.chooser-description').textContent=
+        [pilot?'Your answers become ideas on your map.':form.description,'Skip any question and come back later.',outcome].filter(Boolean).join(' ');
       const example=items.find(item=>item.frame==='status')||items[0];
       const preview=card.querySelector('details');
       button.id=pilot?'chooser-continue':version===LOCAL_VERSION?'chooser-local':'chooser-'+version;
@@ -141,10 +153,22 @@ export class HomeUI{
       preview.querySelector('.chooser-prompt').textContent=questionnairePrompts[example.frame];
       preview.querySelector('span:first-child').textContent='1 · '+ratingLabels[1];
       preview.querySelector('span:last-child').textContent='5 · '+ratingLabels[5];
-      button.textContent=(member?'Start ':'Continue with ')+name;
+      button.textContent=pilot?'Take the questionnaire':'Start '+questionnaireTitle(form);
       button.onclick=()=>proceed(version);
-      options.append(card);
-    }
+      options.replaceChildren(card);
+      switcher.hidden=forms.length<2;
+      switcher.replaceChildren(new Option('Choose another questionnaire',''));
+      for(const other of forms)if(other!==form)switcher.add(new Option(questionnaireTitle(other),other.version));
+    };
+    if(forms.length)showForm(forms.find(f=>f.version===PILOT_VERSION)||forms[0]);
+    else picker.querySelector('#chooser-scratch').open=true;
+    switcher.onchange=()=>{
+      const form=forms.find(f=>f.version===switcher.value);
+      if(!form)return;
+      showForm(form);
+      picker.querySelector('#chooser-scratch').open=false;
+      options.querySelector('h3').focus();
+    };
     picker.querySelector('#chooser-close').onclick=()=>picker.close();
     picker.querySelector('#chooser-blank').onclick=()=>proceed('blank');
     picker.onclose=()=>picker.remove();
@@ -178,19 +202,20 @@ export class HomeUI{
     homeElement('home-status').textContent=message;
     homeElement('home-retry').hidden=false;
   }
-  authenticate(start=null){
+  authenticate(start=null,{register=false}={}){
     const account=this.account;
     this.start=start;
     const form=findQuestionnaire(start);
-    this.origin=form?'home-questionnaire':'home-'+(start||'signin');
+    this.origin=start?'home-questionnaire':register?'home-register':'home-signin';
     this.show('auth');
     homeElement('account-title').textContent=start===PILOT_VERSION?'Worldview questionnaire':form?questionnaireTitle(form):
-      start?'Start from scratch':'Make room for your worldview.';
+      start?'Start from scratch':register?'Your Harmonious account':'Make room for your worldview.';
     homeElement('account-signup-help').textContent=[betaSignupNotice(account.signup),'Your first map is private. If you share it, people who join later can see it too.'].filter(Boolean).join(' ');
-    account.setAuthIntent(start?'signup':'signin');
+    account.setAuthIntent(start||register?'signup':'signin');
     const feedback=homeElement('account-feedback');
     if(form)feedback.textContent='After you verify your email, you can start the questionnaire or resume a saved draft.';
     else if(start)feedback.textContent='After you verify your email, you can add your first idea to a blank map.';
+    else if(register)feedback.textContent='';
     else feedback.textContent=account.signup?.mode==='public'?'Enter your email to sign in, or choose Create account.':'Enter your invited email to sign in, or choose Create account.';
     const config=account.signup?.turnstile;
     if(config&&!this.mounting){

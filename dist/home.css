@@ -1,33 +1,70 @@
 /* Account entry is a normal scrolling page, independent of the map viewport. */
 body.accounts.account-locked {display:block;overflow:auto;height:auto;min-height:100dvh}
 .accounts.account-locked .topbar {display:none}
-.accounts.account-locked #account-gate {
-  display:block;width:100%;height:auto;min-height:100dvh;padding:0 0 42px;
+.accounts.account-locked #account-gate,.about-page {
+  display:flex;flex-direction:column;width:100%;height:auto;min-height:100dvh;padding:0;margin:0;
   background:#fbfaf5;--edge:clamp(16px,6vw,110px);
 }
 .home-header,.home-header nav,.home-choices,.home-private {
   display:flex;align-items:center;justify-content:center;gap:clamp(18px,3vw,40px);
 }
 .home-header {
-  min-height:clamp(76px,8vw,96px);margin:0 var(--edge);
+  min-height:102px;margin:0 var(--edge);
   justify-content:space-between;border-bottom:1px solid var(--line);
 }
-.home-brand {font:600 clamp(28px,3.4vw,39px)/1 var(--serif);letter-spacing:-.047em;padding-top:6px}
-.home-header button,.home-choices button {
+.home-brand {
+  display:flex;align-items:center;gap:.25em;color:var(--ink);text-decoration:none;
+  font:600 clamp(28px,3.4vw,39px)/1 var(--serif);letter-spacing:-.047em;padding-top:6px;
+}
+.home-brand img.home-logo,.about-page .home-brand img {
+  width:1.26em;height:1.26em;object-fit:cover;margin:-.2em 0 0;mix-blend-mode:multiply;
+}
+.home-account {display:flex;flex-direction:column;align-items:stretch;padding-top:10px}
+#home-register {
+  min-height:36px;border-radius:10px;font-size:clamp(13px,1.3vw,14px);text-decoration:underline;
+  text-underline-offset:3px;color:var(--accent);font-weight:550;
+}
+.home-header button,.home-header nav a,.home-return,.home-choices button {
+  text-decoration:none;
   display:inline-flex;align-items:center;justify-content:center;
   min-height:44px;padding:0;border:0;background:none;
   color:var(--ink);font:580 clamp(14px,1.5vw,16px)/1.35 var(--sans);
 }
-#home-signin,#home-back {padding:0 22px;border-radius:28px;border:1px solid var(--ink)}
-#home-signin:hover,#home-back:hover {background:var(--accent-soft)}
-#home-how:hover,#home-blank {text-decoration:underline;text-underline-offset:5px}
-#home-how:hover,#home-blank:hover {color:var(--accent)}
-.home-status,#home-intro {text-align:center;padding:clamp(40px,6vh,72px) var(--edge) 0}
+#home-signin,#home-back,.home-return {padding:0 22px;border-radius:28px;border:1px solid var(--ink)}
+#home-signin:hover,#home-back:hover,.home-return:hover,#home-register:hover {background:var(--accent-soft)}
+#home-how:hover,.home-header nav a:hover {color:var(--accent);text-decoration:underline;text-underline-offset:5px}
+#home-intro,#home-guide,.account-card,.about-content {margin-bottom:clamp(36px,6vh,70px)}
+.site-footer {
+  display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0 12px;
+  margin:auto var(--edge) 0;padding:12px 0;border-top:1px solid var(--line);
+  color:var(--muted);font:500 .9rem/1.4 var(--sans);
+}
+.site-footer a {display:inline-flex;gap:8px;align-items:center;min-height:44px;color:var(--accent);font-weight:620;text-decoration:none}
+.site-footer a:hover {text-decoration:underline;text-underline-offset:4px}
+.about-page * {box-sizing:border-box}
+.about-content {width:min(680px,100% - 2 * var(--edge));margin:clamp(38px,6vw,80px) auto;overflow-wrap:anywhere}
+.about-content h1,.about-content h2,.about-lead {font:540 clamp(2.5rem,6vw,4.6rem)/1.06 var(--serif);letter-spacing:-.045em;margin:0}
+.about-content h2 {font-size:clamp(1.7rem,3.2vw,2.25rem);margin:1.3em 0 .35em;letter-spacing:-.03em}
+.about-content p,.about-example dl {font-size:clamp(1rem,1.5vw,1.12rem);line-height:1.65;margin:.5em 0 0}
+.about-content .about-lead {font-size:clamp(1.5rem,3vw,2rem);color:var(--accent);line-height:1.2;letter-spacing:-.018em;margin:.85em 0 .55em}
+.about-example {padding:clamp(20px,4vw,34px);border:1px solid var(--line);border-radius:20px;margin-top:2rem;background:var(--surface)}
+.about-example h2 {margin-top:0}
+.about-example dl {margin:1.5em 0}
+.about-example dl div {position:relative;padding-left:30px}
+.about-example dl div+div {margin-top:1em}
+.about-example dl div:not(:last-child)::before {content:'';position:absolute;width:2px;left:7px;top:.8em;height:calc(100% + 1em);background:var(--line)}
+.about-example dt {font-weight:650}
+.about-example dt::before {content:'';position:absolute;left:0;top:calc(.8em - 8px);width:16px;height:16px;border-radius:50%;background:#edaaa7}
+.about-example div:nth-child(2) dt::before {background:#a4c7eb}
+.about-example div:nth-child(3) dt::before {background:#a9cfa8}
+.about-example dd {color:var(--muted);margin:0}
+.home-status,#home-intro {text-align:center;padding:clamp(32px,5vh,60px) var(--edge) 0}
+#home-intro {margin-block:auto;padding-block:clamp(24px,4vh,58px)}
 .home-logo {
   display:block;width:clamp(72px,10vw,112px);height:auto;aspect-ratio:1;object-fit:cover;
   margin:0 auto clamp(25px,3vh,34px);border-radius:50%;mix-blend-mode:multiply;
 }
-#home-title {margin:0;color:var(--ink);font:500 clamp(42px,min(9.5vw,13vh),110px)/1.05 var(--serif);letter-spacing:-.055em}
+#home-title {margin:0;color:var(--ink);font:500 clamp(42px,min(9.5vw,12vh),110px)/1.05 var(--serif);letter-spacing:-.055em}
 #home-title em {font-weight:455;letter-spacing:-.05em;color:var(--accent)}
 #home-intro p {font-size:clamp(17px,1.97vw,22px);line-height:1.5;color:#364e48;margin:clamp(18px,2.5vh,26px) auto 0}
 .home-step {display:block}
@@ -37,10 +74,9 @@ body.accounts.account-locked {display:block;overflow:auto;height:auto;min-height
   background:var(--ink);color:white;font-size:clamp(15px,1.52vw,17px);font-weight:620;
 }
 #home-questionnaire:hover {background:var(--accent)}
-#home-blank {font-size:clamp(15px,1.46vw,16px);font-weight:620}
 .home-private {color:var(--muted);font-size:clamp(13px,1.32vw,14px);line-height:1.4;margin-top:19px;gap:7px}
 .home-private svg {flex:none}
-#home-guide,.account-card {margin:clamp(24px,5vh,56px) auto 0;width:min(660px,100% - 2 * var(--edge))}
+#home-guide,.account-card {margin:clamp(24px,5vh,56px) auto clamp(32px,5vh,56px);width:min(660px,100% - 2 * var(--edge))}
 #home-guide h1,.account-card h1 {font:540 clamp(34px,5vw,58px)/1.07 var(--serif);letter-spacing:-.045em;margin:0}
 #home-guide h2 {font:580 clamp(23px,2.4vw,28px)/1.2 var(--serif);letter-spacing:-.02em;margin:1.1em 0 .25em}
 #home-guide p,.account-card p {margin:0;color:var(--muted);line-height:1.55}
@@ -80,18 +116,27 @@ body.accounts.account-locked {display:block;overflow:auto;height:auto;min-height
   .account-intents {margin:12px 0 8px}
 }
 @media(max-height:760px) and (min-width:761px){
-  .home-header {min-height:72px}
+  .home-header {min-height:96px}
   #home-intro {padding-top:30px}
   .home-logo {width:80px;margin-bottom:22px}
   #home-intro p {font-size:19px}
 }
 @media(max-width:600px){
-  .home-header {margin:0 5%;min-height:68px;gap:8px}
-  .home-brand {font-size:clamp(21px,6vw,27px)}
-  .home-header nav {gap:clamp(10px,3.5vw,18px)}
-  .home-header button {font-size:clamp(13px,3.5vw,15px)}
-  #home-signin,#home-back {padding:0 13px}
-  #home-intro {padding:36px 5% 0}
+  .home-header {margin:0 5%;min-height:78px;gap:8px}
+  .home-header:has(#home-nav:not([hidden])) {
+    display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;gap:0 18px;
+    padding:10px 0 3px;
+  }
+  .home-header:has(#home-nav:not([hidden])) .home-brand {grid-column:1 / 3}
+  .home-header #home-nav {display:contents}
+  .home-account {grid-column:3;grid-row:1 / 3;padding:0}
+  #home-register {min-height:38px}
+  .home-header nav a {justify-self:start}
+  .site-footer {font-size:14px}
+  .home-brand {font-size:clamp(22px,6.8vw,29px)}
+  .home-header button,.home-header nav a,.home-return {font-size:14px}
+  #home-signin,#home-back,.home-return {padding:0 12px}
+  #home-intro {padding:26px 5%}
   #home-title {font-size:clamp(42px,12vw,68px)}
   #home-intro p {font-size:16px}
   .home-choices {flex-direction:column;gap:5px}
@@ -110,7 +155,7 @@ body.accounts.account-locked {display:block;overflow:auto;height:auto;min-height
   padding:clamp(16px,3vw,28px);overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;
   background:var(--paper);color:var(--ink);border-radius:20px;
 }
-#questionnaire-chooser {width:min(49rem,100% - 24px)}
+#questionnaire-chooser {width:min(31rem,100% - 24px)}
 :is(#questionnaire-chooser,#questionnaire-drafts) header {
   display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:1rem;
 }
@@ -123,29 +168,28 @@ body.accounts.account-locked {display:block;overflow:auto;height:auto;min-height
 :is(#questionnaire-chooser,#questionnaire-drafts) p {
   margin:0;color:var(--muted);font-size:.96rem;line-height:1.48;
 }
-#questionnaire-chooser>p+p {margin-top:.6rem}
-.chooser-options {
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr));
-  gap:.9rem;margin:1rem 0;
+#questionnaire-chooser h3 {margin:0 0 .5rem;font:650 1rem/1.4 var(--sans);color:var(--accent)}
+#questionnaire-chooser summary {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;
+  min-height:44px;color:var(--accent);font-size:.95rem;font-weight:600;padding:.5rem 0;
 }
-#questionnaire-chooser article {
-  display:flex;flex-direction:column;min-width:0;
-  border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);
-  padding:clamp(14px,3vw,22px);
-}
-#questionnaire-chooser h3 {font:640 1.12rem/1.3 var(--sans);letter-spacing:-.02em;margin:0}
-#questionnaire-chooser .chooser-counts {margin:.34rem 0 .8rem;font-weight:600;color:var(--accent);font-size:.9rem}
-.chooser-options details {font-size:.94rem;margin:auto 0 .6rem}
-.chooser-options summary {min-height:44px;cursor:pointer;color:var(--accent);font-weight:650;padding:.7rem 0}
+#questionnaire-chooser summary::-webkit-details-marker {display:none}
+#questionnaire-chooser summary::after {content:'+';font:400 1.3rem/1 var(--sans)}
+#questionnaire-chooser details[open] summary::after {content:'−'}
+.chooser-options details {margin:.3rem 0 .7rem}
 .chooser-options blockquote {margin:.35rem 0 .6rem;border-left:4px solid var(--frame-status);padding-left:.85rem;line-height:1.5}
 .chooser-scale {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.8rem;margin:.65rem 0 1rem;font-size:.82rem;color:var(--accent)}
 .chooser-scale span:last-child {text-align:right}
-.chooser-options button {margin:0;min-height:46px;white-space:normal;font-size:1rem;overflow-wrap:anywhere}
-#questionnaire-chooser .chooser-signin {text-align:center;margin-top:.55rem;font-size:.84rem}
-#chooser-blank {
-  display:block;margin:.4rem auto -.5rem;background:transparent;border:0;
-  min-height:44px;color:var(--accent);text-decoration:underline;text-underline-offset:4px;
+#questionnaire-chooser details p {font-size:.91rem;margin-bottom:.6rem}
+#questionnaire-chooser :is(article button,#chooser-blank,select) {
+  width:100%;min-height:46px;white-space:normal;font-size:1rem;overflow-wrap:anywhere;
 }
+#questionnaire-chooser article button {margin:0;border-radius:24px}
+#questionnaire-chooser .chooser-signin {text-align:center;margin-top:.6rem;font-size:.85rem}
+.chooser-alternatives {border-top:1px solid var(--line);padding-top:1rem;margin-top:1.25rem}
+#chooser-version {cursor:pointer;text-overflow:ellipsis;color:var(--ink);font-size:.95rem}
+#chooser-scratch {margin:.3rem 0 -.5rem}
+#chooser-blank {margin:.2rem 0 .55rem}
 #questionnaire-drafts>button {display:block;width:100%;margin-top:.75rem;white-space:normal;overflow-wrap:anywhere;min-height:44px}
 #questionnaire-drafts>button:not(.text-button) {text-align:left;color:var(--accent);font-size:1rem}
 #questionnaire-drafts small {display:block;margin-top:.32rem;color:var(--muted);font-weight:450}
@@ -155,7 +199,6 @@ body.accounts.account-locked {display:block;overflow:auto;height:auto;min-height
 @media(max-width:410px){
   #questionnaire-chooser {padding:14px;background:var(--surface)}
   #questionnaire-chooser header {margin-bottom:.8rem;padding-bottom:.65rem;border-bottom:1px solid var(--line)}
-  #questionnaire-chooser article {padding:.25rem 0 .9rem;border:0;border-bottom:1px solid var(--line);border-radius:0}
   #questionnaire-chooser h3 {font-size:1rem}
   #questionnaire-chooser p {font-size:.925rem;line-height:1.4}
 }

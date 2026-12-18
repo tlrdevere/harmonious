@@ -38,6 +38,7 @@ export class AccountWorkspace{
     const topbar=document.querySelector('.topbar'),tabs=document.querySelector('.mode-tabs'),primaryNav=document.createElement('nav');
     primaryNav.className='topbar-primary-nav';primaryNav.setAttribute('aria-label','Main navigation');tabs.classList.add('topbar-tabs');primaryNav.append(tabs);topbar.insertBefore(primaryNav,accountUI('storage-status'));
     const panel=accountUI('account-gate')||document.createElement('main');panel.id='account-gate';panel.className='account-gate';
+    const footer=panel.querySelector('.site-footer');
     panel.innerHTML=`<section class="account-card" aria-labelledby="account-title"><div class="eyebrow">HARMONIOUS BETA</div><h1 id="account-title">Make room for your worldview.</h1><p id="account-intro">Sign in with a code sent to your email. No password to remember.</p><div id="account-intents" class="account-intents" role="group" aria-label="Choose sign in or account creation"><button id="account-intent-signin" type="button" aria-pressed="true">Sign in</button><button id="account-intent-signup" type="button" aria-pressed="false">Create account</button></div><form id="account-email-form">
       <div id="account-name-group" hidden>
         <p class="field-help" id="account-signup-help"></p>
@@ -73,6 +74,7 @@ export class AccountWorkspace{
       <p>Check the address and your spam folder. Use the newest code. If it expired, choose <strong>Resend code</strong> when the wait ends.</p>
       <p>To open your saved maps, use the email you signed up with. If you lost access to that inbox, recover it through your email provider. A different email opens a separate account.</p>
     </details></section>`;
+    if(footer)panel.append(footer);
     topbar.after(panel);
     const controls=document.createElement('details');controls.className='account-controls account-menu';
     controls.innerHTML='<summary aria-labelledby="account-display account-menu-label"><span id="account-display">Account</span><span hidden id="account-menu-label">Account menu</span></summary><div class="account-menu-content"><button id="account-signout" type="button">Sign out</button></div>';

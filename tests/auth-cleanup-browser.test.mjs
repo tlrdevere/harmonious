@@ -69,8 +69,9 @@ try{
   },errorId),'Keep failed input and its explanation together in the keyboard path.');
  };
  const chooseFromHome=async(page,choice)=>{
-  await page.locator('#home-'+choice).click();
-  if(choice==='questionnaire')await page.locator('#chooser-continue').click();
+  await page.locator('#home-questionnaire').click();
+  if(choice==='blank')await page.locator('#chooser-scratch summary').click();
+  await page.locator(choice==='questionnaire'?'#chooser-continue':'#chooser-blank').click();
  };
  const pilotDialog=page=>page.locator('#questionnaire-dialog[open]').getByRole('heading',{name:'Worldview questionnaire',exact:true});
  const checkSignup=async(page,mode)=>{
@@ -256,18 +257,20 @@ try{
  assert.equal(await signup.evaluate(()=>document.activeElement.id),'home-how');
  await signup.locator('#home-questionnaire').click();
  const chooser=signup.locator('dialog#questionnaire-chooser[open]');
- await chooser.getByRole('heading',{name:'Choose a questionnaire',exact:true}).waitFor();
+ await chooser.getByRole('heading',{name:'Build your worldview map',exact:true}).waitFor();
  assert(await chooser.evaluate(dialog=>dialog.matches(':modal')));
  assert.equal(await signup.locator('.account-card').isVisible(),false);
  assert.equal(await signup.locator('#home-explore').count(),0);
- const guide=await chooser.innerText();
- assert.match(guide,/U\.S\. pilot/i);assert.match(guide,/12 core/i);assert.match(guide,/18 additional/i);
- assert.match(guide,/editable idea on your private map/i);assert.match(guide,/save draft/i);
- assert.match(guide,/answer skipped questions even after you submit/i);
- assert.match(guide,/everyone in the beta.*people who join later.*notes.*Conversations stay between map owners/i);
+ assert.match(await chooser.innerText(),/U\.S\. pilot/i);
+ assert.equal(await chooser.locator('article').count(),1);
+ assert(await chooser.locator('#chooser-blank').isHidden());
  const preview=chooser.locator('details#chooser-preview');
  await preview.locator('summary').press('Enter');
  const example=await preview.innerText();
+ assert.match(example,/12 core/i);assert.match(example,/18 additional/i);
+ assert.match(example,/editable idea on your private map/i);assert.match(example,/save draft/i);
+ assert.match(example,/answer skipped questions even after you submit/i);
+ assert.match(example,/everyone in the beta.*people who join later.*notes.*Conversations stay between map owners/i);
  assert(PILOT_ITEMS.some(item=>example.includes(item.statement)),'The preview shows an actual pilot question');
  assert.equal(await preview.locator('input,select,textarea,[contenteditable=true]').count(),0,'The example accepts no answers');
  await noOverflow(signup);
@@ -277,7 +280,11 @@ try{
  await largeText.evaluate(style=>style.remove());
  await signup.keyboard.press('Escape');await chooser.waitFor({state:'hidden'});
  assert.equal(await signup.evaluate(()=>document.activeElement.id),'home-questionnaire');
- await signup.locator('#home-questionnaire').click();await chooser.locator('#chooser-blank').click();
+ await signup.locator('#home-questionnaire').click();
+ await chooser.locator('#chooser-scratch summary').click();
+ assert.match(await chooser.locator('#chooser-warning').innerText(),/won’t.*Compass.*automatically/i);
+ assert.equal(await chooser.locator('#chooser-blank').getAttribute('aria-describedby'),'chooser-warning');
+ await chooser.locator('#chooser-blank').click();
  assert.equal(await signup.locator('#account-title').innerText(),'Start from scratch');
  await checkSignup(signup,'public');
  assert.equal(await signup.locator('#account-intent-signup').getAttribute('aria-pressed'),'true');
@@ -346,7 +353,9 @@ try{
   await shortcut.click();await memberChooser.getByRole('heading',{name:'Choose a questionnaire',exact:true}).waitFor();
   await memberChooser.getByRole('button',{name:'Close',exact:true}).click();
   assert.equal(await starter.evaluate(()=>document.activeElement.id),'library-questionnaire');
-  await shortcut.click();await memberChooser.locator(choice==='questionnaire'?'#chooser-continue':'#chooser-blank').click();
+  await shortcut.click();
+  if(choice==='blank')await memberChooser.locator('#chooser-scratch summary').click();
+  await memberChooser.locator(choice==='questionnaire'?'#chooser-continue':'#chooser-blank').click();
   await starter.locator('#editor-main').waitFor();
   assert.equal(new URLSearchParams(new URL(starter.url()).hash.slice(1)).get('map'),maps[0].id);
   if(choice==='questionnaire')await pilotDialog(starter).waitFor();
@@ -399,7 +408,7 @@ try{
  const reader=await makePage(390);
  await reader.goto(origin+'/#'+new URLSearchParams({source:map.id,node:node.id,layout:'outline'}));await ready(reader);
  assert.equal(await reader.getByText(node.title,{exact:true}).count(),0);
- await reader.locator('#home-back').click();await reader.locator('#home-blank').click();
+ await reader.locator('#home-back').click();await chooseFromHome(reader,'blank');
  await reader.locator('#account-intent-signin').click();
  await send(reader,pending.email);await verify(reader);
  await reader.locator('#outline-source').waitFor();
