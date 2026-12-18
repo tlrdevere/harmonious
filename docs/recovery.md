@@ -1,5 +1,7 @@
 # Phase 1E — Backups and recovery
 
+**December 18, 2026. No verified recovery point.** The owner checked the Harmonious beta under **Database → Backups** and reported that no successful backup was listed. No independent copy has been verified. Treat the beta as unprotected and defer the upgrade. No export, backup activation, paid plan or test site has been authorized.
+
 **December 17, 2026.** The owner also declined the one-time beta export for the Phase 4 release. No backup was taken. Fictional rehearsals cannot recover live work. See the [beta preflight](phase-4-release-readiness.md#beta-preflight).
 
 **December 15, 2026. Local drill passed. Live recovery remains unverified.** The tools in this branch run outside the Worker. No production copy was taken, scheduler installed, paid service enabled or restore attempted. A workspace download omits account and permission state. Keep using it for personal copies only.
@@ -10,7 +12,16 @@
 
 A read-only review of the Harmonious beta project found a Free organization, PostgreSQL 17.11.0.003, nine application tables and 22 migrations through questionnaire consent. The connected tools do not list successful backups. The latest usable recovery point, effective retention, independent storage, alert delivery and time to restore the hosted service are unknown.
 
-Before relying on the beta, the owner or designated operator should check **Database → Backups** in the Supabase dashboard. Record the plan, available backup modes, latest successful UTC time, oldest usable point, any failures and whether a restore to a separate project is available. Cross-check any existing independent jobs and alerts. If there is no usable point, treat this as unprotected. Keep evidence free of credentials and participant data.
+The dashboard observation does not establish whether an independent copy exists elsewhere. Before relying on any existing copy, confirm its UTC recovery point, coverage, retention, key access and successful isolated restore. Keep evidence free of credentials and participant data.
+
+### One-time protection for the 22-migration beta
+
+**Proposal for review only.** Leave the beta running unchanged if recovery stays deferred. If the owner wants to reconsider a one-time copy, agree on the following scope before any export.
+
+1. Name the operator, private off-site destination, authorized readers, independent key custodian and deletion date. Confirm that the location and handling of sensitive member and identity data are permitted. Check storage, transfer, compute and provider limits. Stop for separate approval before any cost. Do not send keys, credentials or archives through chat.
+2. Rehearse on an approved isolated host with fictional data first. Confirm PostgreSQL 17 tools, the read-only role, the exact 22-migration prefix and the [operator setup](#operator-setup-for-a-future-approved-deployment). Estimate the window for both capture and verification. Authorize a specific window and one copy separately from any database or release decision.
+3. Once [writers are paused and drained](post-roadmap/maintenance.md#during-a-separately-authorized-window), capture one encrypted snapshot of the nine application tables and email identities, including the migration record and counter state. Retain the matching source separately. Sessions and provider settings are outside this copy. Require full readback from independent storage, authentication and an isolated restore check. Record only UTC time, aggregate results and duration. Never restore over the live project as a test.
+4. Confirm a viable hosted recovery route, identity continuity and who can authorize it. A successful local load alone cannot confirm hosted recovery. Reassess the cutoff if writes resume. One copy cannot recover work saved after its snapshot. This scope excludes scheduling, a plan upgrade, live restore, migration, changes to the Worker and invitations.
 
 [Supabase's backup guide](https://supabase.com/docs/guides/platform/backups) recommends regular off-site exports for Free projects. Managed daily backups provide 7 days on Pro, 14 on Team and up to 30 on Enterprise. A daily backup can lose a day's work. Point-in-time recovery (PITR) is an additional paid option with its own retention and compute requirements. Obtain a current quote for the whole configuration before choosing it. Keep the independent copy even with managed recovery.
 

@@ -8,7 +8,7 @@ Updated December 18, 2026 (America/New_York).
 
 The [maintenance rehearsal](post-roadmap/maintenance.md) through `51dd008` tested interrupted edits from both the current and candidate clients. The [database review](post-roadmap/migration-review.md) at `495decf` verified 18 pending migrations on a disposable fixture and added read-only schema and effective access checks. Worker 74 ignores member blocks and is unsafe as a fallback once blocking is possible.
 
-**Next decision.** Establish whether a usable recovery point already exists. The owner deferred creating backups. Leave the upgrade on hold without a verified way to recover live work. Confirm outstanding build jobs before any push. Prove the live maintenance controls and the protected verification path before scheduling any change. No production data, service settings or deployment changed during these local rehearsals.
+**Recovery decision pending.** The owner reported no successful backup listed in Supabase on December 18. No independent copy has been verified. The [one-time protection proposal](recovery.md#one-time-protection-for-the-22-migration-beta) remains deferred. Leave the upgrade on hold without a verified way to recover live work. Confirm outstanding build jobs before any push. Prove the live maintenance controls and the protected verification path before scheduling any change. No production data, service settings or deployment changed during these local rehearsals.
 
 ## December 18 · Worker 74 verified, upgrade still on hold
 
