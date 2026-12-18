@@ -120,7 +120,23 @@ async function search(width){
   for(const actor of [erin,frank])assert.equal(await member(actor).count(),0);
   assert(!await member(bob).isChecked());
   assert.equal(await bobMap.inputValue(),'');
-  await run([alice,cleo]);
+  if(!phone){
+    // Refocusing a tab starts a background check. A click during that read
+    // must wait, revalidate and keep the person's selections intact.
+    const waiting=Promise.withResolvers();
+    await page.route('**/api/workspace',async route=>{
+      await waiting.promise;await route.fallback();
+    },{times:1});
+    const pending=page.waitForRequest('**/api/workspace');
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await pending;
+    try{
+      await control('run').click();
+      assert(await dialog.isVisible());
+      assert(await results.isHidden());
+    }finally{waiting.resolve();}
+    await results.waitFor();await groups(results,[alice,cleo]);
+  }else await run([alice,cleo]);
   // The one overlap between these two groups is Alice. A and C align on
   // just two statements. Bob and Cleo have opposing Philosophy ratings.
   await expanded(control('people'));
@@ -155,10 +171,12 @@ async function search(width){
     await run([alice,bob]);
     await expanded(control('questions'));await required.uncheck();
 
+    await control('minimum').fill('3');
     await choose('frame','action');
-    await control('minimum').fill('1');
+    assert.equal(await control('minimum').inputValue(),'1');
     await run([alice,bob,cleo]);
     await choose('frame','all');
+    assert.equal(await control('minimum').inputValue(),'3','Narrowing scope should not lower a later search’s minimum.');
     await control('minimum').fill('2');
 
     // Complete coverage excludes Alice’s note-only answer and Cleo’s
@@ -235,9 +253,45 @@ async function search(width){
   assert.deepEqual(requests,[],'Discovery and group search should issue only reads.');
   await page.close();
 }
+// A large library never silently selects just the first page. Distinct
+// owners with the same name can be chosen across filters and pages.
+async function largeLibrary(){
+  for(let i=0;i<42;i++){
+    const actor=participant(i<2?'Sam':i===2?'Sam (1)':'Reader '+String(i).padStart(2,'0'));
+    await seedActor(store,actor);
+    await answer(actor,'Public meeting '+i,[4,5,3,5]);
+  }
+  const page=await visit(alice,320);
+  await page.goto(env.APP_ORIGIN+'/#library=comparisons&browse=list');
+  await page.locator('#discovery-groups').click();
+  const box=page.locator('#consensus-people'),run=page.locator('#consensus-run');
+  await expanded(box);
+  assert(await run.isDisabled());
+  assert.equal(await box.locator('input:checked').count(),0);
+  await box.getByRole('button',{name:'Next'}).click();
+  const sams=box.locator('.group-person').filter({hasText:'Sam'});
+  assert.equal(await sams.count(),3);
+  assert.equal(new Set(await sams.locator('.group-check').allTextContents()).size,3);
+  await sams.first().getByRole('checkbox').check();
+  const filter=page.locator('#consensus-filter');
+  await filter.fill('Public meeting 23');
+  await box.getByRole('checkbox').check();
+  await run.click();
+  const results=page.locator('#consensus-results');
+  await results.waitFor();
+  assert.equal(await results.locator('h3').count(),1);
+  assert.match(await results.locator('h3').innerText(),/Reader 23/);
+  await fit(page.locator('#consensus-dialog'));
+  await box.getByRole('button',{name:'Clear selection'}).click();
+  await filter.fill('');
+  assert.equal(await box.locator('input:checked').count(),0);
+  assert(await run.isDisabled());
+  await page.close();
+}
 try{
   await search(1300);
   await search(320);
+  await largeLibrary();
   assert.deepEqual(writes,[]);
   assert.deepEqual(errors,[]);
   console.log('Consensus passed for scope, versions, thresholds, exact and directional matches, pair evidence, map selection, access withdrawal, keyboard return and phone layout.');

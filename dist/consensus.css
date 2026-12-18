@@ -45,6 +45,7 @@
 #consensus-dialog .group-empty p { margin-top:1rem }
 #consensus-results { scroll-margin-top:1rem }
 .consensus-results-heading { background:var(--accent-soft); padding:1rem; border-radius:var(--radius) }
+.consensus-results-heading small { display:block; margin:.45rem 0 }
 .consensus-group { margin:1rem 0; padding:1rem; border:1px solid var(--line); border-radius:var(--radius) }
 .group-coverage { font-weight:600; color:var(--accent) }
 #consensus-dialog .group-lowest { margin-bottom:.8rem; font-size:.95rem }

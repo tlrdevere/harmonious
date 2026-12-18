@@ -579,7 +579,8 @@ export class AccountWorkspace{
     if(!this.actor||this.saving||this.loading||this.blocked||editing()&&!selected)return;
     this.loading=true;
     try{
-      const data=await this.request('/api/workspace');
+      this.refreshRequest=this.request('/api/workspace');
+      const data=await this.refreshRequest;
       // A draft may pause ordinary refresh, but cannot hold a withdrawn
       // source on screen. Leave the form untouched while access is intact.
       const revoked=selected&&c.activeComparisonPair===selected&&!c.workspaceDirty&&
@@ -589,7 +590,7 @@ export class AccountWorkspace{
     }catch(error){
       c.consensus?.close?.(false);
       if(!this.spaces?.leaving&&error.status===401)c.message('Your session ended. Sign in again in a new tab to continue saving.');
-    }finally{this.loading=false;if(c.workspaceDirty&&!this.blocked)this.schedule();}
+    }finally{this.refreshRequest=null;this.loading=false;if(c.workspaceDirty&&!this.blocked)this.schedule();}
   }
   async signOut(){
     const c=this.controller;await this.save();if((c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft())&&!confirm('Some work has not been saved. Sign out and discard it?'))return;

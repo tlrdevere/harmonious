@@ -59,12 +59,22 @@ export class ConsensusUI{
     const lib=this.c.library;
     return consensusSources(this.c.workspace,map=>!lib.query||lib.matches(map.name+' '+lib.name(map)));
   }
+  async checkAccess(identity){
+    const account=this.c.account;
+    // A poll can already be reading the workspace when the user clicks.
+    // Wait for it to settle, then recheck access as of the click.
+    if(account.refreshRequest){
+      try{await account.refreshRequest;}catch{return false;}
+      if(account!==this.c.account||this.identity()!==identity)return false;
+    }
+    return account.refresh();
+  }
   async open(origin){
     const identity=this.identity();
     if(!identity||this.dialog.open||this.opening)return;
     this.opening=true;
     try{
-      if(this.c.account&&!await this.c.account.refresh()){
+      if(this.c.account&&!await this.checkAccess(identity)){
         this.c.message('Could not check shared maps. Finish any unsaved edits and try again.');return;
       }
       if(this.identity()!==identity)return;
@@ -98,7 +108,7 @@ export class ConsensusUI{
     this.busy=true;
     form.inert=true;
     try{
-      if(this.c.account&&!await this.c.account.refresh()){
+      if(this.c.account&&!await this.checkAccess(session.identity)){
         if(session===this.session){
           this.close();this.c.message('Could not confirm access to these maps. Reopen Find groups to retry.');
         }
@@ -154,10 +164,10 @@ export class ConsensusUI{
   configure(version){
     const def=findQuestionnaire(version.value),form=this.form;
     form.replaceChildren(version.parentElement);
-    const controls=this.controls={version,def};
+    const controls=this.controls={version,def,minimumPreference:2};
     const grid=element('div','','consensus-grid');form.append(grid);
     const topics=[...new Set(def.items.map(i=>i.topic))];
-    controls.topic=selector(grid,'topic','Topic',[['all','All topics'],...topics.map(t=>[t,t])]);
+    controls.topic=selector(grid,'topic','Topic',[['','All topics'],...topics.map(t=>[t,t])]);
     controls.frame=selector(grid,'frame','Frame',[['all','All frames'],...Object.entries(frameLabels).filter(([f])=>def.items.some(q=>q.frame===f))]);
     controls.depth=selector(grid,'depth','Questions',[['all','All statements'],['core','Core only']]);
     controls.mode=selector(grid,'mode','Coverage',[['inclusive','Inclusive'],['exclusive','Exclusive']]);
@@ -174,16 +184,18 @@ export class ConsensusUI{
     form.append(controls.run);this.updateScope();
     for(const key of ['topic','frame','depth'])controls[key].onchange=()=>this.updateScope();
     for(const key of ['mode','alignment','threshold'])controls[key].onchange=()=>this.explain();
-    min.oninput=()=>this.explain();
-    this.explain();
+    min.oninput=()=>{
+      if(min.validity.valid)controls.minimumPreference=Number(min.value);
+      this.explain();
+    };
   }
   updateScope(){
     const c=this.controls;
-    const items=c.def.items.filter(q=>(c.topic.value==='all'||q.topic===c.topic.value)&&
+    const items=c.def.items.filter(q=>(!c.topic.value||q.topic===c.topic.value)&&
       (c.frame.value==='all'||q.frame===c.frame.value)&&(c.depth.value==='all'||q.core));
     c.items=items;
     c.minimum.max=Math.max(1,items.length);
-    c.minimum.value=Math.max(1,Math.min(Number(c.minimum.value)||2,items.length));
+    c.minimum.value=Math.max(1,Math.min(c.minimumPreference,items.length));
     const box=c.questions,summary=box.firstChild;
     const required=new Set([...box.querySelectorAll('input:checked')].map(input=>Number(input.value)));
     box.replaceChildren(summary,element('p','Both people must rate each checked statement. A neutral rating counts.','field-help'));
@@ -213,7 +225,10 @@ export class ConsensusUI{
     const all=[...members.entries()],cap=CONSENSUS_MAX_PEOPLE;
     box.append(element('p','Choose one shared map per person. Only unchanged questionnaire statements with a rating count.','field-help'));
     const search=element('input');search.type='search';
-    if(all.length>12)labeled(box,'filter','Filter people or map titles',search);
+    if(all.length>12){
+      labeled(box,'filter','Filter people or map titles',search);
+      box.append(element('p','Select up to '+cap+' people. Filtering the list keeps your selections.','field-help'));
+    }
     const clear=button('Clear selection',()=>{
       for(const m of members.values())m.input.checked=false;
       this.resetResults();
@@ -239,8 +254,12 @@ export class ConsensusUI{
     for(const [,m] of all)counts.set(m.name,(counts.get(m.name)||0)+1);
     const seen=new Map();
     for(const [id,m] of all){
-      seen.set(m.name,(seen.get(m.name)||0)+1);
-      m.label=m.name+(counts.get(m.name)>1?' ('+seen.get(m.name)+')':'');
+      m.label=m.name;
+      if(counts.get(m.name)>1){
+        let n=seen.get(m.name)||0;
+        do{m.label=m.name+' ('+(++n)+')';}while(counts.has(m.label));
+        seen.set(m.name,n);
+      }
       const multiple=m.maps.length>1;
       const {label,input}=check(m.label,id,!multiple&&members.size<=cap);
       m.input=input;m.source=multiple?null:m.maps[0];
@@ -276,7 +295,8 @@ export class ConsensusUI{
     this.results.replaceChildren();this.results.hidden=true;
     const hint=!c.items.length?'No statements match. Try another topic or frame.':
       count>CONSENSUS_MAX_PEOPLE?'Choose up to '+CONSENSUS_MAX_PEOPLE+' people.':
-      count<2?'Choose at least two people with the same questionnaire.':'';
+      this.members.size<2?'This questionnaire needs shared maps from at least two people.':
+      count<2?'Open People and choose at least two people to compare.':'';
     c.run.disabled=!!hint;
     this.notice.textContent='';c.hint.textContent=hint;c.hint.hidden=!hint;
     this.placeholder.hidden=false;
@@ -305,6 +325,8 @@ export class ConsensusUI{
         this.resetResults();c.clearFilter();c.people.open=true;c.people.firstChild.focus();
         c.people.firstChild.scrollIntoView({block:'start'});
       });
+      const summary=[questionnaireTitle(c.def),c.mode.selectedOptions[0].text,c.alignment.selectedOptions[0].text];
+      this.results.firstChild.append(element('small',summary.join(' · ')));
       const adjust=button('Adjust search',()=>{c.version.focus();this.dialog.scrollTop=0;},'adjust');
       this.results.firstChild.append(adjust);
     });
