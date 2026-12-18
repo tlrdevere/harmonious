@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; img-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>Outline preview · Harmonious</title>
+<style>
+:root{--ink:#102f2b;--soft:#50645e;--accent:#0c594b;--rule:#d8e0d9;--card:#fffefa;--mint:#e1efe8;background:#faf9f4;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box;overflow-wrap:anywhere}
+body,h1,h2,h3,p{margin:0}
+header{background:var(--card);border-bottom:1px solid var(--rule)}
+nav,main{width:min(1120px,92%);margin:auto}
+nav,.row{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+nav{padding:1rem 0;justify-content:space-between}
+.brand,h1,h2,h3{font:600 1.5rem/1.15 Georgia,serif;letter-spacing:-.035em}
+.badge{font-size:.8rem;font-weight:650;background:var(--mint);color:var(--accent);border-radius:20px;padding:.25rem .65rem}
+main{padding:clamp(1rem,3vw,2.5rem) 0 3rem}
+h1{font-size:clamp(2rem,4vw,3.2rem)}
+h2{font-size:1.55rem;margin-bottom:.5rem}
+h3{font-size:1.3rem}
+p,details{color:var(--soft);font-size:.92rem}
+.lead{font-size:1rem;margin:.6rem 0 1.4rem;max-width:64ch}
+.grid{display:grid;gap:1rem;align-items:start}
+article{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:clamp(.9rem,2.5vw,1.6rem);min-width:0}
+button,textarea{font:inherit;color:inherit;background:white;border:1px solid #91a49a;border-radius:9px;max-width:100%}
+button,summary{font-size:.9rem;font-weight:600;cursor:pointer;min-height:44px;color:var(--accent)}
+button{padding:.55rem .8rem}
+button:hover,summary:hover{background:var(--mint)}
+button.primary{background:var(--accent);color:white;border-color:var(--accent);border-radius:22px;padding-inline:1.15rem}
+button.primary:hover{background:var(--ink)}
+button:disabled{opacity:.55;cursor:default;background:#edf0ea;color:var(--soft);border-color:var(--rule)}
+:focus-visible,#error:focus,#review:focus{outline:3px solid #147d78;outline-offset:3px}
+textarea{display:block;width:100%;font:1rem/1.55 ui-monospace,monospace;padding:.7rem;tab-size:2;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;height:19rem}
+label{display:block;margin:.9rem 0 .45rem;font-weight:600}
+summary{padding:.65rem .1rem}
+details{margin-bottom:.3rem}
+#commands{margin:.7rem 0 0}
+#error{color:#792d24;border-left:4px solid #c56a53;margin:.85rem 0;padding-left:.7rem}
+#error:empty{display:none}
+#count{margin:.25rem 0 .6rem}
+#tree{margin-top:1rem}
+section{border-top:1px solid var(--rule);padding:.85rem 0}
+.status{--frame:#EDAAA7;--title:#713333}
+.action{--frame:#A4C7EB;--title:#204C74}
+.goal{--frame:#A9CFA8;--title:#2A5628}
+h3{color:var(--title);border-left:5px solid var(--frame);padding-left:.6rem;margin:.25rem 0 .55rem}
+.node{display:flex;align-items:baseline;text-align:left;font-size:1rem;background:transparent;color:var(--ink);font-weight:450;gap:.6rem;padding:.4rem .25rem .4rem calc(.25rem + (var(--level) - 1)*.7rem);width:100%;border:none;border-radius:6px}
+.node span{min-width:0}
+.node small{font:600 .75rem/1.3 system-ui,sans-serif;white-space:nowrap;border:1px solid var(--frame);border-radius:5px;padding:.22rem;color:var(--title)}
+#exports{padding-top:.9rem;border-top:1px solid var(--rule);display:grid;gap:.75rem}
+@media (min-width:54rem){.grid{grid-template-columns:1fr 1.12fr;gap:1.4rem}textarea{height:24rem}}
+</style>
+</head>
+<body>
+<header><nav aria-label="Study"><span class="brand">Harmonious</span><span class="badge">Offline study</span></nav></header>
+<main>
+<h1>Preview an outline</h1>
+<p class="lead">Try the fictional example or bring your own sample text. Edits stay in this tab until you download a file. Nothing is added to your account.</p>
+<div class="grid">
+<article aria-labelledby="draft-title">
+<h2 id="draft-title">Your draft</h2>
+<p>Opening a valid file or using the example replaces the draft.</p>
+<div class="row" style="margin-top:.8rem">
+<button id="open">Open file</button>
+<input hidden type="file" id="file" accept=".txt,.json,text/plain,application/json" aria-label="Select outline file">
+<button id="reset">Use example</button>
+</div>
+<label for="draft">Outline text</label>
+<textarea id="draft" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="format"></textarea>
+<div class="row" id="commands">
+<button id="indent">Indent</button><button id="outdent">Outdent</button>
+<button class="primary" id="preview">Preview</button>
+</div>
+<p id="error" tabindex="-1" role="alert"></p>
+<details>
+<summary>How to format your outline</summary>
+<p id="format">Use one or more headings, each on its own line. Choose <code># Status Quo</code>, <code># Transformative Action</code> or <code># Goal State</code>. Start each idea with a dash and a space. Add two spaces or one tab before the dash for each level below a parent.</p>
+<p>Open a UTF-8 text file or a JSON outline from this study. You can also paste either format. Use up to 300 ideas, eight levels and 600 characters per title. Each file must fit within 256 KiB.</p>
+</details>
+</article>
+<article aria-labelledby="review">
+<h2 id="review" tabindex="-1">Map preview</h2>
+<p id="count" role="status"></p>
+<p id="help">Select any idea to edit its line in the draft.</p>
+<div id="tree"></div>
+<div id="exports">
+<div class="row"><button id="text" disabled>Download text</button><button id="json" disabled>Download JSON</button></div>
+<p>Both formats keep titles and nesting. Anyone with the file can read them. Reopen either file here to continue.</p>
+</div>
+</article>
+</div>
+</main>
+<script>
+'use strict';
+const get=id=>document.getElementById(id);
+const draft=get('draft'),tree=get('tree'),error=get('error');
+const frames=new Map([['status','Status Quo'],['action','Transformative Action'],['goal','Goal State']]);
+const example=`# Status Quo
+- Library hours end at five
+  - Evening students miss study time
+
+# Transformative Action
+- Open late on Thursdays
+  - Try a four-week pilot
+  - Ask students about attendance
+
+# Goal State
+- Students have a quiet place to study`;
+const limit=256*1024,encoder=new TextEncoder();
+const invalid=message=>{throw new Error(message);};
+const bytes=text=>text.length>limit||encoder.encode(text).length>limit;
+const exact=(item,keys)=>item&&typeof item==='object'&&!Array.isArray(item)&&
+  Object.keys(item).length===keys.length&&keys.every(key=>Object.hasOwn(item,key));
+
+function parseText(text){
+  const groups=[];
+  let group,count=0,previous=0;
+  for(const [i,line] of text.split(/\r\n?|\n/).entries()){
+    if(!line.trim())continue;
+    const where='Line '+(i+1)+' · ';
+    if(line.startsWith('#')){
+      const key=[...frames].find(([,name])=>line.trimEnd()==='# '+name)?.[0];
+      if(!key)invalid(where+'Use a frame heading from the formatting guide.');
+      if(groups.some(g=>g.frame===key))invalid(where+'Use each frame only once.');
+      if(group&&!group.nodes.length)invalid(where+'Add an idea to the preceding frame.');
+      group={frame:key,nodes:[]};groups.push(group);previous=0;
+      continue;
+    }
+    if(!group)invalid(where+'Start with a frame heading such as # Status Quo.');
+    const match=/^([ \t]*)- (.*)$/u.exec(line);
+    if(!match)invalid(where+'Start the idea with a dash and a space.');
+    const spaces=match[1].replaceAll('\t','  ').length;
+    const depth=spaces/2+1;
+    if(!Number.isInteger(depth))invalid(where+'Use two spaces per level.');
+    if(depth>8)invalid(where+'Use at most eight levels.');
+    if(depth>previous+1)invalid(where+'Add a parent first or reduce the indentation.');
+    const title=match[2].trim();
+    checkTitle(title,where);
+    if(++count>300)invalid('Use at most 300 ideas.');
+    group.nodes.push({depth,title});
+    previous=depth;
+  }
+  if(!group||!group.nodes.length)invalid('Add at least one idea under each frame.');
+  return {format:'harmonious-outline',version:1,frames:groups};
+}
+
+function checkTitle(title,where){
+  if(typeof title!=='string'||!title||title!==title.trim()||/[\p{Cc}\p{Cs}\u2028\u2029]/u.test(title))
+    invalid(where+'Use a single line of visible text for each idea.');
+  if([...title].length>600)invalid(where+'Limit each idea to 600 characters.');
+}
+
+function toText(data){
+  return data.frames.map(g=>'# '+frames.get(g.frame)+'\n'+g.nodes.map(n=>
+    '  '.repeat(n.depth-1)+'- '+n.title).join('\n')).join('\n\n')+'\n';
+}
+
+function parseJSON(text){
+  let data;
+  try{data=JSON.parse(text);}catch{invalid('This file contains invalid JSON.');}
+  if(!exact(data,['format','version','frames'])||data.format!=='harmonious-outline'||data.version!==1||
+    !Array.isArray(data.frames)||!data.frames.length||data.frames.length>3)
+    invalid('Open a version 1 JSON outline made by this study.');
+  for(const group of data.frames){
+    if(!exact(group,['frame','nodes'])||!frames.has(group.frame)||!Array.isArray(group.nodes)||
+      !group.nodes.length||group.nodes.length>300)invalid('Check the frame names and idea lists in this file.');
+    for(const node of group.nodes){
+      if(!exact(node,['depth','title'])||!Number.isInteger(node.depth)||node.depth<1||node.depth>8)
+        invalid('Check each idea’s title and level.');
+      checkTitle(node.title,'');
+    }
+  }
+  // Both formats use identical checks for parentage, duplicates and total size.
+  return parseText(toText(data));
+}
+
+function read(text,jsonOnly=false){
+  if(bytes(text))invalid('The outline exceeds 256 KiB.');
+  const value=jsonOnly||/^(?:\{|\[)/.test(text.trimStart())?parseJSON(text):parseText(text);
+  const plain=toText(value),structured=JSON.stringify(value,null,2)+'\n';
+  if(bytes(plain)||bytes(structured))invalid('Shorten the outline to fit both file formats within 256 KiB.');
+  return {value,plain,structured};
+}
+
+let generation=0,verified=null;
+function change(){
+  generation++;
+  verified=null;
+  error.textContent='';
+  tree.replaceChildren();
+  get('text').disabled=get('json').disabled=true;
+  get('count').textContent='Preview your changes before downloading.';
+  get('help').hidden=true;
+}
+function warning(message){
+  error.textContent=message;
+  error.focus();
+}
+function display(result,move=true){
+  const entries=[];
+  let count=0,line=0;
+  for(const group of result.value.frames){
+    const section=document.createElement('section');
+    section.className=group.frame;
+    const heading=document.createElement('h3');
+    heading.textContent=frames.get(group.frame);
+    section.append(heading);
+    line++;
+    for(const node of group.nodes){
+      const button=document.createElement('button');
+      button.className='node';
+      button.style.setProperty('--level',node.depth);
+      const depth=document.createElement('small'),title=document.createElement('span');
+      depth.textContent='Level '+node.depth;
+      title.textContent=node.title;
+      button.append(depth,title);
+      const index=line++;
+      button.addEventListener('click',()=>{
+        const lines=draft.value.split('\n');
+        const start=lines.slice(0,index).join('\n').length+1;
+        draft.focus();
+        draft.setSelectionRange(start+lines[index].indexOf('- ')+2,start+lines[index].length);
+        draft.scrollIntoView({block:'center'});
+      });
+      section.append(button);
+      count++;
+    }
+    entries.push(section);
+    line++;
+  }
+  change();
+  draft.value=result.plain;
+  verified=result;
+  tree.append(...entries);
+  get('count').textContent=count+(count===1?' idea':' ideas')+' across '+entries.length+(entries.length===1?' frame':' frames');
+  get('help').hidden=false;
+  get('text').disabled=get('json').disabled=false;
+  if(move)get('review').focus();
+}
+
+draft.oninput=change;
+get('preview').onclick=()=>{
+  try{display(read(draft.value));}catch(e){change();warning(e.message);}
+};
+get('reset').onclick=()=>{display(read(example),false);draft.focus();};
+for(const key of ['indent','outdent']){
+  get(key).onclick=()=>{
+    const caret=draft.selectionStart;
+    const start=draft.value.slice(0,caret).lastIndexOf('\n')+1;
+    if(key==='indent')draft.setRangeText('  ',start,start,'preserve');
+    else{
+      const prefix=draft.value.slice(start).match(/^(?:\t| {1,2})/);
+      if(prefix)draft.setRangeText('',start,start+prefix[0].length,'preserve');
+    }
+    draft.focus();change();
+  };
+}
+get('open').onclick=()=>get('file').click();
+get('file').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file)return;
+  const stamp=++generation;
+  try{
+    if(file.size>limit)invalid('The file exceeds 256 KiB.');
+    if(!/\.(txt|json)$/i.test(file.name))invalid('Choose a .txt or .json file.');
+    let text;
+    try{text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());}
+    catch{invalid('Choose a readable UTF-8 file.');}
+    if(stamp===generation)display(read(text,/\.json$/i.test(file.name)));
+  }catch(e){
+    if(stamp===generation)warning(e.message+' The draft is unchanged.');
+  }
+};
+for(const [id,field,ext,type] of [['text','plain','txt','text/plain'],['json','structured','json','application/json']]){
+  get(id).onclick=()=>{
+    if(!verified||draft.value!==verified.plain)return change();
+    const url=URL.createObjectURL(new Blob([verified[field]],{type:type+';charset=utf-8'}));
+    const link=document.createElement('a');
+    link.href=url;link.download='harmonious-outline.'+ext;link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),3000);
+  };
+}
+display(read(example),false);
+</script>
+</body>
+</html>
