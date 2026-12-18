@@ -177,15 +177,21 @@ All 143 local release checks and six desktop and phone preview cases passed. The
 
 ### Phase 6 — Questionnaires and Compass feedback
 
-[Phase 6 exploration](phase-6-questionnaires.md) on `feature/phase-6-questionnaires` starts from [Phase 5G at 90a716d](https://github.com/tlrdevere/harmonious/tree/90a716def5b7dc0cd7d3ebba6abf9fe12d07bb46). The offline study compares a 12-statement starter, the 30-statement U.S. pilot and four statements about local participation without a score. It includes a questionnaire editor, separate scoring versions and optional feedback kept in the current tab. The account application still uses the original pilot.
+[Phase 6 exploration](phase-6-questionnaires.md) on `feature/phase-6-questionnaires` starts from [Phase 5G at 90a716d](https://github.com/tlrdevere/harmonious/tree/90a716def5b7dc0cd7d3ebba6abf9fe12d07bb46). The offline study compares a 12-statement starter, the 30-statement U.S. pilot and four statements about local participation without a score. It includes a questionnaire editor, separate scoring versions and optional feedback kept in the current tab. That study remains separate from the participant application.
 
 **6A · [Offline study](phase-6-questionnaires.md#what-to-try), December 17.** At `57e0098`, both U.S. paths match the existing pilot across all 46,656 combinations of ratings and skips on the six scored statements. The [analysis](../scripts/analyze-questionnaire.mjs) found 361 different sets of complete ratings that land at the exact center. Showing the underlying answers helps readers interpret the result.
 
 All 145 local release checks and six preview cases passed. Both Worker builds match the Phase 5G artifacts. See the [verification notes](phase-6-questionnaires.md#verification) for the study’s limits.
 
-**6B · [Preserving existing questionnaires](phase-6b-compatibility.md), December 17.** At `39e63c9`, the app and Worker share the original pilot questions and scoring rules by version. All 46,656 rating and skip combinations matched the Phase 6A baseline. A fictional draft from the earlier app resumed at phone width, and the earlier app reopened the resulting map with the same Compass point. All 147 local release checks and six preview cases passed. The account application still offers only the pilot.
+**6B · [Preserving existing questionnaires](phase-6b-compatibility.md), December 17.** At `39e63c9`, the app and Worker share the original pilot questions and scoring rules by version. All 46,656 rating and skip combinations matched the Phase 6A baseline. A fictional draft from the earlier app resumed at phone width, and the earlier app reopened the resulting map with the same Compass point. All 147 local release checks and six preview cases passed. At this step the account application offered only the pilot.
 
-**Next decision.** Choose the map-only questionnaire for [Phase 6C](phase-6-questionnaires.md#6c--choose-and-finish-a-questionnaire). The proposed Local participation example has four statements and no Compass score. Questionnaire publication, live collection of feedback and any database changes remain separate decisions.
+**6C–6G · [Questionnaires and Compass feedback](phase-6-completion.md), December 17.** On `feature/phase-6-questionnaires` at `6e058f5`, participants can choose the U.S. pilot or four Local participation statements. Local participation creates an editable map without a Compass score. Communities can select or pause new starts. Earlier drafts keep their versions. The Compass shows how ratings contribute and offers a voluntary reflection that stays on the results screen.
+
+The [offline editor and review process](phase-6-authoring.md) support testing, revision and retirement proposals. Actual publication requires a site administrator’s signature. No real signing key is configured. The hosted database, live site and feedback collection remain unchanged.
+
+All 151 release checks and six preview cases passed. A disposable PostgreSQL 17.7 upgrade preserved the earlier fixture, and both packaged Workers passed the [compatibility rehearsal](phase-6-completion.md#6g--compatibility-and-privacy-rehearsal).
+
+**Next · Phase 7.** Test the interaction process and Argument canvases, beginning with a two-person walkthrough of a question on a worldview node and the response. Keep the [post-roadmap items](#return-after-the-roadmap) deferred until after Phase 8.
 
 ### Consensus pods as a view
 

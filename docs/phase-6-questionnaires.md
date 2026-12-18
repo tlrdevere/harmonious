@@ -2,7 +2,9 @@
 
 December 17, 2026 · [Working study 57e0098](https://github.com/tlrdevere/harmonious/tree/57e00982739f0625e420f611f3bff80a2af2dcea) · `feature/phase-6-questionnaires` · [Roadmap](next-work-plan.md)
 
-**Try it** · [Download the standalone HTML](https://github.com/tlrdevere/harmonious/raw/57e00982739f0625e420f611f3bff80a2af2dcea/docs/phase-6/Harmonious-questionnaire-study.html) and open it in a browser. If GitHub shows the [source file](phase-6/Harmonious-questionnaire-study.html), use **Download raw file**. Choose **See a sample result** to go straight to a fictional map.
+**Phase 6 is implemented on the development branch.** See the [participant walkthrough and verification](phase-6-completion.md) and [offline editor](phase-6-authoring.md). The original 6A study below preserves the earlier design alternatives.
+
+**Try the original study** · [Download the standalone HTML](https://github.com/tlrdevere/harmonious/raw/57e00982739f0625e420f611f3bff80a2af2dcea/docs/phase-6/Harmonious-questionnaire-study.html) and open it in a browser. If GitHub shows the [source file](phase-6/Harmonious-questionnaire-study.html), use **Download raw file**. Choose **See a sample result** to go straight to a fictional map.
 
 This is an offline exploration. Use fictional answers. Your work stays in memory in one tab. Reloading clears drafts, answers, versions and comments. The study has no accounts, publication or sharing. It leaves the existing application, database, U.S. pilot and saved maps unchanged.
 
@@ -40,11 +42,11 @@ The [baseline analysis](../scripts/analyze-questionnaire.mjs) enumerates the pos
 
 ## Implementation plan
 
-**6A · Baseline and working study — complete locally.** The study demonstrates all four topics in the roadmap. The steps below describe how those ideas could enter the account application. They require decisions about content and permissions. No live release is part of this plan.
+**6A · Baseline and working study — complete locally.** The study demonstrates all four topics in the roadmap. The following sections preserve the acceptance criteria. [Phases 6C–6G](phase-6-completion.md) were completed in development using the four-question Local participation example, offline authoring and private reflection. No live release is part of this plan.
 
 ### 6B · Preserve every existing questionnaire
 
-**Complete on the development branch.** The [compatibility record](phase-6b-compatibility.md) covers the original pilot, saved drafts and submissions, independent copies and both directions of the file test. The first new questionnaire is still an open decision.
+**Complete on the development branch.** The [compatibility record](phase-6b-compatibility.md) covers the original pilot, saved drafts and submissions, independent copies and both directions of the file test. Phase 6C uses the Local participation example.
 
 Give each questionnaire a permanent identity and a version. Keep stable question IDs within each version. A definition records the wording, frame, rating labels and optional scoring key. Pin the key’s axes, direction, scale, coverage minimum and formula. The existing `us-pilot-v1` maps and drafts continue to resolve exactly as they do today.
 
@@ -102,6 +104,8 @@ Use fictional examples. Ask the participant to talk through their choices. No co
 5. In the editor, change one scoring direction and test the same response again. Can the author distinguish a changed key from a changed opinion?
 
 ## Verification
+
+These checks cover the original Phase 6A study. See the [later application checks](phase-6-completion.md#6g--compatibility-and-privacy-rehearsal) for the completed branch.
 
 All 145 local release checks passed, including 25 application checks, 73 account checks, one standalone export, 43 browser checks and three build checks. The six existing preview cases passed over local HTTP at 390 and 1366 pixels. The built primary and fallback Workers match the [Phase 5G hashes](phase-5g-pilot.md#reproducing-the-checks) exactly. The live site was untouched.
 
