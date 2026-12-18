@@ -43,12 +43,25 @@ The owner deferred both automatic deletion and administrative time limits. No ne
 
 ### Isolated evidence
 
+**All 165 local release checks passed.** This included 31 application checks, 75 account checks, one portable export, 55 Chromium browser checks and three build checks. The run used Node 24.22.3, Python 3.12.14 and Playwright 1.62.1 on Linux with the local HTTP preview. The app and SQL were unchanged during the run. The revised availability, promotion, workspace and packaging checks also passed separately. The local report is `build/verification/2026-12-18T05-08-45-676Z-484321/summary.json`.
+
 - **Database upgrade.** All 18 pending files applied in order to a 22-migration PostgreSQL fixture. All 226 fictional records survived. Both personal save paths worked with 101 private maps and rejected a stale edit. The [permission test](../tests/security-database.test.mjs) verified the 40-migration contract of 22 tables, three counters and 81 functions, including guards against writes to existing records.
-- **Worker fallback.** At `9a904a8` the [packaged rehearsal](../scripts/rehearse-community-rollback.mjs) created six private maps across the two Workers and checked retries against the opposite Worker. With communities disabled, each Worker and the earlier Phase 4 build `5ac881b` denied all 12 tested community routes. All 11 community tables stayed unchanged. Personal access survived and blocks held after re-enabling. The strict fallback avoids the independent commit logic. It shares the workspace projection and schema, so a fault in either requires maintenance and repair. Never fall back to a build that ignores blocks.
+- **Worker fallback.** At `d81e18a` the [packaged rehearsal](../scripts/rehearse-community-rollback.mjs) created six private maps across the two Workers and checked retries against the opposite Worker. With communities disabled, each Worker and the earlier Phase 4 build `5ac881b` denied all 12 tested community routes. All 11 community tables stayed unchanged. Personal access survived and blocks held after re-enabling. The strict fallback avoids the independent commit logic. It shares the workspace projection and schema, so a fault in either requires maintenance and repair. Never fall back to a build that ignores blocks.
 - **Interface and monitoring.** Six fictional Map, Compass and Discussion previews passed at 390 and 1366 pixels. Local alert checks covered consecutive failures, a missed run, delivery failure, recovery and privacy. Actual alert receipt and physical devices remain unverified.
 
 - **Email and sessions.** [Local Supabase Auth](../scripts/rehearse-signin.mjs) and a loopback mailbox verified numeric codes for signup and return in both public and invite-only modes. Replays and wrong codes failed. The private edit reopened under the same account. Revoking the other session prevented renewal, left the current one working and allowed logout. This exercised the templates with fictional addresses only. Hosted settings, provider limits, delivery and spam filtering remain unverified.
 - **Recovery tests.** Disposable encrypted restore drills passed on the 22- and 40-migration fixtures. They included sign-in and selective recovery of one idea without overwriting newer work. The 40-migration drill also confirmed blocks, administrator inspection and report exclusion. This covers a limited fictional dataset. No live backup exists from this work. The owner deferred the separate testing site and both one-time and ongoing backups.
+
+### Verified artifacts
+
+The clean checkout at `d81e18a` reproduced the rehearsed Worker pair. The four signed-out origin requests passed against each packaged Worker in memory with simulated www redirects. The [offline diagnostic](../scripts/check-release-readiness.mjs) returned exit 2 as expected. It identified 22 reviewed files and 18 pending. The hosted release guard was left unchanged.
+
+| Artifact | Digest or Git tree |
+| --- | --- |
+| Primary Worker SHA-256 | `210246ec452e617cbf9a9fc93db135cc711a8524a0c9b15bbcf0651a07c3de5b` |
+| Strict fallback SHA-256 | `b549e21ba5f50f2eb259e321344cfe63b642b6406fc8ceebbb9315888b3879bb` |
+| Reviewed migrations | `716ae060e5778bb1fedd9c13622e2717681fa1e9` |
+| Candidate migrations | `b90eb2f262b6ad84d9340a55e8f535f74316ced3` |
 
 ### Reproduce the checks
 
