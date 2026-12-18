@@ -1,0 +1,50 @@
+/* Guest editing shares Canvas and Outline. Hide account and library actions. */
+body.accounts.guest-mode .topbar {
+  display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;
+}
+.guest-mode .topbar>:not(.brand,#guest-tools,#skip-workspace,#storage-status),
+.guest-mode #workspace-nav,.guest-mode #node-meaning,.guest-mode #inspect-cosigns,
+.guest-mode .map-switcher>:not(#map-questionnaire,#map-philosophy) {display:none!important}
+body.guest-mode .topbar #storage-status {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#guest-tools {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#guest-tools span {font:600 .86rem/1.4 var(--sans);margin-right:12px;color:var(--accent)}
+#guest-tools button,#home-example {
+  border-radius:2rem;min-height:42px;font-size:.9rem;white-space:normal;padding:.5em 1em;
+}
+#guest-tools #guest-save {width:auto;margin:0}
+#guest-clear {color:var(--muted);background:none;border-color:transparent}
+#guest-clear:hover {color:var(--ink);background:var(--paper)}
+#guest-confirm {max-width:min(28rem,100% - 24px);overflow-wrap:anywhere}
+#guest-confirm p {line-height:1.5}
+#guest-confirm button {margin:4px 0;width:100%;min-height:44px}
+#guest-confirm [role=alert] {color:#862d17}
+#home-example {margin-top:1rem}
+#questionnaire-chooser .chooser-links {display:flex;justify-content:center;align-items:center;flex-wrap:wrap;column-gap:.8rem}
+#questionnaire-chooser article .chooser-account,#questionnaire-chooser #chooser-example {
+  display:inline-flex;justify-content:center;align-items:center;width:auto;min-height:44px;
+  max-width:100%;overflow-wrap:anywhere;white-space:normal;
+  font-size:.91rem;color:var(--accent);padding:.5em .4em;text-decoration:underline;
+  text-underline-offset:3px;border:0;background:none;
+}
+#questionnaire-chooser #chooser-example:hover,#questionnaire-chooser article .chooser-account:hover {background:var(--accent-soft)}
+#questionnaire-chooser #chooser-temporary {margin:.65rem 0 .25rem}
+#questionnaire-chooser .chooser-alternatives {margin-top:.55rem;padding-top:.8rem}
+#chooser-guest-blank {width:100%;min-height:44px;white-space:normal}
+.questionnaire-dialog label.questionnaire-important {
+  display:flex;align-items:center;gap:.55em;cursor:pointer;min-height:40px;
+  color:var(--accent);font-weight:550;font-size:.92rem;width:fit-content;margin:0;
+}
+.questionnaire-dialog .questionnaire-important input {flex:none;width:1.15rem;height:1.15rem;min-height:0;margin:0;accent-color:var(--accent)}
+@media(max-width:780px){
+  body.accounts.guest-mode .topbar {padding:10px 12px;gap:6px}
+  #guest-tools {width:100%;gap:5px}
+  #guest-tools span {margin:0 auto 0 0}
+  #guest-tools button {padding:.5em .7em;font-size:.8rem}
+}
+@media(max-width:540px){
+  #guest-tools {display:contents}
+  body.accounts.guest-mode .topbar {gap:4px}
+  body.accounts.guest-mode .topbar .brand {width:48%;margin-right:auto}
+  #guest-tools span {width:46%;font-size:.78rem;margin:0;text-align:right}
+  #guest-tools button {flex:1 1 auto;padding:6px 8px;min-height:40px}
+}

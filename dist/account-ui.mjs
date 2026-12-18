@@ -121,6 +121,16 @@ export class AccountWorkspace{
     installSharingReview(this,menu);
     this.communities=installCommunities(this,menu);
     this.home=new HomeUI(this,panel);
+    window.addEventListener('beforeunload',event=>{
+      if(this.pendingGuest){event.preventDefault();event.returnValue='';}
+    });
+    // Never restore a guest's political answers on a shared device via Back.
+    window.addEventListener('pageshow',event=>{
+      if(event.persisted&&(this.controller.guest||this.pendingGuest)){
+        this.pendingGuest=null;this.controller.workspaceDirty=false;this.controller.ready=false;
+        this.controller.editor.discardDraft();this.controller.questionnaire.close();location.replace('/');
+      }
+    });
     this.renderAuth();
     const rename=document.createElement('button');rename.id='change-display-name';rename.type='button';rename.textContent='Change display name';controls.querySelector('.account-menu-content').prepend(rename);
     const profileDialog=document.createElement('dialog');profileDialog.id='display-name-dialog';profileDialog.className='account-settings-dialog';profileDialog.setAttribute('aria-labelledby','display-name-title');
@@ -203,6 +213,7 @@ export class AccountWorkspace{
     const record=c.record.bind(c);c.record=async()=>{await record();if(accountUI('comparison-error').dataset.state==='success')accountUI('comparison-error').textContent='Judgment recorded. Saving to your account…';};
   }
   async request(path,body,method='POST'){
+    if(this.controller.guest)throw Error('Guest maps stay in this tab.');
     if(this.community&&!path.startsWith('/api/communities')&&!path.startsWith('/api/auth/')&&path!=='/api/session')
       return this.spaces.request(path,body,method);
     const epoch=this.facilitator?.epoch,context=this.facilitator?.context,delegated=context&&(path==='/api/workspace'||path==='/api/comparisons');
@@ -417,6 +428,7 @@ export class AccountWorkspace{
     }
   }
   async initialize(){
+    if(this.controller.guest)return;
     const c=this.controller,previousReady=c.ready;clearTimeout(this.timer);this.loading=true;c.ready=false;
     // Credentials were already accepted. A failed load should retry the
     // session and workspace, without asking for a spent code or password.
@@ -428,12 +440,13 @@ export class AccountWorkspace{
       if(!session.actor){
         this.spaces?.clearPositions();
         document.body.classList.add('account-locked');
-        if(signingIn){
+        if(signingIn||this.pendingGuest){
           this.home.show('auth');
           accountUI('account-feedback').textContent='Your session could not start. Check that cookies are allowed for this site, then sign in again.';
         }else this.home.signedOut();
         this.status('Sign in to open your maps');return;
       }
+      if(this.pendingGuest)history.replaceState(null,'',location.pathname);
       if(this.spaces&&!await this.spaces.start(session))return;
       const data=await this.request('/api/workspace'),restoreDestination=this.home.hasDestination();
       if(this.spaces?.leaving)return;
@@ -442,6 +455,7 @@ export class AccountWorkspace{
       document.body.classList.remove('account-locked');accountUI('account-display').textContent=this.actor.name;accountUI('account-feedback').textContent='';this.facilitator?.render();this.status();
       this.home.signedIn(restoreDestination);
       this.spaces?.afterLoad();
+      this.pendingGuest?.confirmDestination();
     }catch(error){
       if(this.spaces?.leaving)return;
       const message=error instanceof TypeError?'Could not reach Harmonious. Check your connection and try again.':error.message;
@@ -492,6 +506,7 @@ export class AccountWorkspace{
   }
   status(message=null){
     if(this.spaces?.leaving)return;
+    if(this.controller.guest){accountText('storage-status','Temporary map · Only in this tab');return;}
     const c=this.controller;c.mapHistory?.refresh();accountText('save-workspace',this.blocked?'Retry save':'Save now');
     const busy=this.blocked&&this.communityBusy;
     if(this.spaces?.saveRetry){
@@ -591,7 +606,8 @@ export class AccountWorkspace{
     return Boolean(refreshed&&current());
   }
   async refresh({checkPair=false}={}){
-    const c=this.controller,editing=()=>c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft()||document.querySelector('dialog[open]:not(#questionnaire-dialog[data-read-only="true"]):not(#consensus-dialog)');
+    const c=this.controller,editing=()=>c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft()||
+      document.querySelector('dialog[open]:not(#questionnaire-dialog[data-read-only="true"]):not(#questionnaire-dialog:has(.people-to-think-with)):not(#consensus-dialog)');
     const selected=checkPair&&this.community&&c.mode==='compare'&&c.activeComparisonPair;
     if(!this.actor||this.saving||this.loading||this.blocked||editing()&&!selected)return;
     this.loading=true;

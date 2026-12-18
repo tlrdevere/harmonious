@@ -1,4 +1,5 @@
 import {stableJSON} from './account-model.mjs';
+import {peopleToThinkWith} from './people-to-think-with.mjs';
 import {synchronizeIdeas} from './adoption.mjs';
 import {validateWorkspace} from './workspace.mjs';
 import {PILOT_VERSION,findQuestionnaire,offeredQuestionnaires,questionnaireTitle} from './questionnaire-catalog.mjs';
@@ -57,6 +58,9 @@ function qReadAnswer(id){
 export class QuestionnaireUI{
   constructor(controller){
     this.c=controller;
+    // Importance is an optional preference for this tab. Never serialize it
+    // into answers, map nodes, scores or a participant's shared profile.
+    this.priorities=new Map();
     const button=(where,id,label,run)=>{
       const b=qButton(label,run,id);b.hidden=true;qById(where).before(b);return b;
     };
@@ -74,7 +78,7 @@ export class QuestionnaireUI{
     // A reflection is never a map edit or a draft. It belongs only to the
     // currently rendered result and has no save or navigation side effects.
     const changed=event=>{
-      if(this.session&&event.target.id!=='questionnaire-version'&&!event.target.closest('#compass-reflection'))this.session.dirty=true;
+      if(this.session&&event.target.id!=='questionnaire-version'&&!event.target.closest('#compass-reflection,.questionnaire-important'))this.session.dirty=true;
     };
     this.dialog.addEventListener('input',changed);
     this.dialog.addEventListener('change',changed);
@@ -82,7 +86,49 @@ export class QuestionnaireUI{
     window.addEventListener('beforeunload',event=>{if(this.session?.dirty&&!this.c.account?.spaces?.leaving){event.preventDefault();event.returnValue='';}});
   }
   editable(map){return this.c.canEditMap(map)&&!this.c.account?.facilitator?.context;}
-  readable(map){return !!map&&!map.deletedAt&&!map.unavailable&&(!this.c.accountMode||this.c.account?.actor&&(map.ownerId===this.c.account.actor.id||map.visibility==='shared'));}
+  readable(map){return !!map&&!map.deletedAt&&!map.unavailable&&(!this.c.accountMode||this.c.guest&&this.c.canEditMap(map)||this.c.account?.actor&&(map.ownerId===this.c.account.actor.id||map.visibility==='shared'));}
+  personal(){
+    const {account,guest}=this.c;
+    return !this.session.readOnly&&(guest||account?.actor&&!account.community&&!account.facilitator?.context);
+  }
+  important(id=this.session.mapId,version=this.session.definition.version){
+    const key=JSON.stringify([id,version]);
+    if(!this.priorities.has(key))this.priorities.set(key,new Set());
+    return this.priorities.get(key);
+  }
+  transferImportance(map,destination){
+    if(map.questionnaire){
+      const version=map.questionnaire.version;
+      for(const id of this.important(map.id,version))this.important(destination,version).add(id);
+    }
+  }
+  relatedMaps(map){
+    return this.c.workspace.maps.filter(other=>other.ownerId!==map.ownerId&&
+      this.readable(other)&&other.visibility==='shared'&&other.questionnaire?.status==='submitted'&&
+      other.questionnaire.version===map.questionnaire.version);
+  }
+  suggestionKey(map){
+    if(!this.personal()||this.c.guest)return '';
+    return JSON.stringify(this.relatedMaps(map).map(other=>[other.id,other.revision,this.c.library.name(other)]));
+  }
+  async openSuggestion(other,node){
+    const c=this.c,a=c.account,actor=a?.actor?.id,mapId=this.session?.mapId;
+    if(!actor||!mapId||!this.personal()||this.session.busy)return;
+    this.close();
+    const refreshed=await a.refreshForNavigation();
+    const map=c.workspace.maps.find(m=>m.id===mapId&&m.ownerId===actor);
+    const current=refreshed&&map?.questionnaire?.status==='submitted'&&a.actor?.id===actor&&
+      !a.community&&!a.facilitator?.context&&this.relatedMaps(map).find(m=>m.id===other.id);
+    if(!current||current.revision!==other.revision){
+      c.message('This suggestion changed or is no longer available. Open your results to see current suggestions.');
+      return;
+    }
+    const philosophy=current.philosophyNodes?.some(n=>n.id===node.id);
+    if(!c.library.openSource(current.id,philosophy?null:node.id)||!philosophy)return;
+    this.open(current.id,'philosophy',true);
+    const card=this.content.querySelector('[data-philosophy-node="'+CSS.escape(node.id)+'"]');
+    if(card){card.tabIndex=-1;card.focus();card.scrollIntoView({block:'center'});}
+  }
   refresh(){
     const c=this.c,map=c.activeMap(),source=c.participation.source(),draft=map?.questionnaire?.status==='draft';
     const space=c.account?.community;
@@ -99,7 +145,8 @@ export class QuestionnaireUI{
       const current=c.workspace.maps.find(m=>m.id===s.mapId);
       if(!this.readable(current)||s.actor!==(c.account?.actor?.id||null)||s.space!==(space?.id||null)||!s.readOnly&&!this.editable(current)||
         current.questionnaire&&current.questionnaire.version!==s.definition?.version)this.close();
-      else if((s.readOnly||s.page==='results'&&!s.busy)&&s.baseline!==stableJSON(current)){
+      else if((s.readOnly||s.page==='results'&&!s.busy)&&(s.baseline!==stableJSON(current)||
+        s.page==='results'&&s.suggestions!==this.suggestionKey(current))){
         const focus=document.activeElement?.id,top=this.content.scrollTop,outer=this.dialog.scrollTop;
         const calculation=this.content.querySelector('.compass-explanation')?.open;
         s.baseline=stableJSON(current);this.render();
@@ -181,13 +228,26 @@ export class QuestionnaireUI{
     if(s.page==='philosophy')this.philosophySection(map);
     if(s.page==='wording')this.philosophyEditor(map);
   }
-  row(item,answer){
+  row(item,answer,explainImportance=true){
     const row=qEl('fieldset','','questionnaire-row');
     const statement=qEl('p',item.statement,'questionnaire-statement'),prompt=qEl('p',questionnairePrompts[item.frame],'field-help');
     statement.id='questionnaire-statement-'+item.id;prompt.id='questionnaire-prompt-'+item.id;
     row.append(qEl('legend','Question '+item.id+' · '+qFrames[item.frame]),qEl('small',item.topic),statement,prompt,qRating(item,answer,this.session.definition.ratingLabels));
     const notes=qEl('details'),toggle=qItemControl(qEl('summary','Add a note'),'Add a note',item);
     toggle.setAttribute('aria-describedby',statement.id);notes.open=!!answer?.note;notes.append(toggle,qNote(item,answer));
+    if(this.personal()){
+      const important=this.important(),label=qEl('label','','questionnaire-important'),check=qEl('input');
+      check.type='checkbox';check.id='questionnaire-important-'+item.id;check.checked=important.has(item.id);
+      check.setAttribute('aria-label','Important to me for question '+item.id);
+      check.setAttribute('aria-describedby','questionnaire-importance-help');
+      check.onchange=()=>check.checked?important.add(item.id):important.delete(item.id);
+      label.append(check,'Important to me');row.append(label);
+      if(explainImportance){
+        const help=qEl('p','These private marks guide suggestions in this tab.'+
+          (this.session.definition.scoring?' They don’t affect your score.':''),'field-help');
+        help.id='questionnaire-importance-help';row.append(help);
+      }
+    }
     row.append(notes);return row;
   }
   questions(items,answers,missing){
@@ -202,7 +262,8 @@ export class QuestionnaireUI{
     const hasOptional=this.session.definition.items.some(item=>!item.core);
     core.append(qEl('h3',hasOptional?'Core questions':'Questions'));extra.append(qEl('summary','Additional questions ('+optionalCount+')'));
     extra.open=!coreCount;
-    for(const item of items)(item.core?core:extra).append(this.row(item,answers[item.id]));
+    const first=items.find(item=>item.core)||items[0];
+    for(const item of items)(item.core?core:extra).append(this.row(item,answers[item.id],item===first));
     if(coreCount)this.content.append(core);
     if(optionalCount)this.content.append(extra);
     const updateProgress=()=>{
@@ -252,7 +313,7 @@ export class QuestionnaireUI{
       };
       this.content.append(qField('Choose a questionnaire',select,'questionnaire-version'));
     }
-    const saveHelp=this.c.fileMode
+    const saveHelp=this.c.guest?'Your work stays in this tab until you reload or close it.':this.c.fileMode
       ?'Save draft or submit to download your workspace. Keep the file private.'
       :'Save a draft or submit to build your private map. You can answer skipped questions later.';
     // The chooser or map dialog has already introduced the selected pilot.
@@ -271,10 +332,10 @@ export class QuestionnaireUI{
       this.write([submit?'submit':'draft',entries],candidate=>{
         if(!candidate.questionnaire)startQuestionnaire(candidate,version);
         (submit?submitQuestionnaire:saveQuestionnaireDraft)(candidate,entries);
-      },()=>{if(submit){this.session.revealOnClose=true;this.navigate('results');}else{this.close();this.c.message(this.c.fileMode?'Draft downloaded. Open the workspace file to resume.':'Questionnaire draft saved.');}});
+      },()=>{if(submit){this.session.revealOnClose=true;this.navigate('results');}else{this.close();this.c.message(this.c.guest?'Draft kept in this tab. Save to an account before leaving to keep it.':this.c.fileMode?'Draft downloaded. Open the workspace file to resume.':'Questionnaire draft saved.');}});
     };
     const primary=qButton('Submit questionnaire',()=>save(true),'questionnaire-submit');primary.className='primary';
-    this.actions.append(qButton('Save draft',()=>save(false),'questionnaire-save-draft'),primary);
+    this.actions.append(qButton(this.c.guest?'Pause in this tab':'Save draft',()=>save(false),'questionnaire-save-draft'),primary);
   }
   audience(map){
     const space=this.c.account?.community;
@@ -317,7 +378,7 @@ export class QuestionnaireUI{
     const philosophy=map.philosophyNodes.some(node=>node.questionnaireItem);
     const next=qEl('section','','questionnaire-next');
     const space=this.c.account?.community;
-    const state=space?(map.visibility==='shared'?'Your map is shared with '+space.name+'.':'Your answers and results are private.'):
+    const state=this.c.guest?'Your map is only in this tab. Save or export it before you leave.':space?(map.visibility==='shared'?'Your map is shared with '+space.name+'.':'Your answers and results are private.'):
       this.c.fileMode?'Keep the downloaded workspace file safe. Anyone with it can read your answers.':map.visibility==='shared'?'Your map is shared with beta participants.':this.c.accountMode?'Your map is private. To share it later, open Map settings.':'Your map is private. You can share it later.';
     const edit=first?'Open a node to edit it.'+(philosophy?' Your Philosophy answers are in a separate section.':''):'Your answers are in Philosophy. Edit them there or add ideas to your map.';
     next.append(qEl('h3','Your map is ready'),qEl('p',state+' '+edit));
@@ -327,6 +388,10 @@ export class QuestionnaireUI{
     },'questionnaire-view-map');
     const actions=qEl('div','','questionnaire-next-actions');
     actions.append(view);
+    if(this.c.guest){
+      actions.append(qButton('Export outline',()=>this.c.guest.export(),'questionnaire-export'),
+        qButton('Save to account',()=>{this.close();this.c.guest.authenticate();},'questionnaire-keep'));
+    }
     if(philosophy){
       const beliefs=qButton('Open Philosophy',()=>this.navigate('philosophy'),'questionnaire-view-philosophy');
       if(first)actions.append(beliefs);else actions.prepend(beliefs);
@@ -410,13 +475,15 @@ export class QuestionnaireUI{
     this.heading.textContent='Questionnaire results';
     const {items,version,scoring}=this.session.definition,title=questionnaireTitle(this.session.definition);
     const answers=questionnaireAnswers(map),shared=map.visibility==='shared';
+    this.session.suggestions=this.suggestionKey(map);
+    const showPeople=this.personal()&&(this.c.guest||this.relatedMaps(map).length>0);
     if(!this.session.readOnly&&this.session.revealOnClose&&this.c.activeMapId===map.id&&this.c.mode==='individual')this.nextSteps(map);
     const remaining=items.length-Object.keys(answers).length;
     if(!this.session.readOnly&&remaining)this.content.append(qButton(`Answer skipped questions (${remaining})`,()=>this.navigate('skipped'),'questionnaire-skipped'));
     if(scoring){
       const score=explainQuestionnaireScore(answers,version),{x,y}=scoring.axes;
       this.content.append(qEl('h3','Political compass'));
-      if(score.plottable)this.content.append(compassPlot([{mapId:map.id,label:map.name,x:score.x,y:score.y}],null));
+      if(!showPeople&&score.plottable)this.content.append(compassPlot([{mapId:map.id,label:map.name,x:score.x,y:score.y}],null));
       const value=n=>n===null?'Insufficient answers':Number(n.toFixed(1)).toString();
       this.content.append(qEl('p','Economic '+value(score.x)+' ('+score.xCount+'/'+x.items.length+') · Social '+value(score.y)+' ('+score.yCount+'/'+y.items.length+')'));
       const context=version===PILOT_VERSION?'The U.S. pilot estimates a position from six questions. The other answers describe the map in more detail.':
@@ -427,8 +494,12 @@ export class QuestionnaireUI{
       this.content.append(qEl('p',context,'field-help'),explanation);
       if(!this.session.readOnly&&score.plottable&&this.editable(map))this.reflection(score);
     }else this.content.append(qEl('p',title+' creates a map without a Compass point.','questionnaire-intro'));
+    if(showPeople)this.content.append(peopleToThinkWith({
+      map,maps:this.c.guest?null:this.relatedMaps(map),nameFor:other=>this.c.library.name(other),
+      important:this.important(),onOpen:(other,node)=>this.openSuggestion(other,node)
+    }));
     if(!this.session.readOnly&&this.c.account?.community)this.communitySharing(map);
-    else if(!this.session.readOnly){
+    else if(!this.session.readOnly&&!this.c.guest){
       const privacy=qEl('section','','questionnaire-privacy');
       const local=this.c.fileMode;
       const explanation=qEl('div');explanation.id='questionnaire-share-details';
@@ -469,9 +540,11 @@ export class QuestionnaireUI{
 
     const button=qButton(!this.c.fileMode&&map.visibility==='shared'?'Save shared answer':'Save answer',()=>{
       const {rating,note}=qReadAnswer(item.id);
-      this.write(['answer',item.id,rating,note],candidate=>changeQuestionnaireAnswer(candidate,item.id,rating,note),()=>{
+      const done=()=>{
         const page=this.session.returnPage;if(page)this.navigate(page,null,'questionnaire-change-'+item.id);else this.close();
-      });
+      };
+      if(this.personal()&&!this.session.attempt&&rating===answer.rating&&note===answer.note){done();return;}
+      this.write(['answer',item.id,rating,note],candidate=>changeQuestionnaireAnswer(candidate,item.id,rating,note),done);
     },'questionnaire-edit-save');
     button.setAttribute('aria-describedby','questionnaire-audience');button.className='primary';this.actions.append(button);
   }
@@ -537,7 +610,8 @@ export class QuestionnaireUI{
       return {workspace:next};
     };
     try{
-      if(c.accountMode)await c.account.commitCandidate(prepare);
+      if(c.guest)c.guest.commit(prepare);
+      else if(c.accountMode)await c.account.commitCandidate(prepare);
       else{
         let source=c.workspace;
         if(!c.fileMode){

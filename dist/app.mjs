@@ -254,6 +254,7 @@ function selectNode(id){
   rememberMapNode(id);
 }
 function rememberMapNode(id){
+  if(workspaceController.guest)return;
   if(workspaceController.ready&&workspaceController.mode==='individual'){const route=presentationRoute({map:workspaceController.activeMapId,node:id});history.replaceState(null,'',location.pathname+location.search+'#'+route);}
 }
 function showConfidence(id){
@@ -517,7 +518,7 @@ const nodeActions=new NodeActions(viewport,{
   saveConfidence:value=>{$('confidence').value=value===null?'':String(value);$('confidence').setCustomValidity('');confidenceScale.sync();dirty=true;$('edit-form').requestSubmit();if(dirty)throw Error('Resolve the node fields before saving confidence.');},
   focusConfidence:()=>workspaceController.presentation?.revealMapNode(selected,true)||elements.get(selected)?.confidence.querySelector('button')?.focus({preventScroll:true}),
   focusBranch:()=>{topicFocus.focus(workspaceController.activeMapId,selected);nodeActions.hide();nodeActions.actions.focusNode();},canFocusBranch:()=>roots.includes(nodeById(selected)?.parent),
-  philosophy:()=>workspaceController.library.definitions.choose({type:'node',mapId:workspaceController.activeMapId,nodeId:selected}),
+  get philosophy(){return workspaceController.guest?null:()=>workspaceController.library.definitions.choose({type:'node',mapId:workspaceController.activeMapId,nodeId:selected});},
   addChild,edit:()=>openNodeInspector('edit'),inspect:()=>openNodeInspector('inspect'),remove:()=>{$('remove').click();},
   contributions:id=>workspaceController.library.openSource(workspaceController.activeMapId,id),
   canArgue:id=>{const p=workspaceController.workspace.comparisons.find(p=>p.id===workspaceController.editingRecord);return !!p&&['a','b'].some(s=>p[`${s}MapId`]===workspaceController.activeMapId&&p[`${s}NodeId`]===id);},

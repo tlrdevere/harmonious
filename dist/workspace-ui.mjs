@@ -35,7 +35,11 @@ export class WorkspaceController{
     if(globalThis.HARMONIOUS_ACCOUNTS===true){this.accountMode=true;this.account=new AccountWorkspace(this);}
     this.updateNavigation();this.facilitationPresentation=new FacilitationPresentation(this);
   }
-  canEditMap(map){return !!map&&!map.unavailable&&!map.deletedAt&&(!this.accountMode||map.ownerId===this.account?.actor?.id);}
+  canEditMap(map){
+    if(!map||map.unavailable||map.deletedAt)return false;
+    if(this.guest)return !this.account?.actor&&map.id===this.guest.mapId&&map.visibility==='private';
+    return !this.accountMode||map.ownerId===this.account?.actor?.id;
+  }
   activeMap(){return this.workspace.maps.find(m=>m.id===this.activeMapId);}
   captureActive(){
     if(!this.ready||this.loadingMap||!this.canEditMap(this.activeMap()))return;const content=this.editor.getMapData(),serialized=JSON.stringify(content);
@@ -112,6 +116,7 @@ export class WorkspaceController{
   }
   canLeaveComparison(){return (!this.discussion||this.discussion.canLeave())&&(!this.comparisonDirty||confirm('Discard the unrecorded comparison changes?'));}
   showMode(mode){
+    if(this.guest&&mode!=='individual')return false;
     if(this.account?.community&&['argument','pods'].includes(mode))return false;
     if(mode==='individual'&&!this.activeMap()){this.library.section='maps';mode='library';}
     if(mode===this.mode)return true;
@@ -207,6 +212,7 @@ export class WorkspaceController{
     history.replaceState(null,'',`${location.pathname}${location.search}${route.size?'#'+route:''}`);
   }
   async changeRoute(event){
+    if(this.guest||this.account?.pendingGuest)return;
     if(this.account?.spaces?.select&&await this.account.spaces.changeRoute(event))return;
     const old=new URLSearchParams(new URL(event.oldURL).hash.slice(1)),next=new URLSearchParams(location.hash.slice(1));
     this.presentation?.routeChanged();old.delete('layout');next.delete('layout');

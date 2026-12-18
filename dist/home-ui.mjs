@@ -1,3 +1,5 @@
+import {GuestWorkspace} from './guest-workspace.mjs';
+import {openHomeStory} from './home-story.mjs';
 import {libraryMapOrder} from './library-summary.mjs';
 import {PILOT_VERSION,LOCAL_VERSION,offeredQuestionnaires,findQuestionnaire,questionnaireOffered,questionnaireTitle} from './questionnaire-catalog.mjs';
 import {canStartQuestionnaire} from './questionnaire-model.mjs';
@@ -40,7 +42,10 @@ export class HomeUI{
         </nav>
         <button type="button" id="home-back" hidden>Back to home</button>
       </header>
-      <div class="home-status"><p role="status" id="home-status">Opening Harmonious…</p><button id="home-retry" type="button" aria-describedby="home-status" hidden>Try again</button></div>
+      <div class="home-status"><p role="status" id="home-status">Opening Harmonious…</p>
+        <button id="home-retry" type="button" aria-describedby="home-status" hidden>Try again</button>
+        <button id="home-export" type="button" hidden>Export outline</button>
+      </div>
       <section id="home-intro" aria-labelledby="home-title" hidden>
         <h1 id="home-title">Think together.<br><em>Act together.</em></h1>
         <p><span class="home-step">Map your worldview.</span> <span class="home-step">Exchange ideas with others.</span> <span class="home-step">Build consensus and act.</span></p>
@@ -62,6 +67,7 @@ export class HomeUI{
         <p>Compare maps and ask about a specific idea. You can respond with an idea already on your map or add a new one.</p>
         <h2>Find a step you both support</h2>
         <p>You may share a goal and disagree about how to reach it. Talk through one proposed change and see which parts you can agree to try.</p>
+        <button type="button" id="home-example">See an example</button>
         <h2>Three questions to start your map</h2>
         ${homeFrames.map(([frame,title,text])=>`<details><summary>${title}</summary><p><strong>${frame}</strong> · ${text}</p></details>`).join('')}
       </section>`);
@@ -74,16 +80,20 @@ export class HomeUI{
       if(!this.card.hidden&&!account.cancelAuthAttempt())return;
       this.clearForms();
       this.start=null;
+      if(account.pendingGuest)return account.pendingGuest.resume();
       this.show('intro');
       homeElement(this.origin||'home-signin').focus({preventScroll:true});
     };
     homeElement('home-how').onclick=()=>{
       this.origin='home-how';this.show('guide');homeElement('home-guide-title').focus({preventScroll:true});
     };
+    homeElement('home-example').onclick=()=>openHomeStory();
     homeElement('home-signin').onclick=()=>this.authenticate();
     homeElement('home-register').onclick=()=>this.authenticate(null,{register:true});
     homeElement('home-questionnaire').onclick=()=>this.choose();
+    homeElement('home-export').onclick=()=>account.pendingGuest?.export();
     homeElement('home-retry').onclick=()=>{
+      homeElement('home-export').hidden=true;
       homeElement('home-retry').hidden=true;homeElement('home-status').textContent='Opening Harmonious…';account.initialize();
     };
   }
@@ -95,6 +105,13 @@ export class HomeUI{
     picker.id='questionnaire-chooser';
     picker.setAttribute('aria-labelledby','chooser-title');
     const forms=offeredQuestionnaires();
+    // Preserve a saved account destination when someone follows a deep link.
+    const guest=!member&&!this.hasDestination()&&!new URLSearchParams(location.hash.slice(1)).has('space');
+    const tryMap=version=>{
+      if(!guest||this.account.actor||this.account.loading||this.account.pendingGuest)return;
+      picker.close();
+      new GuestWorkspace(this.account).start(version);
+    };
     picker.innerHTML=`
       <header>
         <h2 id="chooser-title" tabindex="-1" autofocus>${member?'Choose a questionnaire':'Build your worldview map'}</h2>
@@ -102,11 +119,13 @@ export class HomeUI{
       </header>
       <div class="chooser-options"></div>
       <div class="chooser-alternatives">
+        ${guest&&!forms.length?'<p id="chooser-temporary">Temporary maps disappear when you reload or close this tab.</p>':''}
         <select id="chooser-version" aria-label="Choose another questionnaire" hidden></select>
         <details id="chooser-scratch">
           <summary>Start from scratch</summary>
           <p id="chooser-warning">A blank map won’t be placed on the political Compass automatically. The Compass needs ratings from a scored questionnaire.</p>
-          <button type="button" id="chooser-blank" aria-describedby="chooser-warning">Continue with a blank map</button>
+          ${guest?'<button type="button" id="chooser-guest-blank" aria-describedby="chooser-warning chooser-temporary">Try a blank map without an account</button>':''}
+          <button type="button" id="chooser-blank" aria-describedby="chooser-warning">${guest?'Sign in or register for a blank map':'Continue with a blank map'}</button>
         </details>
       </div>`;
     const proceed=choice=>{
@@ -129,12 +148,19 @@ export class HomeUI{
           <p class="chooser-prompt"></p>
           <div class="chooser-scale"><span></span><span></span></div>
           <p class="chooser-counts"></p>
-          <p>Each response becomes an editable idea on your private map. Choose <strong>Save draft</strong> to pause. You can answer skipped questions even after you submit.</p>
+          <p>Each response becomes an editable idea on your private map. ${guest?'Guests can pause in this tab. With an account, choose <strong>Save draft</strong> to return later.':'Choose <strong>Save draft</strong> to pause.'} You can answer skipped questions even after you submit.</p>
           <p>If you share your map, everyone in the beta, including people who join later, can read its ideas, answers and notes. Conversations stay between map owners.</p>
         </details>
-        <button type="button" class="primary"></button>
-        ${member?'':'<p class="chooser-signin">Next, sign in or register. Your map starts private.</p>'}`;
-      const heading=card.querySelector('h3'),button=card.querySelector('button');
+        ${guest?`<button type="button" class="primary" id="chooser-guest" aria-describedby="chooser-temporary">Try without an account</button>
+        <p class="chooser-signin" id="chooser-temporary">Save to an account or export before closing or reloading this tab.</p>`:''}
+        ${guest?'<div class="chooser-links">':''}
+          <button type="button" class="${guest?'chooser-account':'primary'}" data-account-start></button>
+          ${!member?'<button type="button" id="chooser-example">See an example</button>':''}
+        ${guest?'</div>':''}
+        ${member||guest?'':'<p class="chooser-signin">Next, sign in or register. Your map starts private.</p>'}`;
+      const heading=card.querySelector('h3'),button=card.querySelector('[data-account-start]');
+      if(guest)card.querySelector('#chooser-guest').onclick=()=>tryMap(version);
+      if(!member)card.querySelector('#chooser-example').onclick=()=>openHomeStory();
       heading.id='chooser-name-'+version;
       heading.textContent=pilot?'Worldview questionnaire · U.S. pilot':questionnaireTitle(form);
       card.setAttribute('aria-labelledby',heading.id);
@@ -153,7 +179,7 @@ export class HomeUI{
       preview.querySelector('.chooser-prompt').textContent=questionnairePrompts[example.frame];
       preview.querySelector('span:first-child').textContent='1 · '+ratingLabels[1];
       preview.querySelector('span:last-child').textContent='5 · '+ratingLabels[5];
-      button.textContent=pilot?'Take the questionnaire':'Start '+questionnaireTitle(form);
+      button.textContent=guest?'Sign in or register':pilot?'Take the questionnaire':'Start '+questionnaireTitle(form);
       button.onclick=()=>proceed(version);
       options.replaceChildren(card);
       switcher.hidden=forms.length<2;
@@ -169,6 +195,7 @@ export class HomeUI{
       picker.querySelector('#chooser-scratch').open=false;
       options.querySelector('h3').focus();
     };
+    if(guest)picker.querySelector('#chooser-guest-blank').onclick=()=>tryMap(null);
     picker.querySelector('#chooser-close').onclick=()=>picker.close();
     picker.querySelector('#chooser-blank').onclick=()=>proceed('blank');
     picker.onclose=()=>picker.remove();
@@ -200,6 +227,7 @@ export class HomeUI{
   unavailable(message){
     if(!document.body.classList.contains('account-locked')||!this.card.hidden)return;
     homeElement('home-status').textContent=message;
+    homeElement('home-export').hidden=!this.account.pendingGuest;
     homeElement('home-retry').hidden=false;
   }
   authenticate(start=null,{register=false}={}){
@@ -226,6 +254,7 @@ export class HomeUI{
     const start=this.start;
     this.start=null;
     this.clearForms();
+    this.back.textContent='Back to home';
     // The account gate is reused while switching facilitator workspaces.
     this.show('loading');
     // Restore the exact destination first, including a selected shared node.

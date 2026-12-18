@@ -21,7 +21,7 @@ export class TopicFocusUI{
       for(const id of focus.topics)valid.add(topicNodeKey(map.id,id));for(const id of focus.members)this.members.add(topicNodeKey(map.id,id));for(const n of map.nodes)if(n.parent===null)this.frames.add(topicNodeKey(map.id,n.id));}
     this.selection=valid;this.active=valid.size>0;this.choose.textContent=this.active?'Change selection':'Focus selection';this.clear.hidden=!this.active;this.reset.hidden=!this.active;this.status.textContent=this.active?`${valid.size} topic ${valid.size===1?'branch':'branches'} focused`:'';
     const summary=this.choose.closest('details')?.querySelector(':scope>summary');if(summary){summary.dataset.topicOriginal||=summary.textContent;summary.textContent=summary.dataset.topicOriginal+(this.active?` · ${valid.size} focused`:'');}
-    try{sessionStorage.setItem('harmonious-topic-focus:'+context,JSON.stringify([...valid]));}catch{}
+    if(!document.body.classList.contains('guest-mode'))try{sessionStorage.setItem('harmonious-topic-focus:'+context,JSON.stringify([...valid]));}catch{}
   }
   set(keys){this.selection=new Set(keys);this.apply();}
   focus(mapId,nodeId){this.sync();const map=this.maps().find(m=>m?.id===mapId&&!m.unavailable);this.set(map?[...connectedTopicBranches(map.nodes,map.relations,nodeId)].map(id=>topicNodeKey(mapId,id)):[]);}

@@ -32,8 +32,8 @@ export class PresentationUI{
   if(value==='outline'){this.cameras.set(identity+':map:'+this.c.activeMapId,this.c.editor.outlineState().camera);for(const canvas of this.canvases())this.cameras.set(this.cameraKey(canvas),{...canvas.camera});}
   this.value=value;document.body.dataset.presentation=value;
   if(this.c.mode==='individual')this.c.editor.renderConnections();
-  try{localStorage.setItem('harmonious-presentation',value);}catch{}
-  if(route){
+  if(!this.c.guest)try{localStorage.setItem('harmonious-presentation',value);}catch{}
+  if(route&&!this.c.guest){
    const params=new URLSearchParams(location.hash.slice(1));params.set('layout',value);
    // Keep Back beside a cited node one step away from its message.
    if(history.state?.citation&&params.has('source'))history.replaceState(history.state,'','#'+params);
@@ -75,7 +75,7 @@ export class PresentationUI{
    if(this.controls.hidden===this.c.ready)this.controls.hidden=!this.c.ready;for(const button of this.controls.children){const active=button.id==='presentation-'+this.value;button.setAttribute('aria-pressed',String(active));button.classList.toggle('active',active);button.disabled=!!this.c.discussion.saving;}
    this.mountPanels();
    const mode=this.c.mode,active=mode==='individual'?'map':mode==='discover'?'source':mode==='pods'?'pod':mode==='compare'?'comparison':null;
-   for(const [kind,view]of this.views){const visible=this.c.ready&&(!this.c.accountMode||!!this.c.account?.actor)&&this.outline&&kind===active;if(view.host.hidden===visible)view.host.hidden=!visible;if(visible)view.render();}
+   for(const [kind,view]of this.views){const visible=this.c.ready&&(!this.c.accountMode||!!this.c.account?.actor||!!this.c.guest)&&this.outline&&kind===active;if(view.host.hidden===visible)view.host.hidden=!visible;if(visible)view.render();}
    if(!this.views.get('map').host.hidden)this.views.get('map').syncEditor();
    this.c.facilitationPresentation?.refresh?.();
   }finally{this.refreshing=false;}

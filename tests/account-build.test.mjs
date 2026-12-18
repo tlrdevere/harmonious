@@ -49,6 +49,8 @@ assert(!standalone.includes('site-footer'));
 for(const page of [html,about]){
   assert.equal(page.match(/<footer class="site-footer">/g)?.length,1);
   assert(page.includes('href="https://projectharmonious.substack.com/"'));
+  assert(page.includes('href="https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md"'));
+  assert(page.includes('<link rel="icon" type="image/png" href="/harmonious-180.png">'));
 }
 const aboutHead=await worker.fetch(new Request(origin+'/about',{method:'HEAD'}),{});
 assert.equal(aboutHead.status,200);
@@ -88,7 +90,7 @@ const shared=styles(standalone);
 assert.equal(shared[0],'fonts.css');
 assert.equal(shared.at(-1),'design.css');
 assert(!shared.includes('home.css'));
-assert.deepEqual(styles(html),[...shared.slice(0,-1),'accounts.css','activity.css','design.css','home.css']);
+assert.deepEqual(styles(html),[...shared.slice(0,-1),'accounts.css','activity.css','design.css','home.css','guest-workspace.css','guest-export.css','people-to-think-with.css','home-story.css']);
 const fonts=await get('/fonts.css');
 assert.equal(fonts.headers.get('content-type'),'text/css; charset=utf-8');
 assert.equal((await fonts.text()).replaceAll('\r\n','\n'),await fontStylesheet(),'Run node scripts/embed-fonts.mjs after changing fonts or licenses.');

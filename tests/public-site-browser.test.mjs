@@ -19,6 +19,16 @@ async function open(actor,width){
   return page;
 }
 async function publicPage(page){
+  const license=page.getByRole('link',{name:'Project license',exact:true});
+  await license.waitFor();
+  assert.equal(await license.getAttribute('href'),'https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md');
+  assert(await license.evaluate(a=>a.target==='_blank'&&a.relList.contains('noopener')&&a.relList.contains('noreferrer')));
+  const icon=page.locator('link[rel="icon"]');
+  assert.equal(await icon.getAttribute('href'),'/harmonious-180.png');
+  assert(await icon.evaluate(async link=>{
+    const logo=new Image();logo.src=link.href;await logo.decode();
+    return logo.naturalWidth===180&&logo.naturalHeight===180;
+  }));
   // Inspect the social link without following it or loading a third-party embed.
   const link=page.locator('.site-footer a[href="https://projectharmonious.substack.com/"]');
   await link.waitFor();
