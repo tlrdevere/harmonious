@@ -1,5 +1,20 @@
 # Interaction grammar v4
 
+## Phase 7 · Development branch
+
+[Node questions and understanding checks](phase-7-interactions.md) add grammar version 8 for the new options only. Existing v4 choices, v5 disputes and v6–7 replies keep their saved meaning. A normal answer to a new request still uses v4. Existing records retain their versioned catalogs in history.
+
+| Target | Action | New option IDs | Rule |
+| --- | --- | --- | --- |
+| Other person’s ordinary node | `request_reason` | `assumption`, `change_mind` | Can combine with the existing options. |
+| Other person’s ordinary node | `request_explanation` | `example`, `exception` | Can combine with the existing options. |
+| Other person’s ordinary node | `request_explanation` | `understanding` | Exclusive. A nonblank restatement is required. |
+| An active understanding check | `respond` | `accurate`, `partly_accurate`, `misunderstood`, `unsure` | The recipient selects exactly one. Partial and missed readings require a correction. |
+
+Edits can change ordinary request options, but cannot turn an existing request into a check or vice versa. A response keeps the original request ID and source snapshot. A repeat check has a new ID. No assessment, signal, dispute outcome or map change follows from accuracy feedback. The [model](../dist/interaction-grammar.mjs), [database checks](../tests/inquiry-database.test.mjs) and [browser walkthrough](../tests/inquiry-checks-browser.test.mjs) cover this boundary.
+
+## Previous releases
+
 The optional [Canvas / Outline presentation](off-canvas-view-plan.md) is live in Worker 71. Both presentations use the same records, validation and action eligibility. Outline does not add interaction categories, infer counterparts or merge records. Reply targets remain explicit; its Placement in canvas control retains the existing visual placement metadata. No grammar/schema migration was required. See [deployment status](deployment-status.md).
 
 The [topic alignment and focus increment](topic-alignment-and-focus.md) adds presentation behavior to existing cross-frame connections: first-tier topic alignment and explicit branch fading. It adds no connection type, assessment, ownership rule or Argument action. Counterpart placement takes priority where constraints conflict; the inner dialogue canvas is unchanged. See [deployment status](deployment-status.md) for publication.

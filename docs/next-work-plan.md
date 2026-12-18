@@ -30,7 +30,7 @@ The [Phase 1 review](production-readiness.md) on `feature/phase-1-scalability` a
 4. [Prepare for public use](phase-4-public-readiness.md). Review the audience for existing beta maps, sign-in options, the new domain, account controls, reporting and blocking, accessibility, service monitoring and a separate testing environment.
 5. Design [invite-only communities](phase-5-communities.md) with scoped maps, questionnaires, compasses, conversations, facilitator roles and membership controls.
 6. Explore [questionnaire choices, authoring and scoring](phase-6-questionnaires.md), including whether participants feel their Compass point represents them.
-7. Test the interaction process and Argument canvases. Consider additional question and request types, map revision history, and ways to learn whether people understand one another more accurately after a discussion.
+7. [Test the interaction process and Argument canvases](phase-7-interactions.md). Consider additional question and request types, map revision history, and ways to learn whether people understand one another more accurately after a discussion.
 8. Revisit consensus views, profile options and native phone apps after testing. Keep worldview import and export available for earlier consideration alongside mobile authoring.
 
 ### Return after the roadmap
@@ -191,7 +191,17 @@ The [offline editor and review process](phase-6-authoring.md) support testing, r
 
 All 151 release checks and six preview cases passed. A disposable PostgreSQL 17.7 upgrade preserved the earlier fixture, and both packaged Workers passed the [compatibility rehearsal](phase-6-completion.md#6g--compatibility-and-privacy-rehearsal).
 
-**Next · Phase 7.** Test the interaction process and Argument canvases, beginning with a two-person walkthrough of a question on a worldview node and the response. Keep the [post-roadmap items](#return-after-the-roadmap) deferred until after Phase 8.
+### Phase 7 — Interactions and Argument canvases
+
+[Implementation and walkthrough](phase-7-interactions.md) on `feature/phase-7-interactions` build on [Phase 6 at 06fb187](https://github.com/tlrdevere/harmonious/tree/06fb187952528f0a01f575823ad63eee4982f691). A person can ask about assumptions, evidence that might change a view, examples or exceptions. **Check my understanding** lets them restate a node, get feedback from its author and try again. Accuracy feedback stays separate from agreement.
+
+The desktop Argument canvas highlights the selected branch and its path. Phone Outline quotes the precise reply target. The owner of a map can compare earlier saved wording on original nodes. This is a read-only review of existing versions. No whole-map rollback or backup service was added.
+
+**December 17 · Development checks complete.** All 158 local release checks and six preview cases passed. The [offline example](https://github.com/tlrdevere/harmonious/raw/4bdd51a9871f542cd5c590b07e6abb1b7ddd2d93/docs/phase-7/Harmonious-discussion.html) and disposable database rehearsals passed as well. No live changes were made.
+
+Use the [paired walkthrough](user-testing-checklist.md#phase-7--two-people-and-one-claim) to assess understanding with consenting participants. The automated walkthrough demonstrates the behavior with fictional accounts. Whether it helps people understand one another remains an open research question.
+
+**Next · Phase 8.** Revisit consensus views, profile options and native phone apps. Begin by deciding what a consensus view should communicate when people understand one another but disagree. Keep the [post-roadmap items](#return-after-the-roadmap) deferred until after Phase 8.
 
 ### Consensus pods as a view
 

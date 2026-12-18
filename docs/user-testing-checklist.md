@@ -1,5 +1,18 @@
 # Harmonious: what to check on your next visit
 
+## Phase 7 · Two people and one claim
+
+Use the [fictional walkthrough](phase-7-interactions.md) for practice. To learn whether the design actually helps, invite two willing participants in an approved test environment. Explain the audience and let either person stop. Use fictional claims and disposable maps. Each participant should have their own account and browser. One person switching identities can verify the controls, but cannot establish an improvement in understanding.
+
+1. **Choose a node.** Ask one person to pick a claim on their shared map and identify one qualification they consider important. Ask the reader to explain the intended audience before sending anything.
+2. **Try a first restatement.** Have the reader use **Check my understanding** in their own words before discussing the claim. Ask the author to choose the feedback that fits and explain any missing or mistaken part.
+3. **Discuss it.** Let the reader ask for a reason, example, exception or evidence. Ask the author to cite a node they already have or create a new one while replying. Check whether both can find the original claim again.
+4. **Try again.** Ask the reader to use **Check again** on that same node. Let the author assess it independently. Ask each person what changed in the reader’s explanation and whether their position on the claim changed. Repeat with the roles reversed.
+5. **Follow a disagreement.** Open two replies to different messages by the same author. On desktop, follow the highlighted path to the claim and back. On a phone, use Outline, open the addressed message, follow a citation and return. Try an Activity link to another branch. Check where focus lands after closing Details.
+6. **Check edits and access.** Change an earlier restatement. Check that the old response is marked as earlier wording. Withdraw a reply and verify the summary drops it. As the map owner, edit a node twice and compare the changes in **Wording history**. The other person should have no history control for that map.
+
+With permission, record only the two feedback choices, whether a specific misunderstanding was corrected, and any confusing step. Omit names, screenshots and message text. Compare attempts only when the same author and reader evaluated the same wording. If the claim changed, either person was unsure, or a response is missing, mark the result inconclusive. Record unchanged or less accurate restatements as well as improvements. A more accurate account of a view can coexist with disagreement.
+
 ## Phase 4F · First visit
 
 Use fictional material and an isolated workspace. Have a second test member ready with a shared map. Give the person trying Harmonious a goal and let them choose the route. Keep the [walkthrough screenshots](phase-4f-first-visit.md) for the observer.
