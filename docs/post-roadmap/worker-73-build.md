@@ -10,6 +10,7 @@ set -eu
 unset CLOUDFLARE_API_TOKEN
 mkdir -p build
 check_dir=$(mktemp -d build/reproduce-73.XXXXXX)
+printf 'Reconstruction directory: %s\n' "$check_dir"
 git archive e0c9edb060f97d4c084350148f6ab625a194429c dist scripts worker | tar -xf - -C "$check_dir"
 cd "$check_dir"
 node scripts/build-cloudflare.mjs
@@ -66,3 +67,5 @@ sha256sum build/cloudflare/worker.mjs
 | Reconstructed line endings | 1,376,078 | `2fcffe8c21b56cd6d6ee5be0c55ab059334781aec4b4b715e7b04d39748e6160` |
 
 The two builds use the same Worker source. The embedded client includes 38 CRLF files, 11 mixed files and 29 unchanged files. The root path also embeds the index. Compare the SHA-256 of the reconstructed module directly with the recorded release. Keep normal release verification byte-for-byte.
+
+For the [old-tab maintenance rehearsal](maintenance.md#repeat-locally), use the printed reconstruction directory from this subshell. Keep the reconstructed bundle under the ignored build directory.

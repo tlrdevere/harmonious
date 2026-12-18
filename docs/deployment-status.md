@@ -2,13 +2,21 @@
 
 Updated December 18, 2026 (America/New_York).
 
+## December 18 · Release safeguards and maintenance rehearsal
+
+**Keep Worker 74 running. Hold pushes, merges, SQL and deployment.** On `feature/post-roadmap-readiness`, `7c861cb` added the [pinned Worker 74 transition](cloud-deployment.md#worker-74-transition). It checks the deployed code and settings without allowing arbitrary dashboard changes or granting inspection rights implicitly. The promotion guard still recognizes only the reviewed 22-file database tree. Both Worker artifacts are unchanged.
+
+The [maintenance rehearsal](post-roadmap/maintenance.md) through `51dd008` tested interrupted edits from both the current and candidate clients. The [database review](post-roadmap/migration-review.md) at `495decf` verified 18 pending migrations on a disposable fixture and added read-only schema and effective access checks. Worker 74 ignores member blocks and is unsafe as a fallback once blocking is possible.
+
+**Next decision.** Establish whether a usable recovery point already exists. The owner deferred creating backups. Leave the upgrade on hold without a verified way to recover live work. Confirm outstanding build jobs before any push. Prove the live maintenance controls and the protected verification path before scheduling any change. No production data, service settings or deployment changed during these local rehearsals.
+
 ## December 18 · Worker 74 verified, upgrade still on hold
 
 Read-only inspection from `feature/post-roadmap-readiness` at `7ebd688` found **Worker 74** serving 100% of traffic and also the latest upload. Deployment `eac85c21-72e8-4a97-84be-d7f2acf79dbc` activated version `eee8597c-ca5a-4d8b-85c0-ebd89723abb2` on December 16 at 23:20 UTC. The dashboard changed `APP_ORIGIN` to the canonical domain. The deployed module's SHA-256 exactly matches [Worker 73](#current-release--worker-73). Mixed client line endings explain the previous rebuild discrepancy. All six signed-out HTTPS checks passed, including both `www` redirects.
 
 **December 18, 15:01 UTC · Automatic builds paused.** The owner confirmed the custom domain and disabled Cloudflare builds for both production and preview branches. The [read-only follow-up](post-roadmap-readiness.md#live-worker-and-public-routes) at `33fe846` independently confirmed Preview URLs were already disabled. Worker 74 remained the newest upload and served all traffic. All six signed-out checks passed. Build settings and queued or running jobs were outside the token’s access.
 
-**Hold pushes and merges.** Check for outstanding jobs before pushing. The missing release tag on Worker 74 and the migration mismatch each blocked promotion in separate offline checks. Both guards remain intact.
+**Hold pushes and merges.** Check for outstanding jobs before pushing. In the earlier offline checks the missing release tag on Worker 74 and the migration mismatch each blocked promotion. The development branch subsequently added the narrow transition documented above.
 
 All 191 compared database definitions matched the 22-migration baseline. Excess counter and service-role privileges remain, 18 migrations are pending, and there is no verified live recovery point. See [provider evidence and open decisions](post-roadmap-readiness.md#live-worker-and-public-routes). No deployment, hosted write, backup, invitation or purchase occurred.
 

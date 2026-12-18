@@ -31,6 +31,10 @@ The [Worker diagnostic](../scripts/check-cloudflare-beta.mjs) requires one visib
 
 None of these outcomes changes the promotion guard. Keep the owner-only workflow separate. Never paste provider responses, access headers or binding values into project notes.
 
+### Offline maintenance and database checks
+
+The release suite includes the [Worker 74 promotion scenarios](../tests/promote-beta.test.mjs), [maintenance pause](../tests/maintenance.test.mjs), [two-tab browser rehearsal](../tests/maintenance-browser.test.mjs) and [schema and permission checks](../tests/security-database.test.mjs). The default run needs no old release bundle. The [optional historical browser test](post-roadmap/maintenance.md#repeat-locally) starts with a byte-verified local reconstruction of Worker 74. All provider and operator actions in these tests are fictional.
+
 ## What runs
 
 1. Every `node tests/…` command registered in the package `test` script.
