@@ -1,3 +1,6 @@
+// Historical fixture only. This script replays migrations 3 and 4 on a
+// two-migration snapshot. For current offline release diagnostics, run
+// node scripts/check-release-readiness.mjs after the full local checks.
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
@@ -15,5 +18,5 @@ try{
   const after=(await db.query('select public.harmonious_snapshot() as snapshot')).rows[0].snapshot;
   for(const before of snapshot.records){const current=after.records.find(r=>r.kind===before.kind&&r.id===before.id);assert(current);const value=structuredClone(current.value);if(before.kind==='comparison')delete value.comparisonId;assert.deepEqual(value,before.value,'Migration must preserve all original content');}
   for(const r of snapshot.records.filter(r=>r.kind==='profile'))projectAccountWorkspace(after,r.id);
-  console.log(`Release migrations preserve ${snapshot.records.length} existing records and load both account workspaces successfully.`);
+  console.log(`Historical migrations 3 and 4 preserved ${snapshot.records.length} fixture records. This does not check current release readiness.`);
 }finally{await db.close();}

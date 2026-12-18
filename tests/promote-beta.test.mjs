@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {promoteBeta} from '../scripts/promote-beta.mjs';
+import {promoteBeta,reviewedMigrations} from '../scripts/promote-beta.mjs';
+import {migrationInventory,checkPair} from '../scripts/check-release-readiness.mjs';
 
 const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
 assert.equal(config.keep_vars, true, 'Keep dashboard variables on Wrangler uploads');
@@ -12,6 +13,36 @@ const bytes = Buffer.from('verified fixture');
 const strictBytes = Buffer.from('verified strict fixture');
 const owner = randomUUID();
 const checkout = {head: 'a'.repeat(40), migrations: '716ae060e5778bb1fedd9c13622e2717681fa1e9'};
+assert.equal(reviewedMigrations,checkout.migrations);
+
+// One-file tree ID from git hash-object. No Git history, hosting credentials
+// or production exports are necessary for the development diagnostic.
+const reviewed='bb6d059e7d009874a7f94f70ebedf2bf7df6440e';
+const first='100644 blob '+'a'.repeat(40)+'\t20260101000000_initial.sql\0';
+const next='100644 blob '+'b'.repeat(40)+'\t20260102000000_next.sql\0';
+assert.deepEqual(migrationInventory(first,reviewed).pending,[]);
+const inventory=migrationInventory(first+next,reviewed);
+assert.deepEqual(inventory.pending,['20260102000000_next.sql']);
+assert.equal(inventory.reviewedCount,1);
+assert.equal(inventory.total,2);
+assert.notEqual(inventory.tree,reviewed);
+for(const changed of [
+  next, first.replace('initial','changed'), first.replace('aaa','bbb'),next+first,
+  first+next.replace('02000000','01000000'),first+next.replace('100644','120000')
+])assert.throws(()=>migrationInventory(changed,reviewed),/history|timestamps|ordinary SQL/);
+
+const primary=Buffer.from('call harmonious_commit_independent');
+const strict=Buffer.from('call harmonious_commit');
+const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+const rehearse=(a,b)=>({primarySha256:digest(a),sha256:digest(b),path:'build/fallback/worker-'+digest(b)+'.mjs'});
+const pair=rehearse(primary,strict);
+assert.deepEqual(checkPair(pair,primary,strict,primary,strict),{
+  primarySha256:digest(primary),fallbackSha256:digest(strict)});
+assert.throws(()=>checkPair(pair,strict,primary,primary,strict),/rehearsal/);
+assert.throws(()=>checkPair(pair,primary,strict,bytes,strict),/checkout/);
+assert.throws(()=>checkPair(pair,primary,strict,primary,bytes),/checkout/);
+assert.throws(()=>checkPair(rehearse(primary,bytes),primary,bytes,primary,bytes),/changes more/);
+
 const env = {
   GITHUB_REPOSITORY: 'tlrdevere/harmonious', GITHUB_REF: 'refs/heads/main', GITHUB_SHA: checkout.head,
   GITHUB_ACTOR: 'tlrdevere', GITHUB_TRIGGERING_ACTOR: 'tlrdevere', GITHUB_EVENT_NAME: 'workflow_dispatch',
@@ -87,7 +118,15 @@ await assert.rejects(initial.run({GITHUB_REF: 'refs/heads/topic'}), /owner/);
 await assert.rejects(initial.run({GITHUB_TRIGGERING_ACTOR: 'other'}), /owner/);
 await assert.rejects(initial.run({GITHUB_EVENT_NAME: 'push'}), /owner/);
 await assert.rejects(initial.run({VERIFIED_REVISION: 'wrong'}), /revision/);
-await assert.rejects(initial.run({}, {...checkout, migrations: 'different'}), /migrations changed/);
+// A successful local rehearsal cannot authorize a pending migration. Every
+// operation must stop before even the first external request.
+for(const operation of ['check','deploy','fallback']){
+  let calls=0;
+  await assert.rejects(promoteBeta({...env,RELEASE_OPERATION:operation},
+    {...checkout,migrations:inventory.tree},{primary:bytes,fallback:strictBytes},
+    async()=>{calls++;throw Error('Unexpected request');}),/migrations changed/);
+  assert.equal(calls,0);
+}
 await assert.rejects(initial.run({}, checkout, Buffer.from('replaced')), /artifact/);
 await assert.rejects(initial.run({}, checkout, bytes, bytes), /artifact/);
 await assert.rejects(initial.run({VERIFIED_FALLBACK_SHA256:env.VERIFIED_WORKER_SHA256}, checkout, bytes, bytes), /artifact/);
