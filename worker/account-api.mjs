@@ -263,6 +263,7 @@ export async function handleAccountAPI(request,env,dependencies={}){
     throw new AccountError('Not found.',404);
   }catch(error){
     const data={error:error instanceof AccountError?error.message:'The service is temporarily unavailable. Your unsaved work is still on this page.'};
+    if(error instanceof AccountError&&error.status===409&&error.code==='community_busy')data.code=error.code;
     if(error.code==='CLIENT_UPDATE_REQUIRED')Object.assign(data,{code:error.code,requiredCapability:error.requiredCapability});
     if(error instanceof AccountError&&error.status===429&&Number.isInteger(error.retryAfterSeconds))data.retryAfterSeconds=error.retryAfterSeconds;
     return accountResponse(data,error.status||503,cookies);

@@ -121,6 +121,29 @@ try{
   assert.equal(new Set([oakMap.id,riverMap.id,betaMap.id]).size,3);
   const publish=structuredClone(first);
   publish.find(r=>r.kind==='map').value.visibility='shared';
+  // The second save check belongs only to an original private map and its
+  // ideas. Never trust a browser-supplied digest. A partial first page,
+  // dependent edit or old schema must use the existing strict operation.
+  const privateBatch=first.filter(c=>c.kind!=='definition');
+  const proof=await store.communitySnapshot(owner.id,oak,privateBatch);
+  assert.match(proof.privateWitness,/^[0-9a-f]{64}$/);
+  without(empty,'privateWitness',proof.privateWitness);
+  await request(owner,route(oak),400,{method:'PUT',body:{
+    ...access(oak),changes:privateBatch,privateWitness:proof.privateWitness
+  }});
+  for(const input of [[],first,publish,remote]){
+    assert.equal((await store.communitySnapshot(owner.id,oak,input)).privateWitness,undefined);
+  }
+  for(const field of ['questionnaire','philosophyNodes']){
+    const altered=structuredClone(privateBatch);
+    altered.find(c=>c.kind==='map').value[field]=field==='questionnaire'?{}:[];
+    assert.equal((await store.communitySnapshot(owner.id,oak,altered)).privateWitness,undefined);
+  }
+  for(const patch of [{reuseMode:'linked'},{copiedFrom:{mapId:'other'}}]){
+    const altered=structuredClone(privateBatch);
+    Object.assign(altered.find(c=>c.kind==='map').value.nodes.at(-1),patch);
+    assert.equal((await store.communitySnapshot(owner.id,oak,altered)).privateWitness,undefined);
+  }
   await save(oak,publish,403);
   await denyDatabase(oak,publish);
   await save({...oak,communityId:river.communityId},first,404);
@@ -130,6 +153,11 @@ try{
   assert.equal((await save(oak,first)).replayed,true);
   const complete=await store.communitySnapshot(owner.id,oak);
   assert(complete.records.length>1);
+  assert.equal((await store.communitySnapshot(owner.id,oak,privateBatch,1)).privateWitness,undefined);
+  // A valid witness for an older set of maps cannot conceal an intervening edit.
+  await assert.rejects(store.saveCommunityWorkspace(owner.id,oak,proof.revision,privateBatch,proof.privateWitness),
+    e=>e.status===409&&e.snapshotChanged===true);
+  assert.equal(version(await read(oak),oakMap.id),1);
   assert.deepEqual(await store.communitySnapshot(owner.id,oak,[],1),complete);
   for(const alteration of [{communityId:river.communityId},{membershipId:b.membershipId},{permissionRevision:99}]){
     const backend={communitySnapshot:async()=>({...complete,...alteration})};

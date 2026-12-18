@@ -170,6 +170,8 @@ try{
   assert.equal(versions,safety+1);
   const inquiries=schema.findIndex(m=>m.name==='inquiry_checks');
   assert.equal(inquiries,versions+1);
+  const privateSaves=schema.findIndex(m=>m.name==='community_private_saves');
+  assert.equal(privateSaves,inquiries+1);
   for(const [index,m] of schema.entries()){
     if(m.name==='member_blocks'){
       // New safety tables should also be private when a host grants wide
@@ -195,7 +197,7 @@ try{
     if(index===safety){
       await db.exec('alter default privileges in schema public grant execute on functions to anon,authenticated,service_role');
     }
-    if(index>start && index<=inquiries)await checkSchemaOnlyUpgrade(m,index===start+1);
+    if(index>start && index<=privateSaves)await checkSchemaOnlyUpgrade(m,index===start+1);
     else await db.exec(m.sql);
     if(m.name==='member_blocks')tableRights.blocks='DELETE INSERT SELECT';
     if(m.name==='member_reports')tableRights.reports='DELETE INSERT SELECT';
@@ -375,7 +377,7 @@ try{
   }
   for(const name of ['snapshot','commit','activity','facilitate','account_snapshot','activity_snapshot',
     'facilitation_snapshot','profile_names','commit_independent','block','block_state','report','can_review','purge_reports',
-    'community_maps','community_commit','community_membership','community_workspace','community_save','community_questionnaire',
+    'community_maps','community_commit','community_membership','community_workspace','community_save','community_save_private','community_questionnaire',
     'community_activity','community_notify','community_block_alerts','community_contacts','community_contact_change',
     'community_moderation','community_retained','community_erase_work','community_fresh_alert',
     'questionnaire_known','questionnaire_offered']){

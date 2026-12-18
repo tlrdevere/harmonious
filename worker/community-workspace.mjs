@@ -196,7 +196,11 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
     }
     try{
       prepareCommunityEvents(snapshot,membershipId,accepted,body.discussionAudience);
-      const result=await store.saveCommunityWorkspace(actor.id,scope,snapshot.revision,accepted);
+      // Never take a save witness from the request. The database only
+      // issues one for a complete private map projection. Copies and
+      // audience-dependent operations keep the original strict path.
+      const witness=sharing||body.copySource||body.discussionAudience?undefined:snapshot.privateWitness;
+      const result=await store.saveCommunityWorkspace(actor.id,scope,snapshot.revision,accepted,witness);
       const revisions={};
       for(const c of accepted){
         const key=accountKey(c.kind,c.id);
@@ -207,5 +211,7 @@ export async function handleCommunityWorkspace(request,env,actor,store,declared)
       return {revision:result.revision,revisions};
     }catch(error){if(!error.snapshotChanged)throw error;}
   }
-  throw conflict();
+  const busy=new AccountError('This community is busy. Try saving again. Your changes are still on this page.',409);
+  busy.code='community_busy';
+  throw busy;
 }

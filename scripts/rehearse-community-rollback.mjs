@@ -49,6 +49,7 @@ const {db,env,owner,guest,third,store}=await membershipFixture();
 const adapter=communityTransport(db,env).store;
 const actors=[owner,guest,third];
 const commits={primary:0,fallback:0,phase4:0};
+const privateCreates={primary:0,fallback:0};
 const workers=new Set(),failures=[];
 const absent=(data,markers)=>{
   const text=JSON.stringify(data);
@@ -68,7 +69,20 @@ async function localService(req,build,enabled){
   assert.equal(req.headers.get('apikey'),env.SUPABASE_SECRET_KEY);
   if(url.pathname.startsWith('/rest/v1/rpc/harmonious_community_')){
     assert(enabled,'Disabled Worker attempted a community operation');
-    return adapter.fetcher(req.url,{headers:Object.fromEntries(req.headers),body:await req.text(),method:req.method});
+    const body=await req.text();
+    if(url.pathname.endsWith('_community_save_private')){
+      assert.equal(build,'primary','Strict fallback attempted independent community save');
+    }
+    if(/_community_save(?:_private)?$/.test(url.pathname)){
+      const p=JSON.parse(body);
+      const privateCreate=p.p_changes.some(c=>c.kind==='map'&&c.expectedRevision===0&&c.value.visibility==='private');
+      if(privateCreate){
+        assert.equal(url.pathname.endsWith('_private'),build==='primary');
+        assert.equal(Object.hasOwn(p,'p_witness'),build==='primary');
+        privateCreates[build]++;
+      }else assert(!url.pathname.endsWith('_private'),'Dependent operations require a strict save');
+    }
+    return adapter.fetcher(req.url,{headers:Object.fromEntries(req.headers),body,method:req.method});
   }
   const p=await req.json();
   switch(url.pathname){
@@ -327,9 +341,10 @@ async function rehearse(){
     }
   }finally{await browser.close();}
   assert.deepEqual(failures,[]);
+  assert.deepEqual(privateCreates,{primary:3,fallback:3});
   const migrations=(await readdir('supabase/migrations')).filter(name=>name.endsWith('.sql')).sort();
   console.log(JSON.stringify({
-    checkout:git('rev-parse','HEAD').toString().trim(),prior,hashes,commits,denials,migrations:migrations.length,
+    checkout:git('rev-parse','HEAD').toString().trim(),prior,hashes,commits,privateCreates,denials,migrations:migrations.length,
     lastMigration:migrations.at(-1),communityTablesUnchanged:Object.keys(before).length,
     enabledPairs:2,disabledClients:3,isolatedPersonalDownloads:3,blockPreserved:true
   }));

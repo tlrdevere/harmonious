@@ -1,4 +1,7 @@
 import {AccountError} from './account-policy.mjs';
+// Both save paths follow the same compile-time switch. No client or
+// deployment binding can request the relaxed check or override the RPC.
+function independentCommit(){return import.meta.harmoniousIndependentRPC||'harmonious_commit_independent';}
 // A page is internally consistent. If a commit lands between pages restart
 // from the beginning, never combining records from different generations.
 export async function readAccountSnapshot(readPage,actorId,changes=[],limit=1000){
@@ -33,7 +36,7 @@ export class SupabaseStore{
     const response=await this.fetcher(`${this.env.SUPABASE_URL}/rest/v1/rpc/${name}`,{method:'POST',headers:{apikey:this.env.SUPABASE_SECRET_KEY,'content-type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(15000)});
     const result=await response.json();
     if(!response.ok){
-      if(['harmonious_community_workspace','harmonious_community_save','harmonious_community_questionnaire','harmonious_community_activity',
+      if(['harmonious_community_workspace','harmonious_community_save','harmonious_community_save_private','harmonious_community_questionnaire','harmonious_community_activity',
         'harmonious_community_retained','harmonious_community_contacts','harmonious_community_moderation'].includes(name)){
         const status=Number(result?.code?.match?.(/^PT(400|403|404|409)$/)?.[1]);
         if(!status||status!==response.status)throw new AccountError('Community maps are temporarily unavailable.',503);
@@ -80,9 +83,12 @@ export class SupabaseStore{
       ...page,p_community:communityId,p_membership:membershipId,p_permission_revision:permissionRevision
     }),actorId,changes,limit);
   }
-  saveCommunityWorkspace(actorId,{communityId,membershipId,permissionRevision},revision,changes){
-    return this.rpc('harmonious_community_save',{p_actor:actorId,p_community:communityId,
-      p_membership:membershipId,p_permission_revision:permissionRevision,p_revision:revision,p_changes:changes});
+  saveCommunityWorkspace(actorId,{communityId,membershipId,permissionRevision},revision,changes,witness){
+    const params={p_actor:actorId,p_community:communityId,p_membership:membershipId,
+      p_permission_revision:permissionRevision,p_revision:revision,p_changes:changes};
+    if(independentCommit()!=='harmonious_commit'&&typeof witness==='string'&&/^[0-9a-f]{64}$/.test(witness))
+      return this.rpc('harmonious_community_save_private',{...params,p_witness:witness});
+    return this.rpc('harmonious_community_save',params);
   }
   communityMaps(actorId,communityId,cursor){
     return this.rpc('harmonious_community_maps',{p_actor:actorId,p_community:communityId,p_after:cursor?.after??null,
@@ -112,7 +118,7 @@ export class SupabaseStore{
   activity(actorId,command,input={}){return this.rpc('harmonious_activity',{p_actor:actorId,p_command:command,p_input:input});}
   commit(actorId,generation,changes,independent=false){
     // The strict fallback substitutes the generation-checked RPC at build time.
-    return this.rpc(independent?(import.meta.harmoniousIndependentRPC||'harmonious_commit_independent'):'harmonious_commit',
+    return this.rpc(independent?independentCommit():'harmonious_commit',
       {p_actor:actorId,p_generation:generation,p_changes:changes});
   }
 }

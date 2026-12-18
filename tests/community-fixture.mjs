@@ -33,14 +33,15 @@ export function communityTransport(db,env){
     const read=rpc==='harmonious_community_maps';
     const membership=['harmonious_community_membership','harmonious_community_retained',
       'harmonious_community_contacts','harmonious_community_moderation'].includes(rpc);
-    const workspace=rpc==='harmonious_community_workspace',save=rpc==='harmonious_community_save';
+    const privateSave=rpc==='harmonious_community_save_private';
+    const workspace=rpc==='harmonious_community_workspace',save=privateSave||rpc==='harmonious_community_save';
     const settings=rpc==='harmonious_community_questionnaire';
     const activity=rpc==='harmonious_community_activity';
     assert(activity||read||membership||workspace||save||settings||rpc==='harmonious_community_commit','Unexpected call to '+rpc);
     const keys=activity?['p_actor','p_community','p_membership','p_permission_revision','p_command','p_input']:
       membership?['p_actor','p_command','p_input']:
       settings?['p_actor','p_community','p_membership','p_permission_revision','p_version','p_enabled','p_expected_revision']:
-      workspace||save?['p_actor','p_community','p_membership','p_permission_revision','p_changes',...(save?['p_revision']:['p_after','p_limit'])]:
+      workspace||save?['p_actor','p_community','p_membership','p_permission_revision','p_changes',...(privateSave?['p_revision','p_witness']:save?['p_revision']:['p_after','p_limit'])]:
       ['p_actor','p_community',...(read?['p_after']:[]),'p_membership','p_permission_revision',...(read?[]:['p_changes'])];
     assert.deepEqual(Object.keys(args).sort(),[...keys].sort());
     const params=keys.map((key,i)=>key+'=> $'+(i+1)).join(',');
