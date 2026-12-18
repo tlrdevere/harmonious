@@ -65,6 +65,7 @@ The [outline study](phase-8-outline.md) is a local experiment. Preview titles, n
 - The matching model passed 200 comparisons with exhaustive subset enumeration, including partial questionnaires, and a stress case with more qualifying groups than the display limit.
 - Fictional personal accounts exercised two forms, concurrent refresh, a library larger than 40 people, namesakes, changed access, and the path back to a specific answer. A separate two-community check used the same people with different ratings. It covered a blocked pair, loss of membership and withdrawal while a result was open.
 - Chromium verified the downloadable example at widths of 320 and 1,280 pixels, including the overlapping groups, threshold switch and evidence links with the network disabled after loading. All six standard Map, Compass and Discussion previews passed at 390 and 1,366 pixels.
+- A separate layout check exercised required answers, the read-only Philosophy source and the owner list at 390 × 844, 768 × 1,024, 844 × 390, and 1,366 × 768. It also passed at 360 × 800 with the root font size increased to 150%.
 - These are local checks using intercepted requests or loopback HTTP. Direct file opening on desktop, physical phones and interpretation by real readers remain unverified. There are no participant study results.
 
 ### Reproduce locally

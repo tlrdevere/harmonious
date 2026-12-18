@@ -30,6 +30,26 @@ try{
     assert.equal(await groups.count(),0);
     await run();
     assert.deepEqual((await groups.allTextContents()).sort(),['Alex and Blair','Devon and Ellis']);
+    await dialog.locator('#consensus-mode').selectOption('inclusive');
+    await dialog.locator('#consensus-questions summary').click();
+    await dialog.locator('#consensus-questions input').first().check();
+    await run();
+    assert.deepEqual((await groups.allTextContents()).sort(),['Alex and Blair','Devon and Ellis']);
+    const answers=results.locator('.consensus-pair').first();
+    await answers.locator('summary').click();
+    await answers.locator('ol li').last().getByRole('button').first().click();
+    const philosophy=page.locator('#questionnaire-dialog');
+    await philosophy.waitFor();
+    assert.equal(await philosophy.getAttribute('data-read-only'),'true');
+    assert.equal(await philosophy.locator('article[data-philosophy-node]:focus').count(),1);
+    await page.keyboard.press('Escape');
+    await philosophy.waitFor({state:'hidden'});
+    await page.locator('#library-list-order').selectOption('owner');
+    const owners=page.locator('.profile-map-group');
+    await owners.first().waitFor();
+    assert.equal(await owners.count(),5);
+    assert.equal(await owners.filter({hasText:'Alex'}).locator('.library-card').count(),2);
+    await page.locator('#discovery-groups').click();
     await dialog.locator('#consensus-version').selectOption('us-pilot-v1');
     await run();
     assert.deepEqual(await groups.allTextContents(),['Alex and Blair']);
@@ -45,7 +65,7 @@ try{
     const route=new URLSearchParams(new URL(page.url()).hash.slice(1));
     assert(route.get('source')&&route.get('node'));
     assert.deepEqual(errors,[]);
-    console.log(width+'px offline example passed for gaps, thresholds, questionnaire changes and source navigation.');
+    console.log(width+'px offline example passed for gaps, thresholds, required answers, owner lists and both kinds of source navigation.');
     await context.close();
   }
 }finally{await browser.close();}
