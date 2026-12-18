@@ -2,7 +2,7 @@
 
 December 18, 2026 (New York) · `feature/post-roadmap-readiness` from Phase 8 `10baec7` · [Work plan](next-work-plan.md#return-after-the-roadmap) · [Deployment history](deployment-status.md)
 
-**Keep the current beta running. Hold the upgrade and community invitations.** Worker 74 serves the verified Worker 73 code. Public checks passed. The owner confirmed the custom domain. [Automatic production builds](#live-worker-and-public-routes) are enabled for `main` in the latest dashboard evidence. Hold pushes and merges. The promotion helper rejects version 74, and 18 database migrations are pending. There is no verified live recovery point. No spending, production write, real invitation, export of member data, backup activation or change to `main` occurred.
+**Keep the current beta running. Hold the upgrade and community invitations.** Worker 74 serves the verified Worker 73 code. Public checks passed. The owner confirmed the custom domain and disabled automatic production builds. Hold pushes and merges pending [review of existing jobs and preview triggers](#live-worker-and-public-routes). The promotion helper rejects version 74, and 18 database migrations are pending. There is no verified live recovery point. No spending, production write, real invitation, export of member data, backup activation or change to `main` occurred.
 
 ## 1. Simultaneous community saves
 
@@ -57,9 +57,13 @@ A fresh LF build of `e0c9edb` with esbuild 0.25.12 produced `9ecc32427e8b4cb3086
 
 The fresh read-only check at `b5379d7` found Worker 74 still active at 100% and still the latest upload. Its module digest, origin and binding types matched. All six signed-out checks passed. The API still denied the trigger and domain lists. The screenshot establishes the production configuration only. It does not show pending builds or preview settings.
 
+**December 18, 14:52 UTC · Owner confirmed production builds disabled.** The owner completed the **Builds → Production → Disable builds** step. The read-only recheck at `b144b1f` confirmed the same active deployment and latest upload, matching module, runtime and binding names and types, and all six public checks passing. The API still denied access to build settings and triggers (403) and history (401). The owner’s confirmation applies to the Production tab only.
+
+**Offline release checks.** Both candidate bundles reproduced their recorded digests. With network calls replaced by fixtures, check, deploy and fallback each rejected the 40-file candidate before any provider call. In a separate simulation using the reviewed 22-file tree, all three rejected the observed untagged Worker 74 ID before any write. The release code and reviewed migration tree were unchanged.
+
 **Still open before a push or merge**
 
-- Confirm **Builds → Production → Disable builds** stays **on** after refreshing. Check for pending builds and review **Previews Base** before any branch push. Do not push a test commit. Disabling future builds does not establish the status of jobs already started.
+- Check queued or running builds and review **Previews Base** for matching branches, build commands and any upload or deployment step. A new upload alone can affect later binding inheritance. Disabled preview URLs and unchanged traffic do not establish whether preview builds run. Do not push a test commit.
 - The [custom-domain list](https://developers.cloudflare.com/api/workers/domains/methods/list/) returned HTTP 403. The dashboard confirmation covers the apex mapping. The certificate configuration, `www` rule and former hostname still need independent review before release.
 - Both `main` and this candidate reject the untagged live version in the promotion helper. The candidate additionally stops **before any provider request** on the 22-to-40 migration mismatch, even in check mode. Keep both protections. Review a narrowly pinned transition from the verified version and digest, with the explicit owner designation and regression tests for other dashboard versions. Do not grant moderation implicitly or accept arbitrary dashboard changes.
 - Recheck both providers immediately before a separately approved release. Verify protected GitHub environment settings, hosted Auth redirects and email delivery, maintenance controls and recovery. No authenticated walkthrough, release workflow, message, export or backup ran against the live beta.
