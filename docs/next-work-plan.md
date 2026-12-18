@@ -207,6 +207,8 @@ The [implementation and fictional walkthrough](phase-8-consensus.md) on `feature
 
 Explore maps keeps titles first and can group visible results by owner. The [phone assessment](phase-8-mobile.md) adds home-screen support to the development build. Try it on actual phones before deciding whether native apps would help. The [outline experiment](phase-8-outline.md) stays separate from account imports.
 
+**December 17 · Phase 8 development checks complete.** All 165 local release checks, the [offline group example](https://github.com/tlrdevere/harmonious/raw/8221448b0ac51fbb4948a6b46c9afaed6d5dcfe5/docs/phase-8/Harmonious-consensus.html) and six standard previews passed. No change was made to the live beta.
+
 **Next after Phase 8.** Revisit [independent community saves, retention and release readiness](#return-after-the-roadmap) in that order. Use the [reading exercise](user-testing-checklist.md#phase-8--reading-a-group-result) to check the matching defaults with people. Keep activation, real invitations and wider publication separate.
 
 ### Consensus pods as a view

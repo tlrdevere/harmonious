@@ -62,6 +62,10 @@ The [outline study](phase-8-outline.md) is a local experiment. Preview titles, n
 
 ## Development evidence
 
+**All 165 local release checks passed.** The run covered 31 application checks, 75 account checks, one portable export, 55 browser walkthroughs and three build checks. The normal and strict-save Workers matched the pair tested in the privacy and save rehearsal. The separate offline example and six standard previews passed too.
+
+The run used Node 24.22.3, Python 3.12.14, Playwright 1.62.1 and Chromium. The local verification report is `build/verification/2026-12-18T04-23-19-563Z-444100/summary.json`. The full run began during development. Focused checks covered the final refresh, filtering and layout changes. The full browser and packaging stages ran on the completed application.
+
 - The matching model passed 200 comparisons with exhaustive subset enumeration, including partial questionnaires, and a stress case with more qualifying groups than the display limit.
 - Fictional personal accounts exercised two forms, concurrent refresh, a library larger than 40 people, namesakes, changed access, and the path back to a specific answer. A separate two-community check used the same people with different ratings. It covered a blocked pair, loss of membership and withdrawal while a result was open.
 - Chromium verified the downloadable example at widths of 320 and 1,280 pixels, including the overlapping groups, threshold switch and evidence links with the network disabled after loading. All six standard Map, Compass and Discussion previews passed at 390 and 1,366 pixels.
