@@ -29,6 +29,8 @@ Cloudflare manages the custom domain, the origin and the test administrator sett
 
 The release job uses the Cloudflare versions API independently of Wrangler. It inherits nine settings and explicitly adds the verified moderation ID as a tenth server binding. The origin and both matching administrator IDs are plain text on the Worker. Seven other bindings remain secrets. Only the original Worker 73 ID and the verified Worker 74 transition can start without the moderation binding. Both require the explicit protected designation before the first upload. The job verifies the [expected address](../scripts/beta-origin.mjs) and identity on both versions. The [post-deployment check](../scripts/check-live-release.mjs) rejects redirects so the old host cannot stand in for the new one.
 
+The **Cloudflare check passed** notice in the GitHub job confirms that the read-only check matched the runtime, bindings and designated moderator. A green job without that notice can mean that Cloudflare credentials were absent. Read the summary and resolve any skipped checks before deployment.
+
 ## Worker 74 transition
 
 On this branch [the release helper](../scripts/promote-beta.mjs) and [read-only diagnostic](../scripts/check-cloudflare-beta.mjs) use [the same pinned identifiers and SHA-256](../scripts/worker-74.mjs). The job requires the exact deployment and version, 100% of traffic, a dashboard origin change with no release tag or commit annotation, the expected nine bindings and runtime, and the protected owner match. It refuses a direct fallback from either initial version.

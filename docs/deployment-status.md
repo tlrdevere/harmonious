@@ -2,6 +2,12 @@
 
 Updated December 18, 2026 (America/New_York).
 
+## December 18 · First GitHub release check
+
+Both `main` and `feature/post-roadmap-readiness` advanced to `4134e62` after all 168 local checks and six preview cases passed. [GitHub Preview](https://github.com/tlrdevere/harmonious/actions/runs/50334127153) stopped during the release checks before publishing. The workspace could read the exit code but could not retrieve the failing test log or dispatch the protected check. At 16:22 UTC, the Cloudflare read-only check still found Worker 74 active at 100% and latest, with the original module and settings.
+
+The phone test for restoring the reading position after switching communities had a reproducible timing issue. A delayed frame could move the page between measuring the offset and switching. That finding alone does not identify the hosted failure. The test now measures and switches in one browser task, retaining the assertion on return. GitHub failures identify the test and available source line in a job annotation. Require a successful Preview and a complete owner-initiated provider check on the same revision before deployment.
+
 ## December 18 · Beta database upgraded, Worker 74 still live
 
 **The database is ready for the testing release.** With the owner's approval, all [18 migrations and permission changes](post-roadmap/migration-review.md#hosted-verification) were applied to Harmonious beta from 15:39 to 15:47 UTC. The verified ledger now has 40 entries. All 455 catalog definitions and effective permissions matched. No changes were detected in the original records or counters. Staging, backups and Worker settings were untouched.

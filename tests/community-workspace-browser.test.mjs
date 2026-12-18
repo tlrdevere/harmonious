@@ -218,13 +218,16 @@ async function checkMatchingNames(twin){
   assert(snapshot(a,oak).maps[0].nodes.some(n=>n.title===edited));
   assert.equal(await a.locator('#map-select').inputValue(),mine.id);
   await outline(a);
-  // The native picker scrolls to the top, so dispatch the change in place
-  // to test the scroll offset the app saw when switching.
-  await a.evaluate(()=>scrollTo(0,360));
-  const offset=await a.evaluate(()=>scrollY);
-  assert(offset>0);
+  // The native picker scrolls to the top. Measure and switch in one browser
+  // task so a pending restore from the previous switch cannot alter the offset.
   const loading=a.waitForEvent('load');
-  await space(a).evaluate((s,to)=>{s.value=to;s.dispatchEvent(new Event('change'));},twin.id);
+  const offset=await space(a).evaluate((s,to)=>{
+    scrollTo(0,360);
+    const top=scrollY;
+    s.value=to;s.dispatchEvent(new Event('change'));
+    return top;
+  },twin.id);
+  assert(offset>0);
   await loading;
   await ready(a,named(twin));
   await switchTo(a,named(oak));

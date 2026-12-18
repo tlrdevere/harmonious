@@ -94,19 +94,32 @@ async function run(stage,index,python){
   const commandArgs=isPython?[...python.args,stage.file]:[stage.file];
   console.log(`\n[${index+1}/${stages.length}] ${stage.file}`);
   const started=performance.now(),log=createWriteStream(join(reportDir,logName));
+  let stderrTail='';
   const result=await new Promise(resolveRun=>{
     const child=spawn(command,commandArgs,{cwd:root,env,stdio:['ignore','pipe','pipe'],windowsHide:true,shell:false});
     let failure=null,timedOut=false;
     const timer=setTimeout(()=>{timedOut=true;child.kill('SIGTERM');},10*60*1000);
     child.stdout.on('data',chunk=>{process.stdout.write(chunk);log.write(chunk);});
-    child.stderr.on('data',chunk=>{process.stderr.write(chunk);log.write(chunk);});
+    child.stderr.on('data',chunk=>{
+      process.stderr.write(chunk);log.write(chunk);
+      if(env.GITHUB_ACTIONS==='true')stderrTail=(stderrTail+chunk).slice(-16384);
+    });
     child.on('error',error=>{failure=error.message;log.write(error.message+'\n');});
     child.on('close',(code,signal)=>{clearTimeout(timer);log.end(()=>resolveRun({code,signal,failure,timedOut}));});
   });
   Object.assign(entry,{status:result.code===0&&!result.timedOut?'passed':'failed',durationMs:Math.round(performance.now()-started),exitCode:result.code,signal:result.signal});
   if(result.failure)entry.error=result.failure;
   if(result.timedOut)entry.error='Check exceeded the 10-minute limit.';
-  if(entry.status!=='passed')throw Error(`${stage.file} failed${entry.error?': '+entry.error:'.'} See ${join(reportDir,logName)}.`);
+  if(entry.status!=='passed'){
+    // Annotate the failing test even when the job log is inaccessible. Never
+    // interpolate arbitrary stderr or an unchecked discovered filename.
+    if(env.GITHUB_ACTIONS==='true'&&/^(tests|scripts)\/[\w.-]+\.(mjs|py)$/.test(stage.file)){
+      const frame=stderrTail.split(stage.file+':').slice(1).map(s=>s.match(/^([1-9]\d{0,6}):\d+/)).find(Boolean);
+      const line=frame?`,line=${frame[1]}`:'';
+      console.error(`\n::error file=${stage.file}${line},title=Release check failed::Check ${index+1}/${stages.length} failed in ${stage.file}${frame?':'+frame[1]:''}`);
+    }
+    throw Error(`${stage.file} failed${entry.error?': '+entry.error:'.'} See ${join(reportDir,logName)}.`);
+  }
 }
 try{
   const python=await preflight();

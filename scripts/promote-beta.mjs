@@ -6,6 +6,7 @@ import {betaOrigin} from './beta-origin.mjs';
 import * as worker74 from './worker-74.mjs';
 
 const repository = 'tlrdevere/harmonious';
+const providerCheckPassed = 'Release checks passed. Cloudflare runtime, bindings and designated moderator match. No upload or deployment.';
 const release73 = 'e0c9edb060f97d4c084350148f6ab625a194429c';
 const worker73 = 'b5d9f156-4830-46e3-a472-2398f85ba194';
 // Change only after separate database review, migration and verification.
@@ -141,7 +142,7 @@ export async function promoteBeta(env, checkout, {primary, fallback}, request = 
   }
   if (candidate === live.id && sameBuild(live)) return 'Verified Worker already live at 100%. Version ' + live.id;
   if (candidate === live.id) {
-    if (operation === 'check') return 'Release checks passed. Cloudflare runtime, bindings and designated moderator match. No upload or deployment.';
+    if (operation === 'check') return providerCheckPassed;
     const data = new FormData();
     const metadata = {main_module: 'worker.mjs', ...runtime, annotations,
       bindings: [...inherited.map(name => ({name, type: 'inherit'})),
@@ -176,6 +177,10 @@ if (import.meta.main) {
     primary: readFileSync('build/cloudflare/worker.mjs'), fallback: readFileSync('build/cloudflare/fallback.mjs')
   });
   console.log(result);
+  // A credentials-free check can also exit successfully. Only this exact
+  // result confirms the read-only provider checks in the job annotations.
+  if (process.env.GITHUB_ACTIONS === 'true' && result === providerCheckPassed)
+    console.log('::notice title=Cloudflare check passed::' + providerCheckPassed);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
     result + '\n\nCommit `' + process.env.GITHUB_SHA + '`  \nPrimary SHA-256 `' + process.env.VERIFIED_WORKER_SHA256 +
     '`  \nFallback SHA-256 `' + process.env.VERIFIED_FALLBACK_SHA256 + '`\n');
