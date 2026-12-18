@@ -2,17 +2,27 @@
 
 Updated December 18, 2026 (America/New_York).
 
+## December 18 · Beta database upgraded, Worker 74 still live
+
+**The database is ready for the testing release.** With the owner's approval, all [18 migrations and permission changes](post-roadmap/migration-review.md#hosted-verification) were applied to Harmonious beta from 15:39 to 15:47 UTC. The verified ledger now has 40 entries. All 455 catalog definitions and effective permissions matched. No changes were detected in the original records or counters. Staging, backups and Worker settings were untouched.
+
+The post-upgrade check confirmed the pinned Worker 74 was still the latest upload and served 100% of traffic. All six signed-out public checks passed. The new application build has **not** been deployed. There was no authenticated live test. The Cloudflare token still cannot list custom domains or build triggers.
+
+**Compatibility.** In a separate local check with fictional accounts and the application service role, the reconstructed Worker 74 saved a private map before and after applying the 18 changes. The candidate and strict fallback reopened it. Cross-version retries acknowledged earlier saves, all three rejected stale edits, and a second account could not see the map. This covers personal saves. Worker 74 still ignores blocks.
+
+**Release preparation.** The local guard and its test now recognize the verified SQL tree at `5809538`. Both Worker digests match the [rehearsed pair](post-roadmap-readiness.md#verified-artifacts). The offline check passed with zero pending migrations. GitHub listed 45 Actions runs with none open during the check. The production environment and its secret names returned 403. The owner reported that the production environment lacked `MODERATION_ADMIN_ID`. The [protected designation](cloud-deployment.md#one-time-setup) must match the confirmed owner before promotion. Publication and deployment still require owner approval.
+
 ## December 18 · Live testing release
 
 **Owner direction.** Deploy the current build for testing on the live site, then continue feature work and regular releases. Marketing and general availability come later. Backups remain deferred. See the [testing release sequence](post-roadmap-readiness.md#release-sequence).
 
 **Read-only preflight, 15:30 UTC.** Worker 74 remained active at 100% and latest. The module, runtime, origin and binding checks passed, as did all six public checks. Build and domain lists still returned 403. Remote `main` was `87b3129`, an ancestor of this branch. Remote `feature/post-roadmap-readiness` was still `7ebd688`.
 
-Supabase reported the beta healthy. All 22 migration names matched in order and all eight schema groups matched the 191 baseline definitions. Both counters and all nine original tables showed the anticipated service permission differences. Browser access was limited to the facilitation audit counter. No public grants, inherited grants for the three checked roles or other locks on these eleven objects were observed in the follow-up sample. The next live step is the [18-file database change](post-roadmap/migration-review.md) with owner approval.
+Supabase reported the beta healthy. All 22 migration names matched in order and all eight schema groups matched the 191 baseline definitions. Both counters and all nine original tables showed the anticipated service permission differences. Browser access was limited to the facilitation audit counter. No public grants, inherited grants for the three checked roles or other locks on these eleven objects were observed in the follow-up sample. This was the pre-upgrade baseline.
 
 ## December 18 · Release safeguards and maintenance rehearsal
 
-On `feature/post-roadmap-readiness`, `7c861cb` added the [pinned Worker 74 transition](cloud-deployment.md#worker-74-transition). It checks the deployed code and settings without allowing arbitrary dashboard changes or granting inspection rights implicitly. The promotion guard still recognizes only the reviewed 22-file database tree. Both Worker artifacts are unchanged.
+On `feature/post-roadmap-readiness`, `7c861cb` added the [pinned Worker 74 transition](cloud-deployment.md#worker-74-transition). It checks the deployed code and settings without allowing arbitrary dashboard changes or granting inspection rights implicitly. At that point the guard recognized the reviewed 22-file tree. Both Worker artifacts are unchanged.
 
 The [maintenance rehearsal](post-roadmap/maintenance.md) through `51dd008` tested interrupted edits from both the current and candidate clients. The [database review](post-roadmap/migration-review.md) at `495decf` verified 18 pending migrations on a disposable fixture and added read-only schema and effective access checks. Worker 74 ignores member blocks and is unsafe as a fallback once blocking is possible.
 

@@ -4,7 +4,7 @@
 
 **Owner direction, December 18, 2026.** Ship the reviewed build from `feature/post-roadmap-readiness` to `projectharmonious.app` for testing. Then return to feature development and repeat small, tested deployments. Marketing has not started. The live site already allows public signup, so preserve privacy, ownership and authorization on every release.
 
-1. Follow the [testing release sequence](post-roadmap-readiness.md#release-sequence). Verify the 18 pending database changes with separate approval. Keep the existing Worker serving until the new build is approved.
+1. Follow the [testing release sequence](post-roadmap-readiness.md#release-sequence). The beta database is verified through migration 40. Keep Worker 74 serving until the new build is approved.
 2. Ship the verified revision through the protected manual workflow. Check the site and the feature under test. Record the live revision and any findings here or in the [deployment record](deployment-status.md).
 3. Branch from the released source for the next feature. Keep the Status Quo experiment separate. Revisit backups, wider monitoring, device coverage and launch policies during development, well before marketing or general use.
 
@@ -49,7 +49,7 @@ The [Phase 1 review](production-readiness.md) on `feature/phase-1-scalability` a
 | --- | --- |
 | [Community saves](post-roadmap-readiness.md#1-simultaneous-community-saves) | In two local runs, all eight independent private creations and edits succeeded on the first request, up from four. The app keeps drafts available for retry when busy. Shared and dependent writes still need stricter checks. Verify on the host before expanding. |
 | [Retention and deletion](retention-and-deletion.md) | Confirmed deletion removes both sides of the related conversations and preserves independent copies. The owner left automatic deletion and administrative time limits undecided. Verify provider retention and agree on disclosures before a community pilot. |
-| [Beta release](post-roadmap-readiness.md#release-sequence) | All 168 checks passed. The [Worker 74 transition](cloud-deployment.md#worker-74-transition) is ready locally. The 22-migration beta needs the [18 reviewed changes](post-roadmap/migration-review.md) before the new build. |
+| [Beta release](post-roadmap-readiness.md#release-sequence) | All 168 checks passed. The [Worker 74 transition](cloud-deployment.md#worker-74-transition) is ready locally. The [18 changes](post-roadmap/migration-review.md) are applied and verified. Prepare the protected Worker deployment for owner approval. |
 
 The owner deferred one-time and ongoing backups and a separate testing site. There is no verified recovery point. Keep these items on the later launch checklist. Live changes, deployments and spending require approval.
 

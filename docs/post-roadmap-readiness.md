@@ -2,7 +2,7 @@
 
 December 18, 2026 (New York) · `feature/post-roadmap-readiness` from Phase 8 `10baec7` · [Work plan](next-work-plan.md#return-after-the-roadmap) · [Deployment history](deployment-status.md)
 
-**Ship the current build for live testing, then continue feature releases.** The owner is testing on `projectharmonious.app` ahead of marketing. The development branch verifies the [exact Worker 74 transition](cloud-deployment.md#worker-74-transition). All 168 local checks passed. The next step is owner approval for the [18 pending migrations](post-roadmap/migration-review.md). Backups and wider launch preparation are deferred. See the [release sequence](#release-sequence).
+**Ship the current build for live testing, then continue feature releases.** The owner is testing on `projectharmonious.app` ahead of marketing. The development branch verifies the [exact Worker 74 transition](cloud-deployment.md#worker-74-transition). All 168 local checks passed. The [18 migrations](post-roadmap/migration-review.md#hosted-verification) are applied and verified. Worker 74 is still serving traffic. The next decision is approval to publish and deploy the reviewed build. Backups and wider launch preparation are deferred. See the [release sequence](#release-sequence).
 
 ## 1. Simultaneous community saves
 
@@ -71,15 +71,21 @@ The recheck at `33fe846` found the same deployment and latest upload, 100% of tr
 
 **December 18, 15:30 UTC.** The read-only recheck confirmed the same pinned version and module, active at 100% and latest, and all six public checks passed. The owner confirmed the domain and disabled both automatic build switches. The token still cannot read the domain and trigger lists. Avoid test pushes. Check for other releases and confirm the authoritative version before releasing.
 
-The migration guard still stops check, deploy and fallback before the first provider request on this candidate. A push to `main` also runs the separate GitHub preview workflow.
+The migration guard now recognizes the verified 40-file tree. Any additional change to that tree stops check, deploy and fallback before the first provider request. A push to `main` also runs the separate GitHub preview workflow.
+
+### Live database upgrade
+
+**December 18, 15:47 UTC.** The owner-approved [database upgrade](post-roadmap/migration-review.md#hosted-verification) completed through step 40. All 18 recorded statements, 455 catalog definitions and effective permissions matched. Both previously excessive grants were corrected. Worker 74 remained active and all six signed-out checks passed. This operation did not change the application build.
 
 ### Hosted database checks, read-only
 
-- Supabase reported the beta healthy on PostgreSQL `17.11.0.003`. The first 22 migration names match in order through `questionnaire_consent`. The last 11 timestamps differ. The hosted history ends at `20261209174545` and the local prefix at `20261209000000`. Do not replay an applied migration because its timestamp differs.
+The following findings describe the **pre-upgrade** 22-migration baseline.
+
+- Supabase reported the beta healthy on PostgreSQL `17.11.0.003`. The first 22 migration names match in order through `questionnaire_consent`. The last 11 timestamps differ. The hosted baseline ended at `20261209174545` and the local prefix at `20261209000000`. Do not replay an applied migration because its timestamp differs.
 - Compared SHA-256 digests of the recorded statements against the files after normalizing line endings and trimming outer whitespace and terminal semicolons. Twenty-one matched. For `allow_shared_comparison_judgments` the digest also matched after excluding full-line SQL comments. This checks migration history separately from the current schema.
 - The [catalog comparison](post-roadmap/schema-comparison.sql) matched the SHA-256 digests of all eight groups against a disposable database built from the first 22 files. The 191 definitions cover nine tables, 61 columns, 42 constraints, 19 indexes, 18 user triggers, 40 functions and two sequences. There were zero policies. The query covers public objects prefixed with `harmonious_` and excludes participant rows, sequence positions, Auth configuration and privileges. A local change to a column and row security caused the expected mismatches.
 - All nine application tables had row security. Neither browser role had direct table, column or application-function access. The 40 application functions used invoker privileges, fixed empty search paths and allowed service-role execution.
-- **Counter and service-role privileges remain too broad.** Both browser roles have usage, select and update privileges on the facilitation audit sequence. The browser roles had no access to the Activity sequence. The service role could update both sequences and truncate all nine tables. Counter access alone does not grant access to map text. [Migration 28](../supabase/migrations/20261215060000_sequence_permissions.sql) corrects the grants locally. [Migration 31](../supabase/migrations/20261217010000_service_table_permissions.sql) narrows service table privileges. Neither fix has been applied to the beta.
+- **Counter and service-role privileges were too broad.** Both browser roles had usage, select and update privileges on the facilitation audit sequence. The browser roles had no access to the Activity sequence. The service role could update both sequences and truncate all nine tables. Counter access alone does not grant access to map text. [Migration 28](../supabase/migrations/20261215060000_sequence_permissions.sql) corrects the grants locally. [Migration 31](../supabase/migrations/20261217010000_service_table_permissions.sql) narrows service table privileges. Both corrections have since been applied and verified on the beta.
 - The Supabase advisory review flagged [leaked password protection](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection) as disabled. The app uses email codes. Confirm whether password paths remain available at the provider. The informational findings were nine [tables without policies](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy), expected for server-only data, seven [unindexed foreign keys](https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys) and five [unused indexes](https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index). Review query plans under representative load before adjusting indexes.
 
 [The current database review](post-roadmap/migration-review.md) lists all 18 steps and adds a read-only [effective permission check](post-roadmap/permission-comparison.sql). In the local fixture, rights inherited from other roles survived the direct corrections. Inspect effective grants after each correction. A fictional block also confirmed that Worker 74 still shows a blocked map and comparison. Keep that Worker out of the rollback plan.
@@ -98,7 +104,7 @@ The [offline pause and retry rehearsal](post-roadmap/maintenance.md) blocked 56 
 
 **All 168 release checks passed on December 18.** The run covered 32 application checks, 76 account checks, one portable export, 56 Chromium walkthroughs and three build checks. It used Node 24.22.3, Python 3.12.14 and Playwright 1.62.1 with local HTTP preview. The 32 application checks also passed after the final staged-version change. The optional old-tab rehearsal passed separately. The report is `build/verification/2026-12-18T15-11-11-526Z-7953/summary.json`. The offline diagnostic at `3d33656` confirmed both digests below and exited 2 for the 18 pending database changes.
 
-- **Database upgrade.** All 18 pending files applied in order to a 22-migration PostgreSQL fixture. All 226 fictional records survived. Both personal save paths worked with 101 private maps and rejected a stale edit. The [permission test](../tests/security-database.test.mjs) verified the 40-migration contract of 22 tables, three counters and 81 functions, including guards against writes to existing records.
+- **Database upgrade.** All 18 additions applied in order to a 22-migration PostgreSQL fixture. All 226 fictional records survived. Both personal save paths worked with 101 private maps and rejected a stale edit. The [permission test](../tests/security-database.test.mjs) verified the 40-migration contract of 22 tables, three counters and 81 functions, including guards against writes to existing records.
 - **Worker fallback.** At `d81e18a` the [packaged rehearsal](../scripts/rehearse-community-rollback.mjs) created six private maps across the two Workers and checked retries against the opposite Worker. With communities disabled, each Worker and the earlier Phase 4 build `5ac881b` denied all 12 tested community routes. All 11 community tables stayed unchanged. Personal access survived and blocks held after re-enabling. The strict fallback avoids the independent commit logic. It shares the workspace projection and schema, so a fault in either requires maintenance and repair. Never fall back to a build that ignores blocks.
 - **Interface and monitoring.** Six fictional Map, Compass and Discussion previews passed at 390 and 1366 pixels. Local alert checks covered consecutive failures, a missed run, delivery failure, recovery and privacy. Actual alert receipt and physical devices remain unverified.
 
@@ -107,14 +113,14 @@ The [offline pause and retry rehearsal](post-roadmap/maintenance.md) blocked 56 
 
 ### Verified artifacts
 
-Clean checkouts at `d81e18a` and `7ebd688` reproduced the rehearsed Worker pair. The four signed-out origin requests passed against each packaged Worker in memory with simulated www redirects. The [offline diagnostic](../scripts/check-release-readiness.mjs) returned exit 2 as expected. It identified 22 reviewed files and 18 pending. The hosted release guard was left unchanged.
+Clean checkouts at `d81e18a` and `7ebd688` reproduced the rehearsed Worker pair. The four signed-out origin requests passed against each packaged Worker in memory with simulated www redirects. The [offline diagnostic](../scripts/check-release-readiness.mjs) returned exit 2 as expected. It identified 22 reviewed files and 18 pending. After the upgrade, the local guard at `5809538` matched all 40 files. The same offline check returned 0 and both Worker hashes were unchanged.
 
 | Artifact | Digest or Git tree |
 | --- | --- |
 | Primary Worker SHA-256 | `210246ec452e617cbf9a9fc93db135cc711a8524a0c9b15bbcf0651a07c3de5b` |
 | Strict fallback SHA-256 | `b549e21ba5f50f2eb259e321344cfe63b642b6406fc8ceebbb9315888b3879bb` |
-| Reviewed migrations | `716ae060e5778bb1fedd9c13622e2717681fa1e9` |
-| Candidate migrations | `b90eb2f262b6ad84d9340a55e8f535f74316ced3` |
+| Historical 22-file tree | `716ae060e5778bb1fedd9c13622e2717681fa1e9` |
+| Verified 40-file tree | `b90eb2f262b6ad84d9340a55e8f535f74316ced3` |
 
 ### Reproduce the checks
 
@@ -126,7 +132,7 @@ env -u CLOUDFLARE_API_TOKEN node scripts/verify.mjs
 env -u CLOUDFLARE_API_TOKEN node scripts/check-release-readiness.mjs
 ```
 
-The last command works offline on a clean checkout. It checks the committed SQL history, the verified build pair and a fresh rebuild. **Exit 2 means the migration guard blocks promotion.** It is the expected result for this branch. Exit 1 means the diagnostic failed. Exit 0 means only that the local check passed and the guard matches. It never establishes the state of a hosted service.
+The last command works offline on a clean checkout. It checks the committed SQL history, the verified build pair and a fresh rebuild. **Exit 2 means the migration guard blocks promotion.** After the December 18 upgrade, the expected result is exit 0. Exit 1 means the diagnostic failed. Exit 0 means only that the local check passed and the guard matches. It never establishes the state of a hosted service.
 
 ```sh
 node scripts/rehearse-migrations.mjs --upgrade-only
@@ -147,8 +153,8 @@ node scripts/availability-alerts.mjs
 
 **Current goal · live testing.** Each live change needs the owner's approval. The owner has deferred backups during testing. There is no verified recovery point. Preserve existing signup settings and data access boundaries. Keep report submission and communities off.
 
-1. **Database.** During a quiet test window, finish pending saves and confirm the beta still matches the 22-file baseline. With explicit authorization apply [steps 23–40](post-roadmap/migration-review.md) in order, one bounded transaction per step. Check the migration ledger, schema and effective permissions. Stop on a timeout, concurrent changes or unexpected access. Leave Worker 74 serving until the new build is approved.
-2. **Release revision.** Only after the hosted checks pass, advance `reviewedMigrations` and [its test](../tests/promote-beta.test.mjs) to the verified tree. Confirm the protected owner designation and environment, review any outstanding jobs, and verify the exact release revision and both artifacts. Account for the GitHub preview workflow on `main`. Keep spending and publication under owner control.
+1. **Database complete.** [Steps 23–40](post-roadmap/migration-review.md) and the permission corrections were applied and verified. Do not replay them.
+2. **Release revision.** The migration guard was updated after hosted verification. Confirm the protected owner designation and environment, review any outstanding jobs, and verify the exact release revision and both artifacts. Account for the GitHub preview workflow on `main`. Keep spending and publication under owner control.
 3. **Worker.** With separate approval, use the [manual owner workflow](cloud-deployment.md) on the reviewed `main` revision. Require the provider-backed check, deploy the tested pair's primary build and verify the served version and public routes. Use the matching strict fallback only if independent saves fail. Never revert to Worker 74 once blocks are possible.
 4. **Resume feature work.** Check sign-in, private edits, reload and access with approved test accounts. Record the deployed IDs and any issues. Branch from the released revision for the next feature and repeat focused tests and release checks.
 

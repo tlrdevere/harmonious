@@ -10,13 +10,13 @@
 
 ## What is known about the beta
 
-A read-only review of the Harmonious beta project found a Free organization, PostgreSQL 17.11.0.003, nine application tables and 22 migrations through questionnaire consent. The connected tools do not list successful backups. The latest usable recovery point, effective retention, independent storage, alert delivery and time to restore the hosted service are unknown.
+Before the December 18 database upgrade, a read-only review of the Harmonious beta project found a Free organization, PostgreSQL 17.11.0.003, nine application tables and 22 migrations through questionnaire consent. The connected tools do not list successful backups. The latest usable recovery point, effective retention, independent storage, alert delivery and time to restore the hosted service are unknown.
 
 The dashboard observation does not establish whether an independent copy exists elsewhere. Before relying on any existing copy, confirm its UTC recovery point, coverage, retention, key access and successful isolated restore. Keep evidence free of credentials and participant data.
 
 ### One-time protection for the 22-migration beta
 
-**Deferred proposal.** Recheck the deployed schema and coverage when the owner revisits backups. The scope below describes the current 22-migration beta. It is separate from approval for a testing deployment.
+**Deferred proposal.** Recheck the deployed schema and coverage when the owner revisits backups. The scope below describes the historical 22-migration beta. The [live schema now has 40 migrations](post-roadmap/migration-review.md). It is separate from approval for a testing deployment.
 
 1. Name the operator, private off-site destination, authorized readers, independent key custodian and deletion date. Confirm that the location and handling of sensitive member and identity data are permitted. Check storage, transfer, compute and provider limits. Stop for separate approval before any cost. Do not send keys, credentials or archives through chat.
 2. Rehearse on an approved isolated host with fictional data first. Confirm PostgreSQL 17 tools, the read-only role, the exact 22-migration prefix and the [operator setup](#operator-setup-for-a-future-approved-deployment). Estimate the window for both capture and verification. Authorize a specific window and one copy separately from any database or release decision.
