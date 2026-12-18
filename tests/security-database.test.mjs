@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {checkedSnapshotStats,migrations} from '../scripts/backup-database.mjs';
 
@@ -18,6 +19,15 @@ const objects=`relnamespace='public'::regnamespace and starts_with(relname,'harm
 const browserRoles="(values ('anon'::name),('authenticated'::name)) roles(who)";
 const retained='harmonious_community_retained(uuid,text,jsonb)';
 const privateHelpers=['harmonious_community_erase_work(uuid,uuid,boolean)','harmonious_community_fresh_alert()'];
+
+// Operator queries must distinguish the two schemas and detect excess access.
+const compareSchema=await readFile(new URL('../docs/post-roadmap/schema-comparison.sql',import.meta.url),'utf8');
+const compareGrants=await readFile(new URL('../docs/post-roadmap/permission-comparison.sql',import.meta.url),'utf8');
+async function grantDrift(){
+  const result=await rows(compareGrants);
+  assert.equal(result.length,11);
+  return result.filter(row=>!row.browser_denied||!row.service_matches||!row.columns_match).map(row=>row.name);
+}
 
 // The nine Phase 4 upgrades, community migrations and questionnaire
 // versions migration are schema-only.
@@ -182,6 +192,7 @@ try{
       await db.exec(`grant all on sequence public.harmonious_facilitation_audit_id_seq to public,anon,authenticated;
         grant update on sequence public.harmonious_facilitation_audit_id_seq,
           public.harmonious_activity_events_id_seq to service_role;`);
+      assert.deepEqual(await grantDrift(),['activity_events_id_seq','facilitation_audit_id_seq']);
     }
     if(m.name==='service_table_permissions'){
       await db.exec('grant all privileges on table '+originalTables.join(',')+' to service_role');
@@ -190,6 +201,7 @@ try{
         has_column_privilege('service_role','public.harmonious_activity_recipients',
           'recipient_id','UPDATE') as change_recipient`);
       assert(before.truncate_records&&before.change_recipient);
+      assert.equal((await grantDrift()).length,9);
     }
     if(index===conversations){
       await db.exec('alter default privileges in schema public grant all on sequences to anon,authenticated,service_role');
@@ -217,6 +229,31 @@ try{
     }
     if(index===safety)tableRights.community_cutoffs='DELETE INSERT SELECT';
     if(index>=start)functions=await checkPermissions(m.name);
+    if(index===start||index===end||m.name==='sequence_permissions'||index===privateSaves)assert.deepEqual(await grantDrift(),[]);
+    if(index===start||index===privateSaves){
+      const catalog=await rows(compareSchema);
+      assert.equal(catalog.length,8);
+      assert(catalog.every(group=>group['matches_'+(index+1)]));
+      assert(!catalog.every(group=>group[index===start?'matches_40':'matches_22']));
+    }
+    if(index===privateSaves){
+      // Both migrations correct direct grants. Membership in another role
+      // can still supply privileges, including on just one column.
+      await db.exec(`begin;
+        create role fixture_reader;
+        grant usage on sequence public.harmonious_facilitation_audit_id_seq to fixture_reader;
+        grant fixture_reader to authenticated;
+        create role fixture_service;
+        grant truncate on public.harmonious_records to fixture_service;
+        grant update (recipient_id) on public.harmonious_activity_recipients to fixture_service;
+        grant fixture_service to service_role;`);
+      assert.deepEqual(await grantDrift(),['activity_recipients','facilitation_audit_id_seq','records']);
+      // Detect changes to existing definitions even when counts match.
+      await db.exec('alter table public.harmonious_records disable row level security');
+      assert.deepEqual((await rows(compareSchema)).filter(group=>!group.matches_40).map(group=>group.kind),['tables']);
+      await db.exec('rollback');
+      assert.deepEqual(await grantDrift(),[]);
+    }
     if(index===start||m.name==='member_blocks'||m.name==='member_reports'||index>=community){
       // Exercise the restore checker on each supported table layout without
       // opening a database connection or creating an actual backup.

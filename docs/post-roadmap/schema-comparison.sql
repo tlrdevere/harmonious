@@ -1,9 +1,10 @@
--- Worker 73 schema, also used by Worker 74. Single catalog-only read.
--- Reference digests from applying the first 22 migrations through
--- questionnaire_consent in an empty disposable database (PGlite 0.5.8).
+-- One catalog read. Require all eight matches_22 before the upgrade,
+-- all eight matches_40 after it. Never mix the two columns.
+-- Reference digests at questionnaire_consent and community_private_saves
+-- in a disposable database (PGlite 0.5.8).
 -- No application rows, sequence positions, grants or Auth data are included.
 -- PostgreSQL may render identical definitions differently across versions.
--- Investigate any mismatch before considering a change to this baseline.
+-- Investigate any mismatch before considering a change to these baselines.
 with objects as (
   select c.* from pg_catalog.pg_class c
   where c.relnamespace = 'public'::regnamespace
@@ -49,6 +50,15 @@ with objects as (
   ('sequences', 2, '1b19edd1d78860c6735371a83af5c3b258541ee18885ffcb74553212ac8513e5'),
   ('tables', 9, 'a0e9d69f8a22213137a5b83ce0846d1d036527d038ac83ffd3420df12cde6b47'),
   ('triggers', 18, 'd560e54ac8375290fc32a73688e78903c47f8b465832e3e6ce1fedfa4bb1ba63')
+), candidate(kind, n, digest) as (values
+  ('columns', 139, '68fd6a62a43f6d6d319619f4541aefe49cfe71775db566c79aa5cdb060dec0f1'),
+  ('constraints', 115, 'cc9a97c2c191b7f786ae589935d406a543f03ef17ac35f8c994eae386f8cefd4'),
+  ('functions', 81, 'c800c4bacf9fe7a0c7e47d748b01aa6a3f8dc2571344c62bd49fc56aaab64973'),
+  ('indexes', 72, '37a7c11aa2b9af8fa25d4e8483bc7c488ccbae980e45a293fd8d1d9b5f54f2fd'),
+  ('policies', 0, 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'),
+  ('sequences', 3, '3bd47a006342736693f02ff17170bce45099dbe69d23606b7299934cd6c12a9b'),
+  ('tables', 22, '0f1f7254c24e83b5c8eab54375c84bf4ff235fab588f78226ce98153a7b2d1e2'),
+  ('triggers', 23, '8a5074b7a59df961927e5941d348b4682307d5298eeb31b24d88f318b89c8eb7')
 ), actual as (
   select e.kind, count(d.descriptor)::int as n,
     encode(sha256(convert_to(coalesce(string_agg(d.descriptor::text, chr(10)
@@ -56,6 +66,8 @@ with objects as (
   from expected e left join definitions d using(kind)
   group by e.kind
 )
-select a.kind, a.n as observed, e.n as expected, a.n = e.n and a.digest = e.digest as matches
-from actual a join expected e using(kind)
+select a.kind, a.n as observed,
+  a.n = e.n and a.digest = e.digest as matches_22,
+  a.n = c.n and a.digest = c.digest as matches_40
+from actual a join expected e using(kind) join candidate c using(kind)
 order by a.kind collate "C";
