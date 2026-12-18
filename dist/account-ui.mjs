@@ -464,7 +464,7 @@ export class AccountWorkspace{
     if(this.community&&!reset&&d?.dirty&&unavailable){
       d.preserveUnsentText();d.dirty=false;
     }
-    if(reset){c.mapHistory?.reset();c.argument?.reset();c.library.resetVisit();}
+    if(reset){c.consensus?.close?.(false);c.mapHistory?.reset();c.argument?.reset();c.library.resetVisit();}
     if(d&&(reset||!d.dirty&&(lostConversation||unavailable))){
       d.dirty=false;d.viewId=null;d.editingContributionId=null;d.target=null;d.groupTarget=null;
       d.overview=null;d.overviewTrail=null;d.reasoning?.reset();
@@ -486,7 +486,7 @@ export class AccountWorkspace{
     if(selected&&!c.comparisonDirty){c.sides={a:{mapId:selected.aMapId,nodeId:selected.aNodeId},b:{mapId:selected.bMapId,nodeId:selected.bNodeId}};c.loadComparisonForm(selected);}
     c.populateMaps();if(c.mode==='compare')c.renderComparison();c.participation.actorId=this.actor.id;c.participation.peopleSelection=null;c.participation.refresh();if(c.mode==='argument')c.argument.render();
     d?.interactions?.refreshArgumentLog();d?.interactions?.refreshAudience?.();d?.overview?.render();
-    resumeLibrary?.();if(reset)c.openComparisonRoute();return true;
+    resumeLibrary?.();c.consensus?.sync?.();if(reset)c.openComparisonRoute();return true;
   }
   status(message=null){
     if(this.spaces?.leaving)return;
@@ -574,7 +574,7 @@ export class AccountWorkspace{
     return Boolean(refreshed&&current());
   }
   async refresh({checkPair=false}={}){
-    const c=this.controller,editing=()=>c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft()||document.querySelector('dialog[open]:not(#questionnaire-dialog[data-read-only="true"])');
+    const c=this.controller,editing=()=>c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft()||document.querySelector('dialog[open]:not(#questionnaire-dialog[data-read-only="true"]):not(#consensus-dialog)');
     const selected=checkPair&&this.community&&c.mode==='compare'&&c.activeComparisonPair;
     if(!this.actor||this.saving||this.loading||this.blocked||editing()&&!selected)return;
     this.loading=true;
@@ -587,12 +587,13 @@ export class AccountWorkspace{
           accountDiscussionAccess(data.workspace,c.discussion).unavailable);
       if(!editing()||revoked){const accepted=this.accept(data);this.status();return accepted;}
     }catch(error){
+      c.consensus?.close?.(false);
       if(!this.spaces?.leaving&&error.status===401)c.message('Your session ended. Sign in again in a new tab to continue saving.');
     }finally{this.loading=false;if(c.workspaceDirty&&!this.blocked)this.schedule();}
   }
   async signOut(){
     const c=this.controller;await this.save();if((c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft())&&!confirm('Some work has not been saved. Sign out and discard it?'))return;
-    try{await this.request('/api/auth/logout',{});this.spaces?.clearPositions();c.ready=false;c.mapHistory?.reset();this.actor=null;this.communities?.session({});this.activity?.sync();c.workspaceDirty=false;c.comparisonDirty=false;c.editor.discardDraft();history.replaceState(null,'',location.pathname+location.search);location.reload();}catch(error){c.message(error.message);}
+    try{await this.request('/api/auth/logout',{});this.spaces?.clearPositions();c.ready=false;c.consensus?.close?.(false);c.mapHistory?.reset();this.actor=null;this.communities?.session({});this.activity?.sync();c.workspaceDirty=false;c.comparisonDirty=false;c.editor.discardDraft();history.replaceState(null,'',location.pathname+location.search);location.reload();}catch(error){c.message(error.message);}
   }
   async importFile(file){
     if(this.community)return;

@@ -123,6 +123,7 @@ export class WorkspaceSpaces{
     this.clearPositions();
   }
   offline(){
+    this.c.consensus?.close?.(false);
     this.notice.textContent='Access check failed. Reconnect to save.';
     this.retry.hidden=false;
   }
@@ -363,6 +364,7 @@ export class WorkspaceSpaces{
   unavailable(canReload=false){
     if(this.leaving)return false;
     const a=this.a,c=this.c,dirty=this.pending();
+    this.c.consensus?.close?.(false);
     this.leaving=true;this.clearPositions();
     clearInterval(this.poll);clearInterval(a.poll);
     clearTimeout(a.draftTimer);clearTimeout(a.timer);

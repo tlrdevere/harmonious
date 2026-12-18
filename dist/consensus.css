@@ -1,0 +1,70 @@
+#consensus-dialog {
+  --inset:clamp(.875rem,2.6vw,1.75rem);
+  width:min(66rem,calc(100% - 20px)); max-width:none; max-height:calc(100dvh - 24px);
+  padding:0; border:1px solid var(--line); border-radius:var(--radius);
+  background:var(--surface); color:var(--ink); font:1rem/1.45 var(--sans);
+  overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain; scroll-padding:7rem 0 1rem;
+}
+#consensus-dialog::backdrop { background:#102f2b68 }
+#consensus-dialog [hidden],.consensus-notice:empty { display:none }
+#consensus-dialog > header {
+  display:flex; align-items:center; gap:.5rem; position:sticky; top:0; z-index:1;
+  background:var(--surface); padding:.875rem var(--inset); border-bottom:1px solid var(--line);
+}
+#consensus-dialog > header div { min-width:0; flex:1 }
+#consensus-dialog > header small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#consensus-dialog h2,#consensus-dialog h3 { margin:.2rem 0; font:600 1.6rem/1.16 var(--serif); letter-spacing:-.02em }
+#consensus-dialog h3 { font-size:1.38rem }
+#consensus-dialog p { margin:.45rem 0 }
+#consensus-dialog .group-intro { margin:1rem var(--inset) }
+#consensus-dialog > .consensus-notice { margin:0 var(--inset) 1rem }
+#consensus-dialog .consensus-notice,.group-reason { padding:.7rem; background:#fff2cd; border-radius:.5rem; color:#644514 }
+.consensus-columns { display:grid; grid-template-columns:minmax(0,4fr) minmax(0,5fr); gap:var(--inset); padding:0 var(--inset) var(--inset) }
+.consensus-columns > *,.group-field { min-width:0 }
+.consensus-columns form { display:grid; align-content:start; gap:.7rem }
+.consensus-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem }
+#consensus-dialog small,.group-rule,.consensus-columns .field-help,.group-unrated { font-size:.9rem; color:var(--muted) }
+#consensus-dialog button,#consensus-dialog select,#consensus-dialog input:not([type=checkbox]) {
+  min-height:44px; min-width:0; max-width:100%; font-size:.95rem; white-space:normal; overflow-wrap:anywhere;
+}
+#consensus-dialog select,#consensus-dialog input:not([type=checkbox]) { width:100%; text-overflow:ellipsis; font-size:1rem }
+.group-field label { display:block; margin-bottom:.2rem; font-size:.9rem; font-weight:600 }
+#consensus-dialog details { border-top:1px solid var(--line) }
+#consensus-dialog summary { padding:.7rem .1rem; cursor:pointer; min-height:44px; color:var(--accent); font-weight:600 }
+#consensus-dialog summary:hover { text-decoration:underline; text-underline-offset:3px }
+#consensus-dialog summary small,.group-person small { display:block; font-weight:400; margin-left:1.15rem }
+#consensus-dialog .group-check { display:flex; align-items:start; gap:.65rem; min-height:44px; padding:.65rem 0; font-weight:400; cursor:pointer }
+#consensus-dialog input[type=checkbox] { flex:none; width:1.2rem; height:1.2rem; margin:.1rem 0 }
+#consensus-dialog .group-person { border-bottom:1px solid var(--line); padding-bottom:.6rem }
+#consensus-dialog .group-person small { margin-left:1.85rem; margin-top:-.35rem }
+#consensus-people > button { margin:.5rem 0 }
+.group-pages { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem }
+.group-pages:not(:empty) { margin-top:.7rem }
+.group-empty { align-self:start; grid-column-end:-1; background:var(--paper); padding:var(--inset); border-radius:var(--radius) }
+.group-empty:only-child { grid-column:1/-1 }
+#consensus-dialog .group-empty p { margin-top:1rem }
+#consensus-results { scroll-margin-top:1rem }
+.consensus-results-heading { background:var(--accent-soft); padding:1rem; border-radius:var(--radius) }
+.consensus-group { margin:1rem 0; padding:1rem; border:1px solid var(--line); border-radius:var(--radius) }
+.group-coverage { font-weight:600; color:var(--accent) }
+#consensus-dialog .group-lowest { margin-bottom:.8rem; font-size:.95rem }
+#consensus-results :is(ol,ul) { margin:.25rem 0; padding-left:1.35rem }
+#consensus-results li { margin-bottom:1rem }
+#consensus-results li button,.group-unrated { display:block; margin:.4rem 0; text-align:left }
+@media(max-width:790px) {
+  .consensus-columns { grid-template-columns:minmax(0,1fr) }
+  #consensus-dialog > header { padding:.6rem var(--inset); gap:.35rem }
+  #consensus-dialog > header button { padding-inline:.6rem }
+  #consensus-dialog h2 { font-size:1.32rem }
+  .consensus-group { padding:.85rem }
+}
+@media(max-width:410px) {
+  .consensus-grid { grid-template-columns:minmax(0,1fr) }
+}
+@media(max-height:430px) {
+  #consensus-dialog > header { position:static }
+  #consensus-dialog { scroll-padding:1rem }
+}
+@media(min-width:791px) {
+  #consensus-adjust { display:none }
+}
