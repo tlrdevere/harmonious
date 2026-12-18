@@ -113,12 +113,22 @@ Use two disposable accounts and a pair of shared maps with the same title. Try e
 
 Use fictional details in the development build. The **public site** includes Home, How it works, About and account entry. The **workspace** includes maps, questionnaires, comparisons and conversations.
 
-- [ ] On a small screen and on desktop, find the header logo, the central logo and **Get started**. Find **Register** directly under **Sign in**. Can you tell which one to use?
+- [ ] On a small screen and on desktop, find the logo in the browser tab, header and page body. Locate **Get started**. Find **Register** directly under **Sign in**. Can you tell which one to use?
 - [ ] Visit **About** at `/about`. Follow the two neighbors’ different explanations for a late bus. Check that the project status and Substack link are easy to find.
-- [ ] Check that the Substack link appears at the bottom of each public page and stays out of the workspace. Check it opens in another tab, without losing a partially completed form.
+- [ ] Check **Project license** and **Substack** in the footer of every public page. Both should open in a new tab, preserving a partially completed form. The footer should disappear in the workspace.
 - [ ] Use **Register**. Check that it opens account creation with the display name field focused. Return home, check focus on Register, then open **Sign in**. The name and email fields should be clear.
 - [ ] Open **Get started** with a keyboard. Read the example, then switch to **Local participation** from the dropdown. Check that the description explains the lack of a Compass score. Switch back to the worldview questionnaire. Close with Escape and check focus on Get started.
 - [ ] Reopen **Get started** and expand **Start from scratch**. Check that the Compass warning is visible before continuing. Confirm that the map starts blank and private.
+
+### Guest walkthrough
+
+- [ ] Play **See an example** from How it works and from the chooser. Pause and step through the bus example. Check reduced motion and keyboard focus after closing it.
+- [ ] Choose **Try without an account**. Pause in this tab, resume, rate questions 4, 5, 6 and 9, and mark one important. Submit. Find your point, its calculation and a suggested question. Can you tell which people are fictional?
+- [ ] Change the importance mark alone. Compare suggestions and verify that the score stays the same. Add a skipped answer. Edit a map idea and a Philosophy answer.
+- [ ] Collapse a branch and **Export outline**. Check the branch still appears. Check that notes and sources are excluded until selected. Try **Download text** and **Print or save PDF**. Where will those files remain?
+- [ ] Choose **Save to account**, then go back. Are the edits still there? In a separate attempt, verify an approved test account, confirm the destination and save. Check the new private copy after reload and confirm that a second member cannot see it.
+- [ ] With accessible shared test maps, open a suggested idea. Withdraw that map or block access and check that the suggestion and source disappear. A private importance mark should disappear on reload.
+- [ ] In a fresh guest visit, cancel and then confirm **Clear & exit**. Check Back and reload for any trace of the map.
 
 ## Phase 3C · Questionnaire onboarding (development branch)
 

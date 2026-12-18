@@ -1,45 +1,27 @@
 # Guest mapping and discovery
 
-**Proposal for discussion.** Let people see a map of their own ideas before asking them to create an account. The [live beta](deployment-status.md#worker-75-live-for-testing) still requires an account to answer the questionnaire, save work or browse members’ shared maps. Home and About belong to the **public site**. The **workspace** is where people edit maps and compare ideas. A guest could use a temporary workspace without joining.
+## Live testing candidate
 
-## First experiment
+Try **Get started → Try without an account** on the public site. **See an example** plays a five-step illustration about bus fares. It follows two fictional neighbors from a questionnaire response to a change both would try. Pause, step through or replay it. With reduced motion enabled the reader controls progress.
 
-1. Offer **Try without an account** beside the option to register. Explain before entry that work stays in this tab and a reload or closing the tab can erase it. Keep a visible reminder, **Download outline** and **Clear my work** in the workspace.
-2. Start with one U.S. worldview questionnaire. Keep its 12 core statements, 18 optional statements and ability to skip and revisit any item. Topic headings can group the same version. A rating or a note creates an editable idea. Blank maps and Local participation have no automatic Compass point.
-3. Show the guest’s own point using the [existing scoring rules](../dist/questionnaire-model.mjs). Six statements affect the estimate. Each axis needs at least two ratings. Neutral counts, while skips and notes alone do not. If an axis is missing, offer to return to its unanswered items. Keep the map usable either way.
-4. Offer a readable outline grouped by frame, including Philosophy. Show what will be included, with notes optional. Build the print view locally from the complete hierarchy, including collapsed branches. Use the browser’s print dialog for PDF where supported. Explain that downloaded files can remain on the device.
-
-Use a fresh, single-map workspace in memory. Reuse the editor and questionnaire model with an explicit guest mode. The [workspace controller](../dist/workspace-ui.mjs) can fetch account data over HTTP and its file download includes the whole workspace. Keep guest answers out of requests, URLs, telemetry and browser storage. Test Canvas and Outline, refresh, back navigation, clearing, print layout and network isolation with fictional data.
+The U.S. worldview pilot comes first. There are 12 core and 18 additional statements. Skip any item or come back to it after submission. Either a rating or a note creates an idea. The existing [Compass calculation](../dist/questionnaire-model.mjs) uses six statements. It needs two ratings per axis. Neutral counts. Skips and notes alone leave that rating missing. The results explain the calculation and coverage. Local participation and a blank map have no automatic point.
 
 ## Keeping a map
 
-Offer **Save to my account** after someone sees their map. Confirm the destination account before uploading. Create a new private map, preserve the questionnaire version, ratings and edits, and retain the guest draft until the save succeeds. Test cancelled verification, different account, retry and duplicate submission. The current [account import](../dist/account-ui.mjs) detaches questionnaire metadata, so importing a file alone cannot preserve a Compass result.
+The [guest workspace](../dist/guest-workspace.mjs) holds one temporary map in memory. A guest can pause in the same tab, edit in Canvas or Outline, add ideas and revisit results. Reloading or closing the tab loses the work. **Clear & exit** asks before clearing. Keep guest content out of requests, URLs and browser storage.
 
-## Finding people to think with
+- **Export outline** produces a local preview of the hierarchy, including collapsed branches, Philosophy, connections and any applicable Compass result. Notes and sources are optional and off by default. Download text or use the browser print dialog to save a PDF where supported. The files are readable by anyone with access to them. The outline is for reading and printing.
+- **Save to account** starts registration or sign-in. Keep the original tab open. Return to the map if you change your mind before verification. After verification, check the displayed account and explicitly confirm **Save private map**. This creates a fresh private copy, preserving the questionnaire version, answers and edits. Existing maps stay intact.
+- A customized submission can require two saves. The Worker first validates the answers in their original frames. It then accepts wording and structure edits. If the second step is interrupted, the original private answers may already be saved. Retry in the same tab to finish the edits on that copy. The [transfer](../dist/guest-transfer.mjs) checks the account and revisions before retrying. Export the outline before discarding an unresolved draft.
 
-Start guests with clearly labeled fictional examples. For signed-in members, try a short list of willing participants with a shared concern and different proposed actions. Use display names, initials and a link to the relevant node. Compare ratings on the same version and item. Show why a map was suggested, with a mix of nearer and farther points where available. Distance alone says little about a specific disagreement. Recheck access and blocks when opening a suggestion.
+## People to think with
 
-For example, a fictional suggestion based on question 4 could read like this.
+Guests see three **fictional examples**. Signed-in members see only currently accessible shared maps for the same questionnaire version in their personal workspace. Private maps, blocked members and separate communities stay outside discovery. Recheck access before opening the idea, including Philosophy answers. No message is sent by a suggestion.
 
-> **Maya · City buses**
->
-> You both want people to be able to afford the bus. You favor using local taxes to make all rides free. Maya favors discounts for riders on low incomes.
->
-> **Ask Maya** “Who would miss out if we limited discounts to riders who apply for them?”
+The [suggestions](../dist/people-to-think-with.mjs) compare ratings on the same statement. **Important to me** gives a difference on that statement priority. The mark lasts only in this tab and never changes the score. Opposing ratings rank above smaller differences at the same priority. Suggest up to three distinct people and vary the distance on the Compass within a priority group where possible. A missing point has no assumed position. Each suggestion shows the actual difference and a possible question. A difference in ratings alone tells us little about a person's reasons.
 
-The ratings identify a difference over free fares. Only use a shared goal or a specific alternative when both maps provide the relevant evidence. Let the reader open each idea in context and edit a question before sending anything. Require sign-in to contact a real person.
+## What to learn
 
-## Showing the process
+Use the [first-visit checklist](user-testing-checklist.md#public-site-and-workspace--first-visit). Check whether people understand what they can keep, why each person was suggested, and what they would ask. Revisit the default questionnaire and the value of private importance marks after testing.
 
-Try an optional **See an example** in How it works first. Use five short steps with the same two fictional people throughout. A visitor can skip, pause or replay the example. Keep the steps readable without animation and honor reduced motion.
-
-1. Answer a statement about bus fares.
-2. Watch it become a map node. Show a Compass point once enough other questions have ratings.
-3. Find Maya’s proposal and compare it with yours.
-4. Ask who would miss out. Read Maya’s reason for targeting discounts.
-5. Mark a change both support, such as testing automatic enrollment. Keep their remaining disagreement over universal free fares visible.
-
-## Decisions before expanding discovery
-
-- Would members opt in to showing a point, a display name or selected ideas to anyone on the web? [Existing sharing](phase-4-public-readiness.md) only covers signed-in members. Keep the default unchanged. Public visibility needs separate, revocable consent per map and server-side enforcement. Signed-out visitors cannot reliably be checked against member blocks. Keep private conversations and community material out of guest results.
-- Would a private, optional **Important to me** mark help prioritize topics? Test it separately from agreement and confidence. Leave the published score unchanged and treat an unmarked item as unknown. Agree on storage and sharing before persisting it.
+[Existing sharing](phase-4-public-readiness.md) covers signed-in members. Publishing anyone’s point, display name or ideas to signed-out visitors would need an explicit opt-in, a way to withdraw it and server-side controls. Signed-out visitors cannot reliably be checked against member blocks. Keep that decision and participation agreements for later.
