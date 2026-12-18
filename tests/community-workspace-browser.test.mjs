@@ -290,12 +290,15 @@ try{
   const prompt=a.locator('#workspace-switch-dialog');
   await space(a).selectOption(river.id);
   await activate(button(prompt,'Keep editing'));
+  // The native close event removes the prompt asynchronously. Until then
+  // the workspace picker ignores a second request to open it.
+  await prompt.waitFor({state:'detached'});
   assert.equal(await a.locator('#child-title').inputValue(),unfinished);
   assert.equal(await space(a).inputValue(),oak.id);
   await space(a).selectOption(river.id);
-  const changed=a.waitForEvent('load');
-  await activate(button(prompt,'Discard changes'));
-  await changed;
+  const discard=button(prompt,'Discard changes');
+  await discard.waitFor();
+  await Promise.all([a.waitForEvent('load'),activate(discard)]);
   await ready(a,river);
   await cleanLibrary(a);
   const riverMap=await create(a,river);

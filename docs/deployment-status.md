@@ -2,6 +2,10 @@
 
 Updated December 18, 2026 (America/New_York).
 
+## December 18 · Community switch prompt
+
+At `f31895a`, [Preview](https://github.com/tlrdevere/harmonious/actions/runs/50341940757) and the [owner check](https://github.com/tlrdevere/harmonious/actions/runs/50342087622) passed the accessibility step, then both stopped at line 296 of the community workspace test. Neither reached publication or promotion. The test could request a second switch before the first dialog's close event had removed it. Delaying the close event reproduced the missing prompt locally. The corrected test waits for removal and checks that the discard choice appears before waiting for the new workspace. The original draft, selection and isolation assertions remain. The phone and desktop walkthrough passed, as did isolated trials with 0, 50 and 600 ms of additional delay.
+
 ## December 18 · Accessibility check on the testing release
 
 At `9e8318b` all 168 local checks passed. [GitHub Preview](https://github.com/tlrdevere/harmonious/actions/runs/50337622482) passed the full suite and the six phone and desktop examples, published the samples and verified both pages. [Deploy beta · check](https://github.com/tlrdevere/harmonious/actions/runs/50340118039) then stopped in the accessibility test at line 89 before the provider step ran.
