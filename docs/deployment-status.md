@@ -1,6 +1,24 @@
 # Deployment status
 
-Updated December 18, 2026 (America/New_York).
+Updated December 29, 2026 (America/New_York).
+
+## Worker 77 live for testing
+
+On December 29 the [owner deployment](https://github.com/tlrdevere/harmonious/actions/runs/52572735928) released [`d5d2293`](https://github.com/tlrdevere/harmonious/commit/d5d2293d435712c798b06586474a8553d5c8298d) from `main` to [projectharmonious.app](https://projectharmonious.app/). The release came from `feature/guest-entry-cpal` after the CPAL update. The public header links home and places a smaller **Register** under **Sign in**. Guests can take the full-screen questionnaire, mark a **Priority issue**, pause in the current tab and see their results before opening the map.
+
+| Release record | Verified value |
+| --- | --- |
+| Worker version | `3eb6c96e-dd4d-4ab6-98ce-639b267d1519` |
+| Deployment | `a2da3192-05d6-41dd-9c61-6429deed136b` |
+| Live primary SHA-256 | `f6b1c277656d34e02d1bc6a17390190c88688cd164438bb5f770fb74aa4692cd` |
+| Tested strict fallback SHA-256 | `00019545e45bd033f75664bf5a7aa120242613a1696089a89e4fd1d13b71aa84` |
+| Database | [40 verified migrations](post-roadmap/migration-review.md#hosted-verification), unchanged |
+
+**Release checks.** All 175 local checks and six preview layouts passed. [Preview #11](https://github.com/tlrdevere/harmonious/actions/runs/52566092544) published and verified both samples. [Owner check #12](https://github.com/tlrdevere/harmonious/actions/runs/52567913295) confirmed the Cloudflare runtime, bindings and moderator. Deployment #13 repeated the suite and verified 124 public paths, sign-in configuration and access controls. Cloudflare served the latest upload to 100% of traffic before and after an independent read. Its bytes, revision, runtime, bindings and administrator settings matched.
+
+**Signed-out verification.** The public checks passed, including workspace denial and both www redirects. An additional Chromium walkthrough timed out waiting for **Register** at 25 seconds on its first attempt. A repeat with a 50-second limit passed at 390 and 1,366 px. All 120 public files requested by that walkthrough matched the build. It checked header alignment, About navigation, leaving an empty questionnaire, pausing and resuming a priority-only draft, results and the map. No live account was used.
+
+**Next.** Try the [guest walkthrough](user-testing-checklist.md#guest-walkthrough) on a real phone. Check private transfer, reload and access separately with approved test accounts. Keep the workspace logo destination open for review.
 
 ## Worker 76 live for testing
 

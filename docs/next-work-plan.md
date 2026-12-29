@@ -2,21 +2,21 @@
 
 ## Live testing priority
 
-**Owner direction, December 18, 2026.** [Worker 76](deployment-status.md#worker-76-live-for-testing) is live on [projectharmonious.app](https://projectharmonious.app) for testing. Continue feature development and small, tested deployments. Marketing has not started. The live site already allows public signup, so preserve privacy, ownership and authorization on every release.
+**Live testing, December 29, 2026.** [Worker 77](deployment-status.md#worker-77-live-for-testing) is live on [projectharmonious.app](https://projectharmonious.app) for testing. Continue feature development and small, tested deployments. Marketing has not started. The live site already allows public signup, so preserve privacy, ownership and authorization on every release.
 
 1. Check sign-in, a private edit, reload and access with approved test accounts. The deployment verified signed-out access. The beta database is verified through migration 40.
-2. Review the [first visit](#public-site-and-first-visit) on the live beta. The guest entry, public header and **Priority issue** changes on `feature/guest-entry-cpal` are local work following Worker 76. Keep the Status Quo experiment separate.
+2. Review the [first visit](#public-site-and-first-visit) on the live beta. Try the new guest entry, public header and **Priority issue** on a real phone. Keep the Status Quo experiment separate.
 3. Follow the [testing release sequence](post-roadmap-readiness.md#release-sequence) for each change. Revisit backups, wider monitoring, device coverage and launch policies during development, well before marketing or general use.
 
 ## Public site and first visit
 
-**Local candidate · `feature/guest-entry-cpal`.** The guest questionnaire fills the screen. Leaving before answering returns to **Get started**. After a rating, a note or a priority mark, the visitor can keep answering, pause in this tab or discard the draft. Submitting shows results before the map. This branch also includes the smaller **Register** link, aligned **Sign in**, public logo and title links, and **Priority issue**. The logo destination inside the workspace remains open.
+**Live · [`d5d2293`](deployment-status.md#worker-77-live-for-testing).** The guest questionnaire fills the screen. Leaving before answering returns to **Get started**. After a rating, a note or a priority mark, the visitor can keep answering, pause in this tab or discard the draft. Submitting shows results before the map. The release also includes the smaller **Register** link, aligned **Sign in**, public logo and title links, and **Priority issue**. The logo destination inside the workspace remains open.
 
 **Local walkthrough.** Phone and desktop Chromium checks covered Back, Forward, Escape, a priority-only draft, resuming at large text sizes, the alternate questionnaire, blank maps, registration after discard and existing shared links. Two fictional accounts verified that a transferred map reopened privately, sharing granted access, and withdrawing it removed access on refresh and on a new visit. Both local Worker builds matched the save rehearsal on `f5d188a`. All 40 migrations matched the reviewed tree.
 
 **Licensing handoff.** Commit [`9df2ff0`](https://github.com/tlrdevere/harmonious/commit/9df2ff0329a9679c6ac30ccb4253347d0abbdf89) introduced the [CPAL terms for new code](../LICENSE.md) on the public branch. The December 18 header and label changes and the December 28 guest questionnaire work are combined here with the December 29 source notices. The original code is Harmonious by Tyler DeVere. Keep the earlier `feature/home-header-alignment` history through `989a955` local. Publishing or merging that history would expose snapshots carrying the old license.
 
-**Next decision.** Keep the guest candidate local pending release approval. Before publishing, recheck the footer license link, the public Pages preview triggered by `main`, provider build settings and the owner workflow. After an approved release, repeat the [guest walkthrough](user-testing-checklist.md#guest-walkthrough) on a real phone and check the signed-in path with approved test accounts.
+**Next decision.** During the [guest walkthrough](user-testing-checklist.md#guest-walkthrough), check whether leaving the questionnaire feels predictable and whether it is clear how to resume a draft. Use the owner's feedback to decide what to change next.
 
 **December 18, 2026 · Live on Worker 76.** On `feature/public-onboarding`, `ca72849` added a simpler first visit, direct registration, About and Substack. The [guest experience](guest-mapping-proposal.md) at `6f11180` adds temporary maps, a printable outline, a separate confirmation before private account storage, a five-step example and suggestions. The site uses the logo as its tab icon. The **public site** includes Home, How it works, About and account entry. Its footer links to the project license and Substack. The **workspace** includes maps, questionnaires, comparisons and conversations.
 
