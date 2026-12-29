@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import {stableJSON} from './account-model.mjs';
 import {peopleToThinkWith} from './people-to-think-with.mjs';
 import {synchronizeIdeas} from './adoption.mjs';
@@ -83,7 +108,11 @@ export class QuestionnaireUI{
     this.dialog.addEventListener('input',changed);
     this.dialog.addEventListener('change',changed);
     window.addEventListener('pagehide',()=>this.clearReflection());
-    window.addEventListener('beforeunload',event=>{if(this.session?.dirty&&!this.c.account?.spaces?.leaving){event.preventDefault();event.returnValue='';}});
+    window.addEventListener('beforeunload',event=>{
+      if((this.session?.dirty||this.session?.stopBack&&this.important().size)&&!this.c.account?.spaces?.leaving){
+        event.preventDefault();event.returnValue='';
+      }
+    });
   }
   editable(map){return this.c.canEditMap(map)&&!this.c.account?.facilitator?.context;}
   readable(map){return !!map&&!map.deletedAt&&!map.unavailable&&(!this.c.accountMode||this.c.guest&&this.c.canEditMap(map)||this.c.account?.actor&&(map.ownerId===this.c.account.actor.id||map.visibility==='shared'));}
@@ -140,6 +169,18 @@ export class QuestionnaireUI{
     const lockDraft=c.mode==='individual'&&draft;
     this.draftHome.hidden=!lockDraft;
     qById('editor-main').classList.toggle('questionnaire-draft-active',!!lockDraft);
+    // Put Resume next to the explanation on the guest's pause screen. The
+    // same button belongs in the map toolbar once there is a map to edit.
+    const paused=!!(lockDraft&&c.guest?.fromQuestionnaire);
+    if(paused!==this.draftHome.contains(this.start)){
+      this.draftHome.querySelector('h2').textContent=paused?'Questionnaire paused':'Questionnaire draft';
+      this.draftHome.querySelector('p').textContent=paused?
+        'Your answers and priority marks are here until you reload or close this tab.':
+        'Choose Resume questionnaire to finish building this map.';
+      this.start.classList.toggle('primary',paused);
+      if(paused)this.draftHome.append(this.start);
+      else this.philosophy.before(this.start);
+    }
     const s=this.session;
     if(s){
       const current=c.workspace.maps.find(m=>m.id===s.mapId);
@@ -180,6 +221,10 @@ export class QuestionnaireUI{
       return c.message('This questionnaire version is unavailable.');
     this.session={mapId,definition,choices:version===undefined?choices:[],actor:c.account?.actor?.id||null,space:c.account?.community?.id||null,
       readOnly,page:dest,itemId,opener,baseline:stableJSON(map),dirty:false};
+    if(dest==='intake'&&c.guest?.fromQuestionnaire){
+      this.session.guestEntry=c.guest;
+      this.session.stopBack=c.guest.watchBack(()=>this.dismiss());
+    }
     this.render();if(!this.dialog.open)this.dialog.showModal();
     this.heading.focus();
   }
@@ -187,8 +232,13 @@ export class QuestionnaireUI{
   map(){return this.c.workspace.maps.find(m=>m.id===this.session?.mapId);}
   close(){
     const s=this.session,map=this.map();
+    s?.stopBack?.();
+    s?.exit?.remove();
     this.clearReflection();
     if(this.dialog.open)this.dialog.close();this.session=null;this.dialog.replaceChildren();
+    // Release the detached form and its save callbacks, including any guest
+    // notes and draft snapshot, as soon as this questionnaire closes.
+    this.heading=this.content=this.actions=this.alert=null;
     if(s?.revealOnClose&&this.c.mode==='individual'&&this.c.activeMapId===s.mapId&&this.editable(map)&&map.questionnaire?.status==='submitted')this.c.editor.revealFirstTier();
     // New maps have no persistent opener. Saving an answer can also replace
     // the original Outline button before the browser restores dialog focus.
@@ -197,8 +247,33 @@ export class QuestionnaireUI{
       (answer?.getClientRects().length?answer:this.start).focus();
     }
   }
-  dismiss(){if(!this.session?.busy&&(!this.session?.dirty||confirm('Discard the changes since your last save?')))this.close();}
+  dismiss(){
+    const s=this.session;
+    if(!s||s.busy||s.exit)return;
+    if(!s.guestEntry||s.page!=='intake'){
+      if(!s.dirty||confirm('Discard the changes since your last save?'))this.close();
+      return;
+    }
+    const discard=()=>{this.close();s.guestEntry.returnHome();};
+    if(!s.dirty&&!this.important().size&&!this.map().questionnaire)return discard();
+
+    const exit=qEl('dialog');s.exit=exit;exit.id='guest-exit-dialog';
+    const title=qEl('h2','Leave the questionnaire?'),help=qEl('p',
+      'Pause to keep your work in this tab. Discarding deletes your ratings, notes and priority marks, including any paused draft.');
+    title.id='guest-exit-title';help.id='guest-exit-help';
+    exit.setAttribute('aria-labelledby',title.id);exit.setAttribute('aria-describedby',help.id);
+    const keep=()=>{exit.close();exit.remove();s.exit=null;};
+    const stay=qButton('Keep answering',keep);stay.className='primary';
+    exit.append(title,help,stay,
+      qButton('Pause in this tab',()=>{keep();s.pause();}),
+      qButton('Discard and go home',()=>{keep();discard();}));
+    exit.oncancel=event=>{event.preventDefault();keep();};
+    document.body.append(exit);exit.showModal();
+  }
   navigate(page,itemId=null,focusId=null){
+    if(page!=='intake'&&this.session.stopBack){
+      this.session.stopBack();this.session.stopBack=null;
+    }
     this.session.page=page;this.session.itemId=itemId;this.session.dirty=false;this.render();
     (focusId&&qById(focusId)||this.heading).focus();
   }
@@ -207,13 +282,17 @@ export class QuestionnaireUI{
     if(!s||!map)return;
     this.clearReflection();
     this.dialog.dataset.readOnly=String(s.readOnly);this.dialog.replaceChildren();
+    const guestIntake=s.guestEntry&&s.page==='intake';
+    this.dialog.classList.toggle('guest-entry',!!s.guestEntry);
+    this.dialog.classList.toggle('guest-intake',!!guestIntake);
     const head=qEl('div','','questionnaire-header'),titles=qEl('div');
     this.heading=qEl('h2');this.heading.id='questionnaire-heading';this.heading.tabIndex=-1;
     const space=this.c.account?.community;
     const mapName=qEl('p',space?communityMapAudience(space,map)+' · '+map.name:map.name,'questionnaire-map-name');mapName.id='questionnaire-map-name';
+    if(guestIntake)mapName.textContent='Guest · This tab only';
     this.dialog.setAttribute('aria-describedby',mapName.id);
     titles.append(mapName,this.heading);
-    head.append(titles,qButton('Close',()=>this.dismiss(),'questionnaire-dismiss'));
+    head.append(titles,qButton(guestIntake?'Back to home':'Close',()=>this.dismiss(),'questionnaire-dismiss'));
     this.content=qEl('div','','questionnaire-content');this.actions=qEl('div','','questionnaire-actions');
     if(s.readOnly){
       this.content.tabIndex=0;this.content.id='questionnaire-reading';
@@ -227,6 +306,7 @@ export class QuestionnaireUI{
     if(s.page==='answer')this.answerEditor(map);
     if(s.page==='philosophy')this.philosophySection(map);
     if(s.page==='wording')this.philosophyEditor(map);
+    if(guestIntake)for(const field of this.content.querySelectorAll('input, select, textarea'))field.setAttribute('autocomplete','off');
   }
   row(item,answer,explainImportance=true){
     const row=qEl('fieldset','','questionnaire-row');
@@ -238,10 +318,11 @@ export class QuestionnaireUI{
     if(this.personal()){
       const important=this.important(),label=qEl('label','','questionnaire-important'),check=qEl('input');
       check.type='checkbox';check.id='questionnaire-important-'+item.id;check.checked=important.has(item.id);
-      check.setAttribute('aria-label','Important to me for question '+item.id);
+      const priorityLabel='Priority issue';
+      qItemControl(check,priorityLabel,item);
       check.setAttribute('aria-describedby','questionnaire-importance-help');
       check.onchange=()=>check.checked?important.add(item.id):important.delete(item.id);
-      label.append(check,'Important to me');row.append(label);
+      label.append(check,priorityLabel);row.append(label);
       if(explainImportance){
         const help=qEl('p','These private marks guide suggestions in this tab.'+
           (this.session.definition.scoring?' They don’t affect your score.':''),'field-help');
@@ -313,7 +394,7 @@ export class QuestionnaireUI{
       };
       this.content.append(qField('Choose a questionnaire',select,'questionnaire-version'));
     }
-    const saveHelp=this.c.guest?'Your work stays in this tab until you reload or close it.':this.c.fileMode
+    const saveHelp=this.c.guest?'Reloading or closing this tab clears your work.':this.c.fileMode
       ?'Save draft or submit to download your workspace. Keep the file private.'
       :'Save a draft or submit to build your private map. You can answer skipped questions later.';
     // The chooser or map dialog has already introduced the selected pilot.
@@ -332,10 +413,21 @@ export class QuestionnaireUI{
       this.write([submit?'submit':'draft',entries],candidate=>{
         if(!candidate.questionnaire)startQuestionnaire(candidate,version);
         (submit?submitQuestionnaire:saveQuestionnaireDraft)(candidate,entries);
-      },()=>{if(submit){this.session.revealOnClose=true;this.navigate('results');}else{this.close();this.c.message(this.c.guest?'Draft kept in this tab. Save to an account before leaving to keep it.':this.c.fileMode?'Draft downloaded. Open the workspace file to resume.':'Questionnaire draft saved.');}});
+      },()=>{
+        if(submit){this.session.revealOnClose=true;this.navigate('results');return;}
+        this.close();
+        if(session.guestEntry){
+          this.c.message();this.start.focus();
+          // A reopened dialog can restore focus without scrolling its opener.
+          this.start.scrollIntoView({block:'nearest'});
+          return;
+        }
+        this.c.message(this.c.guest?'Draft kept in this tab. Save to an account before leaving to keep it.':this.c.fileMode?'Draft downloaded. Open the workspace file to resume.':'Questionnaire draft saved.');
+      });
     };
     const primary=qButton('Submit questionnaire',()=>save(true),'questionnaire-submit');primary.className='primary';
-    this.actions.append(qButton(this.c.guest?'Pause in this tab':'Save draft',()=>save(false),'questionnaire-save-draft'),primary);
+    session.pause=()=>save(false);
+    this.actions.append(qButton(this.c.guest?'Pause in this tab':'Save draft',session.pause,'questionnaire-save-draft'),primary);
   }
   audience(map){
     const space=this.c.account?.community;

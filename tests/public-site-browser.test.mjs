@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import assert from 'node:assert/strict';
 import {alice,memoryStore,seedActor} from './accounts.test.mjs';
 import {dialogueBrowser} from './dialogue-fixture.mjs';
@@ -19,6 +44,10 @@ async function open(actor,width){
   return page;
 }
 async function publicPage(page){
+  const home=page.getByRole('link',{name:'Harmonious home',exact:true});
+  assert.equal(await home.getAttribute('href'),'/');
+  assert.equal((await home.innerText()).trim(),'Harmonious');
+  assert(await home.locator('img').isVisible());
   const license=page.getByRole('link',{name:'Project license',exact:true});
   await license.waitFor();
   assert.equal(await license.getAttribute('href'),'https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md');
@@ -53,6 +82,9 @@ try{
     await page.locator('#home-how').click();
     await page.locator('#home-guide').waitFor();
     await publicPage(page);
+    await page.locator('a.home-brand img').click();
+    await start.waitFor();
+    await page.locator('#home-how').click();
     await back.click();
 
     const register=page.locator('#home-register');
@@ -61,10 +93,16 @@ try{
     assert(await register.evaluate(el=>{
       const signIn=document.getElementById('home-signin');
       const a=signIn.getBoundingClientRect(),b=el.getBoundingClientRect();
-      return b.top>=a.bottom&&b.left<a.right&&b.right>a.left&&
+      const aligned=['#home-how','#home-nav a'].every(selector=>{
+        const link=document.querySelector(selector).getBoundingClientRect();
+        return Math.abs(link.top+link.height/2-(a.top+a.height/2))<=1;
+      });
+      return aligned&&Math.abs(b.left+b.width/2-(a.left+a.width/2))<=1&&
+        b.top>=a.bottom&&b.top-a.bottom<=2&&b.height>=24&&
+        b.bottom<=el.closest('header').getBoundingClientRect().bottom&&
         getComputedStyle(el).textDecorationLine.includes('underline')&&
-        parseFloat(getComputedStyle(el).fontSize)<parseFloat(getComputedStyle(signIn).fontSize);
-    }),'Register is a smaller, underlined action directly below Sign in');
+        parseFloat(getComputedStyle(el).fontSize)<=12;
+    }),'Sign in aligns with both navigation links and Register sits directly below it');
     await register.press('Enter');
     await page.locator('#account-name').waitFor();
     assert.equal(await page.locator('#account-intent-signup').getAttribute('aria-pressed'),'true');
@@ -79,7 +117,8 @@ try{
     assert(await page.locator('#account-name').isHidden());
     assert.equal(await page.locator('#account-email').inputValue(),'');
     await publicPage(page);
-    await back.click();
+    await page.locator('a.home-brand').press('Enter');
+    await start.waitFor();
 
     await page.locator('#home-nav').getByRole('link',{name:'About',exact:true}).click();
     await page.waitForURL(origin+'/about');
@@ -91,6 +130,25 @@ try{
     await page.locator('a.home-brand').click();
     await page.waitForURL(origin+'/');
     await start.waitFor();
+    // After leaving the questionnaire, browser Back should reach the actual
+    // previous page. An extra guest entry must not trap the visitor on Home.
+    const homeState=await page.evaluate(()=>JSON.stringify(history.state));
+    if(width===320){
+      await start.press('Enter');
+      await page.locator('#chooser-guest').press('Enter');
+      await page.goBack();
+      await page.locator('#home-questionnaire:focus').waitFor();
+      await page.goForward();
+      await start.waitFor();
+    }
+    await start.press('Enter');
+    await page.locator('#chooser-guest').press('Enter');
+    await page.locator('#questionnaire-dismiss').click();
+    await page.locator('#home-questionnaire:focus').waitFor();
+    await page.waitForFunction(state=>JSON.stringify(history.state)===state,homeState);
+    await page.goBack();
+    await page.waitForURL(origin+'/about');
+    assert.equal(await page.locator('h1').innerText(),'About Harmonious');
     await page.close();
 
     const member=await open(alice,width);

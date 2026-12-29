@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 /* Guest editing shares Canvas and Outline. Hide account and library actions. */
 body.accounts.guest-mode .topbar {
   display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;
@@ -35,6 +60,65 @@ body.guest-mode .topbar #storage-status {position:absolute;width:1px;height:1px;
   color:var(--accent);font-weight:550;font-size:.92rem;width:fit-content;margin:0;
 }
 .questionnaire-dialog .questionnaire-important input {flex:none;width:1.15rem;height:1.15rem;min-height:0;margin:0;accent-color:var(--accent)}
+/* The guest questionnaire is a separate screen. Keep the map out of sight
+   through the first results, without changing how the editor measures it. */
+.guest-mode:has(.guest-entry[open]) :is(.topbar,#editor-main) {visibility:hidden}
+.questionnaire-dialog.guest-entry::backdrop {background:var(--paper)}
+#questionnaire-dialog.guest-intake {
+  --questionnaire-gutter:max(clamp(.875rem,4vw,1.75rem), (100% - 45rem) / 2);
+  width:100%;height:100dvh;max-width:none;max-height:none;
+  inset:0;margin:0;border:0;border-radius:0;box-shadow:none;overscroll-behavior:contain;
+}
+.guest-intake .questionnaire-content {flex-grow:1}
+.guest-intake .questionnaire-actions {justify-content:space-between}
+.guest-intake .questionnaire-map-name {color:var(--accent)}
+.guest-intake button:not(#questionnaire-jump),#guest-exit-dialog button {border-radius:2rem;padding-inline:1.1em}
+.guest-intake #questionnaire-dismiss {display:flex;align-items:center;gap:.55em;color:var(--accent)}
+.guest-intake #questionnaire-dismiss::before {
+  content:"";width:.48em;height:.48em;flex:none;border:solid currentColor;
+  border-width:0 0 2px 2px;transform:rotate(45deg);
+}
+@container (max-width:28rem) {
+  .guest-intake .questionnaire-header {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:.25rem;padding-block:.5rem;
+  }
+  .guest-intake .questionnaire-header > div {display:contents}
+  .guest-intake .questionnaire-header button {grid-area:1 / 2}
+  .guest-intake .questionnaire-header h2,.guest-intake .questionnaire-progress {grid-column:1 / -1;margin:0}
+  .guest-intake button:not(#questionnaire-jump) {padding-inline:.65em}
+}
+@container (max-width:18rem) {
+  .guest-intake .questionnaire-header {grid-template-columns:minmax(0,1fr)}
+  .guest-intake .questionnaire-header button {grid-area:1 / 1;justify-self:start}
+  .guest-intake .questionnaire-actions button {width:100%}
+}
+#guest-exit-dialog {
+  width:min(26rem,100% - 24px);max-width:none;max-height:calc(100dvh - 24px);
+  border:1px solid var(--line);padding:clamp(1rem,5vw,1.75rem);overflow-wrap:anywhere;
+}
+#guest-exit-dialog h2 {margin:0}
+#guest-exit-dialog p {color:var(--muted);line-height:1.5}
+#guest-exit-dialog button {
+  display:block;width:100%;min-height:44px;margin:.5rem 0 0;white-space:normal;overflow-wrap:anywhere;
+  font-size:.9375rem;
+}
+#guest-exit-dialog button:last-child {color:#8a302b;border-color:transparent;background:none}
+#guest-exit-dialog button:last-child:hover {background:#fff0eb}
+/* Let the pause screen scroll independently. Restoring Home's scroll position
+   after Back would otherwise hide the focused Resume button at large sizes. */
+html:has(.guest-mode .questionnaire-draft-home #map-questionnaire) {overflow:hidden}
+body.guest-mode:has(.questionnaire-draft-home #map-questionnaire) {height:100dvh;min-height:0;overflow-y:auto}
+.guest-mode:has(.questionnaire-draft-home #map-questionnaire) :is(.presentation-switch,.workspace-header) {display:none}
+.guest-mode .questionnaire-draft-home:has(#map-questionnaire) {
+  width:min(30rem,100% - 24px);margin:clamp(1rem,10dvh,6rem) auto;
+  padding:clamp(12px,4vw,2rem);border:1px solid var(--line);border-radius:var(--radius);
+  background:var(--surface);text-align:center;overflow-wrap:anywhere;
+}
+.guest-mode .questionnaire-draft-home:has(#map-questionnaire) h2 {margin-top:0;font-size:clamp(1.1rem,7vw,1.55rem)}
+.questionnaire-draft-home #map-questionnaire {
+  width:auto;max-width:100%;margin:0;min-height:44px;white-space:normal;
+  font-size:1rem;border-radius:24px;padding:.6em min(4vw,1.25em);
+}
 @media(max-width:780px){
   body.accounts.guest-mode .topbar {padding:10px 12px;gap:6px}
   #guest-tools {width:100%;gap:5px}

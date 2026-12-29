@@ -123,11 +123,14 @@ Use fictional details in the development build. The **public site** includes Hom
 ### Guest walkthrough
 
 - [ ] Play **See an example** from How it works and from the chooser. Pause and step through the bus example. Check reduced motion and keyboard focus after closing it.
-- [ ] Choose **Try without an account**. Pause in this tab, resume, rate questions 4, 5, 6 and 9, and mark one important. Submit. Find your point, its calculation and a suggested question. Can you tell which people are fictional?
-- [ ] Change the importance mark alone. Compare suggestions and verify that the score stays the same. Add a skipped answer. Edit a map idea and a Philosophy answer.
+- [ ] Choose **Try without an account**. Can you see the first question and tell what happens if you reload? Before answering, try **Back to home**, Escape and browser Back on separate visits. Each should return focus to **Get started** without showing an empty map.
+- [ ] Mark only **Priority issue** and press Escape. Press Escape again to keep answering. Add a fictional note and a rating. Use browser Back and choose **Pause in this tab**. At large text sizes, can you find **Resume questionnaire** and get all three entries back?
+- [ ] Leave the resumed draft with **Discard and go home**. Start again and check that the previous entries are gone. Repeat with **Local participation** and confirm that the results have no Compass score.
+- [ ] In the worldview questionnaire, rate questions 4, 5, 6 and 9, and select **Priority issue** for one of them. Submit. Find your point, its calculation and a suggested question. Can you tell which people are fictional? Check that both **View my map** and closing results open the completed map.
+- [ ] Change only the **Priority issue** checkbox. Compare suggestions and verify that the score stays the same. Add a skipped answer. Edit a map idea and a Philosophy answer.
 - [ ] Collapse a branch and **Export outline**. Check the branch still appears. Check that notes and sources are excluded until selected. Try **Download text** and **Print or save PDF**. Where will those files remain?
 - [ ] Choose **Save to account**, then go back. Are the edits still there? In a separate attempt, verify an approved test account, confirm the destination and save. Check the new private copy after reload and confirm that a second member cannot see it.
-- [ ] With accessible shared test maps, open a suggested idea. Withdraw that map or block access and check that the suggestion and source disappear. A private importance mark should disappear on reload.
+- [ ] With accessible shared test maps, open a suggested idea. Withdraw that map or block access and check that the suggestion and source disappear. A private priority mark should disappear on reload.
 - [ ] In a fresh guest visit, cancel and then confirm **Clear & exit**. Check Back and reload for any trace of the map.
 
 ## Phase 3C · Questionnaire onboarding (development branch)

@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {mkdir} from 'node:fs/promises';
@@ -334,12 +359,29 @@ try{
  const originalMaps=await ownedMaps(existing);
  for(const choice of ['questionnaire','blank']){
   const starter=await makePage(390),email=choice+'@example.test';
-  await starter.goto(origin);await chooseFromHome(starter,choice);
+  await starter.goto(origin);
+  if(choice==='questionnaire'){
+   // Discarding a temporary draft must leave a clean start for registration
+   // in this same tab, with no request to keep the guest map.
+   await starter.locator('#home-questionnaire').click();
+   await starter.locator('#chooser-guest').click();
+   await starter.locator('#questionnaire-rating-1').selectOption('5');
+   await starter.locator('#questionnaire-important-1').check();
+   await starter.locator('#questionnaire-save-draft').click();
+   await starter.locator('#map-questionnaire').click();
+   await starter.locator('#questionnaire-dismiss').click();
+   await starter.locator('#guest-exit-dialog').getByRole('button',{name:'Discard and go home',exact:true}).click();
+   await starter.locator('#home-questionnaire:focus').waitFor();
+  }
+  await chooseFromHome(starter,choice);
   assert.equal(await starter.locator('#account-intent-signup').getAttribute('aria-pressed'),'true');
   await starter.locator('#account-name').fill('Starter');await send(starter,email);await verify(starter);
   await starter.locator('#editor-main').waitFor();
   if(choice==='questionnaire'){
    await pilotDialog(starter).waitFor();
+   assert.equal(await starter.locator('#questionnaire-rating-1').inputValue(),'');
+   assert.equal(await starter.locator('#questionnaire-important-1').isChecked(),false);
+   assert.equal(await starter.locator('#guest-tools,#guest-confirm').count(),0);
    await starter.locator('#questionnaire-dialog').getByRole('button',{name:'Close',exact:true}).click();
   }
   assert.equal(await starter.locator('#questionnaire-dialog').isVisible(),false);
@@ -408,7 +450,9 @@ try{
  const reader=await makePage(390);
  await reader.goto(origin+'/#'+new URLSearchParams({source:map.id,node:node.id,layout:'outline'}));await ready(reader);
  assert.equal(await reader.getByText(node.title,{exact:true}).count(),0);
- await reader.locator('#home-back').click();await chooseFromHome(reader,'blank');
+ await reader.locator('#home-back').click();await reader.locator('#home-questionnaire').click();
+ assert.equal(await reader.locator('#chooser-guest,#chooser-guest-blank').count(),0,'Guest entry must preserve a shared link destination');
+ await reader.locator('#chooser-scratch summary').click();await reader.locator('#chooser-blank').click();
  await reader.locator('#account-intent-signin').click();
  await send(reader,pending.email);await verify(reader);
  await reader.locator('#outline-source').waitFor();

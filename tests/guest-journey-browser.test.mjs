@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {clientAssets} from '../scripts/client-assets.mjs';
@@ -100,16 +125,24 @@ async function journey(width){
   await click('home-questionnaire');
   await byId('chooser-version').selectOption(LOCAL_VERSION);
   await click('chooser-guest');
+  assert.equal(await byId('questionnaire-heading').innerText(),'Local participation');
+  assert.equal(await byId('questionnaire-dismiss').innerText(),'Back to home');
+  assert(await byId('editor-main').isHidden());
   await byId('questionnaire-rating-4').selectOption('1');
   await byId('questionnaire-important-4').check();
   await click('questionnaire-save-draft');
+  await page.locator('#map-questionnaire:focus').waitFor();
+  assert(await page.locator('.presentation-switch').isHidden());
   await click('map-questionnaire');
+  assert.equal(await byId('questionnaire-heading').innerText(),'Local participation');
   assert.equal(await byId('questionnaire-rating-4').inputValue(),'1');
   assert(await byId('questionnaire-important-4').isChecked());
   await click('questionnaire-submit');
   await byId('questionnaire-view-map').waitFor();
+  assert(await byId('editor-main').isHidden());
   assert.equal(await page.locator('#questionnaire-dialog .compass-point').count(),0);
   await click('questionnaire-view-map');
+  await byId('editor-main').waitFor();
   await checkLocal(2);
   page.once('dialog',dialog=>dialog.dismiss());
   await click('guest-clear');
@@ -121,8 +154,10 @@ async function journey(width){
   await click('home-questionnaire');
   await click('chooser-guest');
   assert.equal(await byId('questionnaire-rating-4').inputValue(),'');
-  assert(!(await byId('questionnaire-important-4').isChecked()));
-  await byId('questionnaire-important-4').check();
+  const priority=page.getByRole('checkbox',{name:'Priority issue for question 4 · Transformative Action',exact:true});
+  assert.equal(await priority.evaluate(check=>check.labels[0].innerText.trim()),'Priority issue');
+  assert(!(await priority.isChecked()));
+  await priority.check();
   for(const [id,rating] of [[4,5],[5,2],[6,4],[9,3]])await byId('questionnaire-rating-'+id).selectOption(String(rating));
   await page.locator('fieldset').filter({has:byId('questionnaire-rating-4')}).locator('summary').click();
   await byId('questionnaire-note-4').fill(note);

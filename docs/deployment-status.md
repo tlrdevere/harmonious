@@ -2,11 +2,27 @@
 
 Updated December 18, 2026 (America/New_York).
 
+## Worker 76 live for testing
+
+On December 18 the [owner deployment](https://github.com/tlrdevere/harmonious/actions/runs/50383019414) released [`8c260cc`](https://github.com/tlrdevere/harmonious/commit/8c260ccd7bda853b3eaeb8898be53b85f18478aa) from `main` to [projectharmonious.app](https://projectharmonious.app). Visitors can now [try a temporary map](guest-mapping-proposal.md), export an outline and confirm a private copy after signing in. Guests see fictional examples. Member sharing permissions are unchanged.
+
+| Release record | Verified value |
+| --- | --- |
+| Worker version | `31fee724-d9c4-4405-8406-99dec7babbbe` |
+| Deployment | `8c0c541b-36b0-4b4b-80a4-12da02bcd8af` |
+| Live primary SHA-256 | `aefc25383d9e42664593ee8b6921ec76044a8d8c2af4a6cd6b0886a286fd6855` |
+| Tested strict fallback SHA-256 | `4613d0e8cade19b2851e9c453f4833cc2f39f24374ebb366582812294c430936` |
+| Database | [40 verified migrations](post-roadmap/migration-review.md#hosted-verification), unchanged |
+
+**Checks.** All 174 local checks and six preview layouts passed, as did [Preview #9](https://github.com/tlrdevere/harmonious/actions/runs/50379536797) and [owner check #10](https://github.com/tlrdevere/harmonious/actions/runs/50379805580). Cloudflare confirmed the latest upload served 100% of traffic before and after the independent module read. The bytes, annotations, runtime, origin, binding names and types, and administrator IDs matched. Independent signed-out checks passed and 11 public paths matched the tested files.
+
+**Next.** Signed-in live behavior remains untested. Use an approved test account and fictional answers for the [first-visit walkthrough](user-testing-checklist.md#public-site-and-workspace--first-visit).
+
 ## December 18 · First-visit release checks
 
 Two runs stopped independently on `ea88305`. [Deploy beta #9](https://github.com/tlrdevere/harmonious/actions/runs/50378517006) could not check out the repository after connection failures and HTTP 503 from GitHub. Promotion never ran. [Preview #8](https://github.com/tlrdevere/harmonious/actions/runs/50376917303) stopped at check 131 of 174, waiting for Safety to reopen at line 63 of the community safety walkthrough. A read-only check confirmed Worker 75 still served all traffic.
 
-Delaying the cancelled dialog's close event reproduced the timeout at that line. The test now waits for the previous dialog to leave the page before reopening Safety. The full safety walkthrough passed with normal timing and with 0 and 600 ms of injected delay. The release still needs a successful Preview and a fresh owner check on the corrected revision before deployment. The test change leaves the application, database and workflows unchanged.
+Delaying the cancelled dialog's close event reproduced the timeout at that line. The test now waits for the previous dialog to leave the page before reopening Safety. The full safety walkthrough passed with normal timing and with 0 and 600 ms of injected delay. The correction at `8c260cc` left the application, database and workflows unchanged.
 
 ## Worker 75 live for testing
 

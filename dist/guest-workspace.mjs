@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import {createOwnedMap} from './adoption.mjs';
 import {validateWorkspace} from './workspace.mjs';
 import {createGuestTransfer} from './guest-transfer.mjs';
@@ -31,13 +56,15 @@ export class GuestWorkspace{
       comparisonThreads:[],argumentNodes:[],argumentEdges:[],discussions:[],definitions:[]};
     const map=createOwnedMap(workspace,{name:'My worldview',personName:'Guest'});
     map.visibility='private';
+    this.fromQuestionnaire=!!version;
+    this.previousWorkspace=this.c.workspace;
     this.mapId=map.id;
     this.workspace=validateWorkspace(workspace);
-    this.resume();
+    this.resume(!!version);
     if(version)this.c.questionnaire.open(map.id,null,false,null,version);
     else byId('map-heading').focus();
   }
-  resume(){
+  resume(openingQuestionnaire=false){
     const {a,c}=this;
     if(a.actor||a.verifying||a.community||a.facilitator?.context)return;
     a.pendingGuest=null;
@@ -52,7 +79,40 @@ export class GuestWorkspace{
     c.ready=true;c.mode='individual';c.activeMapId=this.mapId;
     c.updateNavigation();c.loadMap(this.mapId);
     c.message();c.status();c.presentation.refresh();
-    byId('guest-save').focus({preventScroll:true});
+    if(!openingQuestionnaire)byId('guest-save').focus({preventScroll:true});
+  }
+  // Only the questionnaire entered from Home gets a Back step. Never put the
+  // map ID, form values or an account destination in the URL or history state.
+  watchBack(dismiss){
+    const url=location.href;
+    const enter=()=>history.pushState({guestQuestionnaire:true},'');
+    const back=()=>{
+      if(location.href!==url||history.state?.guestQuestionnaire)return;
+      dismiss();
+      // A visitor who chose to stay must be able to use Back again.
+      if(this.c.guest===this)enter();
+    };
+    // Forward can revisit a marker after its form was discarded. Reuse it
+    // so that the next Back from Home still reaches the preceding page.
+    if(!history.state?.guestQuestionnaire)enter();
+    window.addEventListener('popstate',back);
+    return ()=>{
+      window.removeEventListener('popstate',back);
+      if(location.href===url&&history.state?.guestQuestionnaire)history.back();
+    };
+  }
+  returnHome(){
+    const {a,c}=this;
+    if(c.guest!==this||a.actor)return;
+    c.ready=false;c.workspaceDirty=false;c.activeMapId=null;
+    c.editor.discardDraft();c.baseline='';c.mode='library';
+    c.workspace=this.previousWorkspace;c.guest=null;this.workspace=null;
+    c.questionnaire.priorities.clear();
+    this.bar.remove();c.message();
+    document.body.classList.remove('guest-mode');
+    document.body.classList.add('account-locked');
+    a.home.show('intro');
+    byId('home-questionnaire').focus();
   }
   // Local questionnaire commits use the same validated editing operations.
   // Never pass the candidate to the account save queue.
