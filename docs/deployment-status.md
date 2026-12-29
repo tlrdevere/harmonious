@@ -2,6 +2,26 @@
 
 Updated December 29, 2026 (America/New_York).
 
+## Worker 78 live for testing
+
+On December 29 the [owner deployment](https://github.com/tlrdevere/harmonious/actions/runs/52599422426) released [`a1d5014`](https://github.com/tlrdevere/harmonious/commit/a1d501466c63a1d69de217bcd272c81150bee4ee) from `main` to [projectharmonious.app](https://projectharmonious.app/). This release came from `feature/first-conversations`. Members can revisit **People to think with**, **Request a source** or **Ask about two views**. Guests and members can export and reopen map files with system question IDs and their own nodes.
+
+| Release record | Verified value |
+| --- | --- |
+| Worker version | `fb247884-b75a-448e-998d-1fc6034dacdd` |
+| Deployment | `7f83f055-6496-4a81-8db5-d74a4380c2a1` |
+| Live primary SHA-256 | `4d850e4b1c3014294cd143876f3674ea05e55e50f259f8fd5358a13fe0e7a8fb` |
+| Tested strict fallback SHA-256 | `1eb3048861344cc81971c9b53bf75c9c439265581f40ead0a6355f151483c630` |
+| Database | [40 verified migrations](post-roadmap/migration-review.md#hosted-verification), unchanged |
+
+**Release checks.** All 179 local checks and six sample layouts passed on `74706fb`. [Preview #12](https://github.com/tlrdevere/harmonious/actions/runs/52592864407) stopped at the Safety keyboard test. Delaying the resize callback locally showed the enlarged header briefly covering the focused Back button. The test now waits for the header to unpin before pressing Tab. It passed locally with normal and delayed resizing. Both Worker files were byte-for-byte identical to the tested pair.
+
+[Preview #13](https://github.com/tlrdevere/harmonious/actions/runs/52595856719), [owner check #15](https://github.com/tlrdevere/harmonious/actions/runs/52596495583) and deployment #16 passed the full suite on `a1d5014`. The owner check confirmed the runtime, bindings and moderator. Deployment checked public assets, sign-in configuration and access controls. Independent Cloudflare reads before and after the walkthrough confirmed the tested bytes and revision on the latest version with 100% of traffic.
+
+**Signed-out verification.** Public routing, both www redirects and anonymous workspace denial passed. The first independent walkthrough stopped when three files differed from the build immediately after deployment. Fresh requests matched. A repeat at 390 and 1,366 px verified the guest questionnaire, pause and resume, results, export and import. A second round trip preserved four ratings, question IDs, an independent idea and its connection. All 122 assets requested by the walkthrough matched. A separate pass matched all 126 public paths.
+
+**Next.** [Try the four features together](user-testing-checklist.md#first-conversations-and-map-files). The two-account exchange used local fixtures. Live sign-in, replies and a physical phone remain for owner review.
+
 ## Worker 77 live for testing
 
 On December 29 the [owner deployment](https://github.com/tlrdevere/harmonious/actions/runs/52572735928) released [`d5d2293`](https://github.com/tlrdevere/harmonious/commit/d5d2293d435712c798b06586474a8553d5c8298d) from `main` to [projectharmonious.app](https://projectharmonious.app/). The release came from `feature/guest-entry-cpal` after the CPAL update. The public header links home and places a smaller **Register** under **Sign in**. Guests can take the full-screen questionnaire, mark a **Priority issue**, pause in the current tab and see their results before opening the map.

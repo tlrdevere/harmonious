@@ -2,15 +2,15 @@
 
 ## Live testing priority
 
-**Live testing, December 29, 2026.** [Worker 77](deployment-status.md#worker-77-live-for-testing) is live on [projectharmonious.app](https://projectharmonious.app) for testing. Continue feature development and small, tested deployments. Marketing has not started. The live site already allows public signup, so preserve privacy, ownership and authorization on every release.
+**Live testing, December 29, 2026.** [Worker 78](deployment-status.md#worker-78-live-for-testing) is live on [projectharmonious.app](https://projectharmonious.app) for testing. Continue feature development and small, tested deployments. Marketing has not started. The live site already allows public signup, so preserve privacy, ownership and authorization on every release.
 
 1. Check sign-in, a private edit, reload and access with approved test accounts. The deployment verified signed-out access. The beta database is verified through migration 40.
 2. Review the [first visit](#public-site-and-first-visit) on the live beta. Try the new guest entry, public header and **Priority issue** on a real phone. Keep the Status Quo experiment separate.
 3. Follow the [testing release sequence](post-roadmap-readiness.md#release-sequence) for each change. Revisit backups, wider monitoring, device coverage and launch policies during development, well before marketing or general use.
 
-## First conversations and map files · Local review
+## First conversations and map files · Live testing
 
-The `feature/first-conversations` branch starts from the Worker 77 handoff. No migration, new sharing permission or provider setting is needed. [Try the four features together](user-testing-checklist.md#first-conversations-and-map-files).
+**Live · [`a1d5014`](deployment-status.md#worker-78-live-for-testing).** The release from `feature/first-conversations` needed no migration, new sharing permission or provider setting. [Try the four features together](user-testing-checklist.md#first-conversations-and-map-files). The guest file walkthrough passed at phone and desktop widths. Review the signed-in flow with a second tester and confirm each feature on the product board as you go.
 
 - From **People to think with**, open a particular idea. Check the two answers and suggested question against your expectations. Guests still see fictional examples. Only signed-in members with a submitted personal map can revisit recommendations in the Library.
 - On a shared node choose **Request a source** or **Ask about two views**. The second choice lets you pick another node from that person's map. A comparison with a private map stays private. Shared conversations use the existing inquiry and Activity tools.
