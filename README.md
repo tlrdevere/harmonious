@@ -78,4 +78,4 @@ The original framework text is preserved as the conceptual record. Map Library i
 
 ## License
 
-Documentation and framework materials use CC BY 4.0; source code uses the repository's MIT terms. See [LICENSE.md](LICENSE.md).
+New Harmonious code and changes use [CPAL 1.0](LICENSES/CPAL-1.0.txt). Earlier MIT releases retain their [MIT terms](LICENSES/MIT.txt). Documentation and framework materials use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [LICENSE.md](LICENSE.md) for the transition and the required [attribution](LICENSE.md#exhibit-b).

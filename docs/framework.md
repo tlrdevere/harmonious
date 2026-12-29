@@ -408,7 +408,7 @@ The framework should not be used to manufacture false consensus, manipulate part
 Unless otherwise noted:
 
 - **Documentation, process materials, templates, diagrams, examples, and conceptual framework text** are licensed under the **Creative Commons Attribution 4.0 International License (CC BY 4.0)**.
-- **Source code**, if and when added, is intended to be licensed under the **MIT License** unless a different code license is specified in the relevant file or directory.
+- **New Harmonious source code and changes** use the [Common Public Attribution License 1.0](../LICENSES/CPAL-1.0.txt). Code previously released under MIT remains available under its [original MIT terms](../LICENSES/MIT.txt).
 
 See [LICENSE.md](../LICENSE.md) for details.
 
