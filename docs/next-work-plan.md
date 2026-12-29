@@ -8,6 +8,16 @@
 2. Review the [first visit](#public-site-and-first-visit) on the live beta. Try the new guest entry, public header and **Priority issue** on a real phone. Keep the Status Quo experiment separate.
 3. Follow the [testing release sequence](post-roadmap-readiness.md#release-sequence) for each change. Revisit backups, wider monitoring, device coverage and launch policies during development, well before marketing or general use.
 
+## First conversations and map files · Local review
+
+The `feature/first-conversations` branch starts from the Worker 77 handoff. No migration, new sharing permission or provider setting is needed. [Try the four features together](user-testing-checklist.md#first-conversations-and-map-files).
+
+- From **People to think with**, open a particular idea. Check the two answers and suggested question against your expectations. Guests still see fictional examples. Only signed-in members with a submitted personal map can revisit recommendations in the Library.
+- On a shared node choose **Request a source** or **Ask about two views**. The second choice lets you pick another node from that person's map. A comparison with a private map stays private. Shared conversations use the existing inquiry and Activity tools.
+- To come back without registering, use **Export → Export map file** and reopen it from **Get started → Import map file**. To save a separate private copy while signed in, go to **My maps → Import map file**.
+
+**Review decisions.** Try asking about the relationship between two ideas before settling on wording. Decide whether to allow standalone comments, remember priority issues across sessions, or extend the shortcuts to Philosophy. The current design keeps comments attached to a request and priorities in the current tab. The public launch checklist remains separate.
+
 ## Public site and first visit
 
 **Live · [`d5d2293`](deployment-status.md#worker-77-live-for-testing).** The guest questionnaire fills the screen. Leaving before answering returns to **Get started**. After a rating, a note or a priority mark, the visitor can keep answering, pause in this tab or discard the draft. Submitting shows results before the map. The release also includes the smaller **Register** link, aligned **Sign in**, public logo and title links, and **Priority issue**. The logo destination inside the workspace remains open.

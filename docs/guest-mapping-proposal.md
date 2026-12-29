@@ -20,6 +20,14 @@ Guests see three **fictional examples**. Signed-in members see only currently ac
 
 The [suggestions](../dist/people-to-think-with.mjs) compare ratings on the same statement. Select **Priority issue** to see differences on that statement first. The mark lasts only in this tab and never changes the score. Opposing ratings rank above smaller differences at the same priority. Suggest up to three distinct people and vary the distance on the Compass within a priority group where possible. A missing point has no assumed position. Each suggestion shows the actual difference and a possible question. A difference in ratings alone tells us little about a person's reasons.
 
+## Local additions for review
+
+**Portable map files.** Choose **Export** on a guest map, then **Export map file**. The text and PDF options remain available for reading. The editable JSON file always includes current notes and sources. Anyone who has it can read it. To reopen without an account, use **Get started → Import map file**. In **My maps**, export one personal map or preview a file before saving a new private copy. An imported copy has fresh identifiers and no sharing, conversations, priority marks or account details.
+
+The [file format](../dist/map-file.mjs) has its own version. An answer keeps its questionnaire version and question ID. A floating node has no question ID and retains its position in the hierarchy. File-local IDs preserve parents and connections. A draft keeps answers separate from submitted ideas. The importer validates the map before opening it and recomputes scores from the ratings. Files are limited to 2 MB, 2,000 nodes and 2,000 connections. Account saves also obey the existing batch limit. Unsupported questionnaire versions and maps with ideas whose attribution would be lost cannot be transferred in this format.
+
+**On returning.** In the personal Map Library, open **People to think with**. Choose a submitted map and review up to three people with different ratings, one suggested question per person. Refresh or return to check current access. Activity remains the place to look for replies. Follow the [two-person walkthrough](user-testing-checklist.md#first-conversations-and-map-files) to try the new questions on a shared node.
+
 ## What to learn
 
 Use the [first-visit checklist](user-testing-checklist.md#public-site-and-workspace--first-visit). Check whether people understand what they can keep, why each person was suggested, and what they would ask. Revisit the default questionnaire and the value of private priority marks after testing.

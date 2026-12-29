@@ -1,4 +1,30 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import {PILOT_VERSION,offeredQuestionnaires,findQuestionnaire,questionnaireOffered,questionnaireTitle} from './questionnaire-catalog.mjs';
+import {openMapImport,offerMapFile} from './map-file-ui.mjs';
 import {canStartQuestionnaire} from './questionnaire-model.mjs';
 import {presentationRoute} from './presentation-route.mjs';
 import {interactionReferenceChoices} from './interaction-grammar.mjs';
@@ -259,6 +285,12 @@ export class LibraryUI{
     const c=this.c,place=this.sourceOrigin;
     if(!place)return this.open('maps',{home:true});
     if(place.kind==='library'){
+      // A feed entry remembers only which of my maps I chose. Reopening
+      // checks the current account projection before showing any cards.
+      if(place.feedMap){
+        if(this.restoreLibrary(place))c.questionnaire.feed?.open(place.feedMap);
+        return;
+      }
       const id=c.participation.mapId;
       const ok=!c.account||await c.account.refreshForNavigation();
       if(c.mode!=='discover'||place!==this.sourceOrigin||id!==c.participation.mapId)return;
@@ -375,8 +407,14 @@ export class LibraryUI{
         },'text-button','results:'+map.id));
         if(map.visibility==='shared')card.append(libEl('p','Making this private ends access for members. They keep independent copies.','community-withdrawal'));
         if(!draft)actions.append(communityShareAction(c.account,map));
-      }else if(c.account&&!c.account.facilitator?.context&&map.ownerId===c.account.actor?.id)
+      }else if(c.account&&!c.account.facilitator?.context&&map.ownerId===c.account.actor?.id){
+        if(map.mapType==='personal')actions.append(libButton('Export map file',()=>{
+          const current=c.workspace.maps.find(m=>m.id===map.id);
+          if(current&&!c.account.community&&!c.account.facilitator?.context)
+            offerMapFile(current,c.account.actor?.id);
+        },'text-button','export:'+map.id));
         actions.append(libButton('Delete map',()=>c.account.confirmMapDeletion(map.id),'text-button danger','delete:'+map.id));
+      }
     }
     card.append(badge,actions);
     return card;
@@ -501,8 +539,12 @@ export class LibraryUI{
     if(!this.browsing){
       if(suggest)actions.append(this.questionnaireButton,this.blankButton);
       if(!suggest||!this.home)actions.append(this.createMapButton);
+      if(owned&&!this.home&&this.c.account?.actor&&!this.c.account.facilitator?.context&&!this.c.account.community)
+        actions.append(libButton('Import map file',()=>openMapImport(this.c.account),'','import-map'));
       if(!this.home&&!owned)actions.append(this.createComparisonButton);
       if(owned&&(!this.home||suggest))actions.append(this.exploreButton);
+      const feed=this.c.questionnaire?.feed;
+      if(owned&&feed?.actor()&&owned.some(map=>feed.usable(map)))actions.append(feed.trigger);
     }
     if(this.home){this.renderHome(host,owned,suggest);return;}
     if(this.browsing){this.renderDiscovery(host);return;}
@@ -876,7 +918,7 @@ export class LibraryUI{
     if(!this.c.showMode('discover')){p.mapId=previous;return false;}
     this.sourceOrigin=citation?null:from?.kind==='discover'?from.from:from;
     const label={library:'Explore maps',individual:'my map',compare:'comparison',argument:'Argument',pods:'pod',activity:'Activity'};
-    this.backSource.textContent='← Back to '+(label[this.sourceOrigin?.kind]||'Map Library');
+    this.backSource.textContent='← Back to '+(this.sourceOrigin?.feedMap?'People to think with':label[this.sourceOrigin?.kind]||'Map Library');
     this.backSource.hidden=!!citation;
     this.citationAlert.hidden=true;
     this.backToConversation.hidden=!citation;
@@ -940,7 +982,7 @@ export class LibraryUI{
     if(location.href!==url||d.host.hidden)return;
     this.openSource(mapId,nodeId,{citation,origin});
   }
-  async compareWithMine(id){
+  async compareWithMine(id,request=null){
     const c=this.c,origin=this.captureLocation(),url=location.href;
     const ok=!c.account||await c.account.refreshForNavigation();
     if(c.mode!==origin.kind||location.href!==url)return;
@@ -949,6 +991,12 @@ export class LibraryUI{
     if(origin.kind==='discover'&&(c.participation.mapId!==id||origin.node!==c.participation.nodeId))return;
     if(!ok){this.navigationError();return;}
     const map=c.workspace.maps.find(m=>m.id===id&&this.eligibleMap(m));
+    if(request){
+      if(origin.id!==request.mapId||origin.node!==request.nodeId||!c.discussion.interactions.requestAvailable(request)){
+        c.message('This view changed or is no longer shared. Review it before starting a question.');return;
+      }
+      origin.request=request;
+    }
     if(map&&map.ownerId===this.comparisonActor())return this.createComparison(id,null,null,c.account?.community?origin:null);
     if(!map||map.visibility!=='shared'){
       if(origin.kind==='library')this.restoreLibrary(origin);
@@ -1045,6 +1093,12 @@ export class LibraryUI{
       libUI('comparison-map-help').textContent+=owners?' Both maps are yours. Only you can read this comparison.':
         privateMap?' Only you can read this comparison now. Sharing your map later may let the other owner read earlier messages.':
         ' Only the two map owners can read this conversation.';
+    }
+    if(this.setupOrigin?.request){
+      const prompt=this.setupOrigin.request.kind==='source'?'Request a source':'Ask about two views';
+      const help=libUI('comparison-map-help');
+      const guidance=maps.a?.visibility==='private'?' You can save a question for yourself. To send one, choose a shared map or review sharing in Map settings.':'';
+      help.textContent=prompt+' · '+help.textContent+guidance+' Opening or creating a comparison sends no question.';
     }
   }
   openRoute(){

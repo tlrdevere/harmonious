@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import {INQUIRY_CAPABILITY} from '../dist/account-model.mjs';
 import {requireInquirySupport} from './inquiry-compatibility.mjs';
 import {PILOT_VERSION,QUESTIONNAIRE_CATALOG_CAPABILITY} from '../dist/questionnaire-catalog.mjs';
@@ -116,11 +141,28 @@ export async function accountWorkspace(store,actor,capabilities={}){
   }
   throw new AccountError('Your account is being opened in another session. Please try again.',409);
 }
-export async function saveAccountChanges(store,actorId,changes,capabilities={}){
+// A direct question is composed against two visible maps. Check the same
+// pair on every optimistic retry, including after an unrelated write. This
+// check can only narrow access. Ordinary ownership and block rules still apply.
+function checkReviewedPair(workspace,changes,reviewedPair){
+  const discussion=changes.length===1&&changes[0]?.kind==='discussion'&&changes[0].value;
+  const thread=discussion&&workspace.comparisonThreads.find(t=>t.id===discussion.comparisonId);
+  const matches=thread&&Array.isArray(reviewedPair)&&reviewedPair.length===2&&
+    [thread.aMapId,thread.bMapId].every((id,i)=>{
+      const current=workspace.maps.find(m=>m.id===id&&!m.unavailable&&!m.deletedAt);
+      const expected=reviewedPair[i];
+      return current&&expected?.id===id&&expected.visibility===current.visibility&&expected.revision===current.revision;
+    });
+  if(!matches)throw new AccountError('The maps or their audience changed. Review the comparison before saving. Your draft is still here.',409);
+}
+export async function saveAccountChanges(store,actorId,changes,capabilities={},reviewedPair){
   if(!Array.isArray(changes)||changes.length>500)throw new AccountError('Choose between 1 and 500 changes.');
   for(const change of changes)if(change?.kind==='discussion'&&isAdoptionReceipt(change.value)&&change.id!==await adoptionFulfillmentId(change.value.target?.entryId,actorId))throw new AccountError('Invalid adoption fulfillment identity.');
   for(let attempt=0;attempt<4;attempt++){
-    const snapshot=await accountSnapshot(store,actorId,changes);requireCompatibleWorkspace(projectAccountWorkspace(snapshot,actorId).workspace,capabilities,changes);
+    const snapshot=await accountSnapshot(store,actorId,changes);
+    const {workspace}=projectAccountWorkspace(snapshot,actorId);
+    requireCompatibleWorkspace(workspace,capabilities,changes);
+    if(reviewedPair!==undefined)checkReviewedPair(workspace,changes,reviewedPair);
     checkBlockChanges(snapshot,actorId,changes);
     // A lost response may be retried with the exact staged batch. Acknowledging
     // it is safe only while every submitted value still equals its saved row.
@@ -259,7 +301,7 @@ export async function handleAccountAPI(request,env,dependencies={}){
       return accountResponse(data,200,cookies);
     }
     if(path==='/api/comparisons'&&request.method==='POST')return accountResponse(await startAccountComparison(store,session.actor.id,await accountBody(request,4096),capabilities),200,cookies);
-    if(path==='/api/workspace'&&request.method==='PUT'){const input=await accountBody(request);return accountResponse(await saveAccountChanges(store,session.actor.id,input.changes,capabilities),200,cookies);}
+    if(path==='/api/workspace'&&request.method==='PUT'){const input=await accountBody(request);return accountResponse(await saveAccountChanges(store,session.actor.id,input.changes,capabilities,input.reviewedPair),200,cookies);}
     throw new AccountError('Not found.',404);
   }catch(error){
     const data={error:error instanceof AccountError?error.message:'The service is temporarily unavailable. Your unsaved work is still on this page.'};

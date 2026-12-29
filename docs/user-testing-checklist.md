@@ -133,6 +133,16 @@ Use fictional details in the development build. The **public site** includes Hom
 - [ ] With accessible shared test maps, open a suggested idea. Withdraw that map or block access and check that the suggestion and source disappear. A private priority mark should disappear on reload.
 - [ ] In a fresh guest visit, cancel and then confirm **Clear & exit**. Check Back and reload for any trace of the map.
 
+## First conversations and map files
+
+Use disposable accounts and fictional answers in a development build. For an example, have two testers rate questions 4, 5, 6 and 9 in the U.S. questionnaire. Disagree on whether to use local taxes to make city buses free. Keep the first map private at first.
+
+- [ ] From Map Library or My maps, open **People to think with**. If no one has shared a compatible map yet, is the next step clear? Have the second tester share their example, then refresh. Check the selected map, the ratings, and the suggested question. Opening the idea should only take you to that statement.
+- [ ] Select **Request a source** and choose your map. Can you predict who can read the exchange? Cancel. Check that the first map is still private. Have both testers deliberately share their fictional examples before sending a request. Try asking which cities saw higher ridership. Answer from Activity and find the reply after a reload.
+- [ ] Try **Ask about two views**. Pick another statement on that same person's map. Can you see both views before sending? Does the question give the author room to explain? Switch between Outline and Canvas and return to the referenced statement. Withdraw access while a draft is open and check that nothing is sent.
+- [ ] For a guest map, add “I need a route that runs after my shift” as a reason under the bus-fares statement. Choose **Export → Export map file**. Check you understand what is included even when notes are off for the outline. From another tab, choose **Get started → Import map file**. Cancel once, then reopen. Compare the rating, Compass result, added idea and connection in both presentations.
+- [ ] In **My maps**, import the same file. Inspect the preview and confirm a new private copy. The original should be unchanged. Verify that the second account cannot read the copy. Try a file with a missing link and verify that no map appears.
+
 ## Phase 3C · Questionnaire onboarding (development branch)
 
 - [ ] On a phone, open **Get started**. Read the example before signing in. Close the example and check that **Start from scratch** remains available in the dialog. On desktop, use Tab, Enter and Escape.

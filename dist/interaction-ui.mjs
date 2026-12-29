@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import {showUnderstandingReview} from './inquiry-review.mjs';
 import {isUnderstandingCheck,interactionActions,interactionOptions,optionsForClassification,interactionMode,interactionLabel,interactionReferenceChoices,canReplyArgument} from './interaction-grammar.mjs';
 import {makeDiscussion,discussionSource,discussionTargetLabel,discussionSourceSnapshot,discussionHealth} from './discussion.mjs';
@@ -13,10 +38,34 @@ import {interactionPresentation,conversationThreads} from './interaction-present
 const interactionEl=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e;};
 const interactionButton=(text,run,cls='')=>{const e=interactionEl('button',text,cls);e.type='button';e.onclick=run;return e;};
 const interactionField=(host,text,input,id)=>{input.id=id;const label=interactionEl('label',text);label.htmlFor=id;host.append(label,input);return input;};
-
+const nodeRequestLabels={source:'Request a source',pair:'Ask about two views'};
 
 export class InteractionUI{
   constructor(d){this.d=d;this.c=d.c;this.application=new InteractionApplicationUI(this);}
+  // Both the shared map inspector and the comparison panel use this list.
+  // Carry only IDs and revisions through the comparison chooser.
+  requestButtons(map,node,start){
+    if(node.parent===null||map.ownerId===this.d.actor()||map.visibility!=='shared'||!this.c.library.eligibleMap(map))return [];
+    const button=kind=>interactionButton(nodeRequestLabels[kind],()=>start({
+      kind,actor:this.d.actor(),owner:map.ownerId,revision:map.revision,version:node.ideaVersion,mapId:map.id,nodeId:node.id
+    }));
+    const buttons=[button('source')];
+    if(map.nodes.some(n=>n.parent!==null&&n.id!==node.id))buttons.push(button('pair'));
+    return buttons;
+  }
+  requestAvailable(request,ws=this.c.workspace){
+    const map=ws.maps.find(m=>m.id===request.mapId),node=map?.nodes?.find(n=>n.id===request.nodeId);
+    return this.d.actor()===request.actor&&this.c.library.eligibleMap(map)&&map.ownerId===request.owner&&
+      map.visibility==='shared'&&map.revision===request.revision&&node&&node.parent!==null&&node.ideaVersion===request.version;
+  }
+  startRequest(request){
+    if(!this.requestAvailable(request)){
+      this.c.message('This view changed or is no longer shared. Review it before starting a question.');return;
+    }
+    if(![this.c.sides.a.mapId,this.c.sides.b.mapId].includes(request.mapId))return;
+    this.compose(request.kind==='source'?'request_reason':'request_explanation',null,{request});
+    this.d.draw();
+  }
   sourceActions(){
     const d=this.d,ws=this.c.workspace,target=d.target,source=discussionSource(ws,target);
     d.shell(discussionTargetLabel(ws,target));
@@ -32,13 +81,15 @@ export class InteractionUI{
       const buttons=actions.map(action=>interactionButton(action.label,()=>this.compose(action.id)));
       if(d.mode()==='inquiry'&&target.type==='node')buttons.splice(2,0,interactionButton('Check my understanding',()=>this.compose('request_explanation',null,{checkTarget:target})));
       d.actionGroup({compare:'Your position',inquiry:'Ask or offer',argument:'Critique'}[d.mode()],buttons);
-      if(d.mode()==='compare'&&target.type==='node'){
+      if(d.mode()!=='argument'&&target.type==='node'){
+        const shortcuts=this.requestButtons(source.map,source.item,request=>this.startRequest(request));
         // Use the same mode switch as the toolbar, retaining this exact
         // source even when two questionnaire items have the same wording.
-        d.actionGroup('Inquiry',[interactionButton('Ask a question',()=>{
+        if(d.mode()==='compare')shortcuts.push(interactionButton('Ask a question',()=>{
           d.reasoning.setFocus('inquiry');
           this.showPanel(true);
-        })]);
+        }));
+        d.actionGroup(d.mode()==='compare'?'Inquiry':'Quick questions',shortcuts);
       }
       if(d.mode()==='argument'&&!actions.length)d.host.append(interactionEl('p','This is an organizational connection. Select a node or a typed reasoning connection to dispute.','field-help'));
     }
@@ -135,28 +186,31 @@ export class InteractionUI{
     if(r.status==='active'&&r.authorId!==d.actor())this.c.account?.safety?.add(host,{kind:'discussion',id:r.id},r);
     if(r.history.length){const history=interactionEl('details','','interaction-history');history.append(interactionEl('summary','Earlier versions'));for(const revision of r.history){const section=interactionEl('section'),presentation=interactionPresentation(ws,revision);section.append(interactionEl('strong',`Version ${revision.version}`));for(const label of presentation.choices)section.append(interactionEl('p',label,'interaction-selected'));for(const text of [revision.interaction.otherText,revision.body].filter(Boolean))section.append(interactionEl('p',text,'discussion-body'));history.append(section);}host.append(history);}
   }
-  compose(action,old=null,{replyTo=null,placement=undefined,checkTarget=null}={}){
+  compose(action,old=null,{replyTo=null,placement=undefined,checkTarget=null,request=null}={}){
     const d=this.d;if(!d.canLeave())return;
     const continuation=action==='reply'||[6,7].includes(old?.interaction.version);if(continuation)action='respond';
-    const target=old?.target||checkTarget||d.target,ws=this.c.workspace,parent=target.type==='entry'?ws.discussions.find(r=>r.id===target.entryId):null;
+    const target=request?{type:'node',mapId:request.mapId,nodeId:request.nodeId}:old?.target||checkTarget||d.target;
+    const ws=this.c.workspace,parent=target.type==='entry'?ws.discussions.find(r=>r.id===target.entryId):null;
     replyTo=old?.interaction.replyTo||replyTo||(continuation&&!old&&parent?{entryId:parent.id,version:parent.version}:null);
     placement=old?old.interaction.placement:placement;
-    const mode=old?interactionMode(old):action==='respond'?interactionMode(parent):d.mode();
+    const mode=request?'inquiry':old?interactionMode(old):action==='respond'?interactionMode(parent):d.mode();
+    const pair=request?.kind==='pair',sourceRequest=request?.kind==='source';
     const checkOnly=!!checkTarget||isUnderstandingCheck(old),feedback=action==='respond'&&isUnderstandingCheck(parent);
-    d.activateMode(mode);d.target=target;d.shell(checkTarget?'Check my understanding':old?'Edit '+interactionLabel(old):continuation?'Reply':interactionLabel(action));
+    d.activateMode(mode);d.target=target;d.shell(request?nodeRequestLabels[request.kind]:checkTarget?'Check my understanding':old?'Edit '+interactionLabel(old):continuation?'Reply':interactionLabel(action));
     const converting=action==='dispute'&&old?.interaction.version===4;
     const {box,anchor}=interactionContext(d,target,{record:old,replyTo,dispute:action==='dispute'});
     const claim=anchor&&discussionSourceSnapshot(ws,anchor);
     d.host.append(box);
     if(placement)d.host.append(interactionEl('p',`Place ${placement==='right'?'to the right':placement} of this response. Placement does not change the meaning of your reply.`,'field-help'));
     const form=interactionEl('form','','interaction-form');
-    const choices=continuation||checkOnly?[]:interactionOptions(ws,target,action).filter(o=>!old||o.id!=='understanding');
-    const selected=new Set(checkOnly?['understanding']:continuation?['reply']:converting?[]:old?.interaction.options||[]);
+    const choices=continuation||checkOnly||request?[]:interactionOptions(ws,target,action).filter(o=>!old||o.id!=='understanding');
+    const selected=new Set(sourceRequest?['source']:checkOnly?['understanding']:continuation?['reply']:converting?[]:old?.interaction.options||[]);
+    if(sourceRequest)form.append(interactionEl('p','Ask for evidence or a source for this view.','field-help'));
     if(feedback)form.append(interactionEl('p','How well does this describe your view? You can correct the wording without taking a position on their views.','field-help'));
     if(old&&action==='dispute'&&!choices.length){d.host.append(interactionEl('p','This source no longer offers dispute choices. You can keep the saved interaction or withdraw it from its details.','review-warning'),interactionButton('Back to interaction',()=>this.open(old.id)));d.positionPopover();return;}
     const reviewed=discussionSourceSnapshot(ws,target),recordId=old?.id||'discussion-'+crypto.randomUUID(),nodeId='node-'+crypto.randomUUID();
     let stagedEdit=null,stagedDraft=null;
-    const previousChoices=old?optionsForClassification(old.interaction.classification,action,old.interaction.version):[],earlierChoices=continuation||checkOnly?[]:[...selected].filter(id=>!choices.some(option=>option.id===id)).map(id=>previousChoices.find(option=>option.id===id)||{id,label:id.replaceAll('_',' ')});
+    const previousChoices=old?optionsForClassification(old.interaction.classification,action,old.interaction.version):[],earlierChoices=!old||continuation||checkOnly?[]:[...selected].filter(id=>!choices.some(option=>option.id===id)).map(id=>previousChoices.find(option=>option.id===id)||{id,label:id.replaceAll('_',' ')});
     if(converting){form.append(interactionEl('p','This argument used the earlier dispute choices. Choose one or more current categories to save an edit. Its previous wording and choices stay in history.','review-warning'),interactionEl('p','Earlier choices: '+old.interaction.options.map(id=>previousChoices.find(o=>o.id===id)?.label||id).join(' · '),'field-help'));}
     const groups=new Map();if(earlierChoices.length){form.append(interactionEl('p','The source changed since this interaction was saved. Clear the earlier choices below before saving an updated interaction. The previous version keeps its original choices.','review-warning'));groups.set('Earlier choices',earlierChoices);}
     for(const option of choices){const group=action==='respond'?'Your response':option.group||'Options';if(!groups.has(group))groups.set(group,[]);groups.get(group).push(option);}
@@ -180,13 +234,13 @@ export class InteractionUI{
     }
     form.append(otherWrap);syncOther();
     const comment=interactionEl('textarea');comment.rows=3;comment.maxLength=10000;comment.required=continuation;
-    comment.value=converting?[old.body,old.interaction.otherText].filter(Boolean).join('\n\n'):old?.body||'';
-    const prompt=continuation?'Reply':action.startsWith('request_')?'Your question (optional)':action==='propose_alternative'?'Proposed wording or comment (optional)':'Comment (optional)';
+    comment.value=pair?'How do these two views fit together?':converting?[old.body,old.interaction.otherText].filter(Boolean).join('\n\n'):old?.body||'';
+    const prompt=pair?'Your question':sourceRequest?'Comment (optional)':continuation?'Reply':action.startsWith('request_')?'Your question (optional)':action==='propose_alternative'?'Proposed wording or comment (optional)':'Comment (optional)';
     interactionField(form,prompt,comment,'interaction-comment');
     const guidance=interactionEl('p','','field-help');guidance.id='check-guidance';form.append(guidance);
     const syncPrompt=()=>{
       const restating=selected.has('understanding'),correcting=feedback&&(selected.has('misunderstood')||selected.has('partly_accurate'));
-      comment.required=continuation||restating||correcting;
+      comment.required=pair||continuation||restating||correcting;
       form.querySelector('label[for="interaction-comment"]').textContent=restating?'Their view in your own words (required)':correcting?'What needs correcting? (required)':prompt;
       guidance.hidden=!restating;
       if(restating){
@@ -207,14 +261,24 @@ export class InteractionUI{
     const submit=interactionButton(label,null,'primary');
     const nodes=new InteractionNodesUI(d,form,old?.interaction.reference?.target,creating=>{
       submit.textContent=creating?label+(this.c.accountMode?' and add shared node':' and add node'):label;
-    });
+    },request);
+    if(pair){
+      form.prepend(nodes.host);
+      if(context.length)nodes.search.setAttribute('aria-describedby',context.map(el=>el.id).join(' '));
+    }
     submit.setAttribute('aria-describedby',nodes.audience.id);
     form.append(submit);d.host.append(form);
+    if(request)form.append(interactionButton('Cancel',()=>d.close(),'discussion-text-action'));
     // Only activating the button can write. A soft keyboard can submit a
     // form without dispatching an Enter key event on the title field.
     form.onsubmit=e=>e.preventDefault();
     submit.onclick=async()=>{
       if(d.saving||!form.reportValidity())return;
+      if(nodes.needsSecondView()){
+        this.error(nodes.host,'Choose a second view from this map before sending.');
+        d.positionPopover();return;
+      }
+      if(pair&&!comment.value.trim()){this.error(form,'Write a question about these two views.');return;}
       if(earlierChoices.some(option=>selected.has(option.id))){this.error(form,'Clear the earlier choices that are no longer offered for this source before saving.');d.positionPopover();return;}d.saving=true;d.dirty=true;d.host.inert=true;
       try{
         if(!this.c.editor.flushDraft())throw Error('Finish your map edit first.');this.c.captureActive();
@@ -236,6 +300,7 @@ export class InteractionUI{
             throw Error('This interaction was edited in another session. Your draft is still here. Copy it before closing and reopening the latest interaction.');
           }
           nodes.checkReference(workspace);
+          if(request&&!this.requestAvailable(request,workspace))throw Error('This view changed or is no longer shared. Review it before sending. Your draft is still here.');
           if(stableJSON(discussionSourceSnapshot(workspace,target))!==stableJSON(reviewed))throw Error('The source changed. Close this form and review it before sending. Your draft is still here.');
           // Responses target entries. Check the underlying claim as well.
           if(!anchor||!claim||stableJSON(discussionSourceSnapshot(workspace,anchor))!==stableJSON(claim))throw Error('The original claim changed or is unavailable. Review it before sending. Your draft is still here.');
@@ -247,7 +312,16 @@ export class InteractionUI{
             map.nodes.push({id:nodeId,parent:newNode.frame,title:newNode.title.trim(),summary:'',details:'',kind:'position',structuralType:'nesting',timeScope:'present',sourceTitle:'',sourceUrl:'',confidence:null});
             map.revision++;map.updatedAt=new Date().toISOString();synchronizeIdeas(candidate,map);input.interaction.reference={type:'node',mapId:map.id,nodeId};
           }
-          const record=makeDiscussion(candidate,input,d.actor(),old);candidate.discussions=candidate.discussions.filter(r=>r.id!==record.id);candidate.discussions.push(record);validateWorkspace(candidate);if(old)stagedEdit=structuredClone(record);stagedDraft=draft;return {workspace:candidate,record};
+          const record=makeDiscussion(candidate,input,d.actor(),old);candidate.discussions=candidate.discussions.filter(r=>r.id!==record.id);candidate.discussions.push(record);validateWorkspace(candidate);if(old)stagedEdit=structuredClone(record);stagedDraft=draft;
+          const prepared={workspace:candidate,record};
+          if(request&&this.c.account&&!this.c.account.community){
+            prepared.reviewedPair=[thread.aMapId,thread.bMapId].map(id=>{
+              const map=workspace.maps.find(m=>m.id===id&&!m.unavailable&&!m.deletedAt);
+              if(!map)throw Error('One of these maps is no longer available.');
+              return {id,visibility:map.visibility,revision:map.revision};
+            });
+          }
+          return prepared;
         };
         const result=this.c.account?await this.c.account.commitCandidate(prepare):prepare(this.c.workspace);
         if(result.facilitatorDraft){d.dirty=false;d.saving=false;d.close();return;}

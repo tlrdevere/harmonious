@@ -40,7 +40,7 @@ export class GuestWorkspace{
     this.bar=document.createElement('div');
     this.bar.id='guest-tools';
     this.bar.innerHTML=`<span>Guest · This tab only</span>
-      <button type="button" id="guest-export-button">Export outline</button>
+      <button type="button" id="guest-export-button">Export</button>
       <button type="button" id="guest-save" class="primary">Save to account</button>
       <button type="button" id="guest-clear">Clear &amp; exit</button>`;
     this.bar.querySelector('#guest-export-button').onclick=()=>this.export();
@@ -57,9 +57,12 @@ export class GuestWorkspace{
     const map=createOwnedMap(workspace,{name:'My worldview',personName:'Guest'});
     map.visibility='private';
     this.fromQuestionnaire=!!version;
+    this.openTemporary(validateWorkspace(workspace),map,version);
+  }
+  openTemporary(workspace,map,version=null){
     this.previousWorkspace=this.c.workspace;
     this.mapId=map.id;
-    this.workspace=validateWorkspace(workspace);
+    this.workspace=workspace;
     this.resume(!!version);
     if(version)this.c.questionnaire.open(map.id,null,false,null,version);
     else byId('map-heading').focus();

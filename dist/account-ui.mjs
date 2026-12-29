@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import {QUESTIONNAIRE_CATALOG_CAPABILITY,findQuestionnaire} from './questionnaire-catalog.mjs';
 import {HomeUI,betaSignupNotice} from './home-ui.mjs';
 import {installCommunities} from './communities-ui.mjs';
@@ -7,6 +32,7 @@ import {installMemberSafety} from './member-safety-ui.mjs';
 import {installAccountAccess} from './account-access-ui.mjs';
 import {installSharingReview} from './sharing-review-ui.mjs';
 import {FacilitatorUI} from './facilitator-ui.mjs';
+import {openMapImport} from './map-file-ui.mjs';
 import {detachQuestionnaire} from './questionnaire-model.mjs';
 import {ActivityUI} from './activity-ui.mjs';
 import {comparisonPairKey} from './workspace.mjs';
@@ -470,7 +496,11 @@ export class AccountWorkspace{
     if(this.community&&this.community.membershipId!==data.actor.id)return this.spaces.unavailable();
     if(this.community&&data.questionnaireSetting)this.community.questionnaireSetting=data.questionnaireSetting;
     const actorChanged=!!this.actor&&this.actor.id!==data.actor.id;
-    if(actorChanged){this.communities?.sync(data.actor.id);this.spaces?.forgetGroups();}
+    if(actorChanged){
+      this.communities?.sync(data.actor.id);this.spaces?.forgetGroups();
+      this.controller.questionnaire?.feed?.close();
+      this.controller.questionnaire?.priorities.clear();
+    }
     if(actorChanged&&(this.controller.workspaceDirty||this.controller.comparisonDirty||this.controller.discussion?.dirty||this.controller.argument?.dirty||this.controller.editor.hasDraft())){this.blocked=true;this.controller.message('Another account is signed in. Download your unsaved work before reopening Harmonious. The current account and drafts have been kept on this page.');this.status('Account changed · Download your unsaved work');return false;}
     reset=reset||actorChanged;
     const c=this.controller,workspace=validateWorkspace(data.workspace),oldMap=c.activeMap(),oldContent=oldMap?stableJSON(oldMap):'';
@@ -581,6 +611,7 @@ export class AccountWorkspace{
       if(!changes.length)return prepared;
       const body=this.community&&prepared.copySource?{changes,copySource:prepared.copySource}:{changes};
       if(reviewed)this.spaces.bindAudience(body,reviewed);
+      else if(prepared.reviewedPair)body.reviewedPair=prepared.reviewedPair;
       const result=await this.request('/api/workspace',body,'PUT');
       // Merge only acknowledged records into the fresh read, retaining newer
       // foreign records even when this was an exact retry of an earlier batch.
@@ -607,7 +638,7 @@ export class AccountWorkspace{
   }
   async refresh({checkPair=false}={}){
     const c=this.controller,editing=()=>c.workspaceDirty||c.comparisonDirty||c.discussion?.dirty||c.argument?.dirty||c.editor.hasDraft()||
-      document.querySelector('dialog[open]:not(#questionnaire-dialog[data-read-only="true"]):not(#questionnaire-dialog:has(.people-to-think-with)):not(#consensus-dialog)');
+      document.querySelector('dialog[open]:not(#questionnaire-dialog[data-read-only="true"]):not(#questionnaire-dialog:has(.people-to-think-with)):not(#consensus-dialog):not(#people-feed)');
     const selected=checkPair&&this.community&&c.mode==='compare'&&c.activeComparisonPair;
     if(!this.actor||this.saving||this.loading||this.blocked||editing()&&!selected)return;
     this.loading=true;
@@ -622,6 +653,10 @@ export class AccountWorkspace{
       if(!editing()||revoked){const accepted=this.accept(data);this.status();return accepted;}
     }catch(error){
       c.consensus?.close?.(false);
+      if(c.questionnaire?.feed?.session){
+        c.questionnaire.feed.close();
+        c.message('Could not check shared maps. Reopen People to think with to try again.');
+      }
       if(!this.spaces?.leaving&&error.status===401)c.message('Your session ended. Sign in again in a new tab to continue saving.');
     }finally{this.refreshRequest=null;this.loading=false;if(c.workspaceDirty&&!this.blocked)this.schedule();}
   }
@@ -633,7 +668,11 @@ export class AccountWorkspace{
     if(this.community)return;
     const c=this.controller;if(this.facilitator?.context){c.message('Exit facilitation before importing maps.');return;}if(!file)return;
     try{
-      if(file.size>2_000_000)throw Error('This file exceeds the 2 MB import limit.');const source=validateWorkspace(JSON.parse(await file.text()));
+      if(file.size>2_000_000)throw Error('This file exceeds the 2 MB import limit.');
+      const actorId=this.actor?.id,raw=JSON.parse(await file.text());
+      if(!actorId||this.actor?.id!==actorId||this.community||this.facilitator?.context||this.spaces?.leaving)return;
+      if(raw?.format==='harmonious-map')return openMapImport(this,{file});
+      const source=validateWorkspace(raw);
       if(!confirm(`Import ${source.maps.length} maps as private copies owned by you? The original file keeps its participant identities and co-signs; those will not be recorded as authenticated choices.`))return;
       if(!c.editor.beforeLeave())return;c.captureActive();const candidate=accountClone(c.workspace),mapping=new Map();
       for(const original of source.maps){const map=detachQuestionnaire(accountClone(original));map.id=newId('map');mapping.set(original.id,map.id);map.name=map.name.slice(0,88)+' (imported)';map.ownerId=this.actor.id;map.person=this.actor.name;map.visibility='private';delete map.unavailable;delete map.interactionApplications;map.revision=1;map.updatedAt=new Date().toISOString();for(const n of map.nodes){delete n.ideaId;delete n.ideaVersion;delete n.copiedFrom;delete n.deletedSource;delete n.reuseMode;if(original.ownerId!==this.actor.id)n.confidence=null;}candidate.maps.push(map);synchronizeIdeas(candidate,map);}

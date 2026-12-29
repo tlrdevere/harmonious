@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import {presentationRoute} from './presentation-route.mjs';
 import {graphEdges} from './model.mjs';
 import {FacilitationPresentation} from './facilitation-presentation.mjs';
@@ -341,7 +366,10 @@ export class WorkspaceController{
       if(this.comparisonSelectionError()||saved&&this.selectedComparison()?.id!==saved.id){
         this.message('A map or comparison is no longer available. Review the sources before continuing.');return;
       }
-      const origin=this.account?.community&&this.library.setupOrigin;
+      const origin=(this.account?.community||this.library.setupOrigin?.request)&&this.library.setupOrigin;
+      if(origin?.request&&!this.discussion.interactions.requestAvailable(origin.request)){
+        this.message('This view changed or is no longer shared. Cancel and review the map before asking.');return;
+      }
       const existing=this.selectedComparison(),thread=await this.ensureComparison();
       if(!current()||!this.openComparisonPair(comparisonPairKey(thread)))return;
       if(origin?.kind==='discover'&&origin.node){
@@ -352,6 +380,7 @@ export class WorkspaceController{
         if(side&&map?.nodes.some(n=>n.id===origin.node&&n.parent!==null)){
           this.selectSource(side,origin.node,true);
           this.presentation?.refresh();
+          if(origin.request)this.discussion.interactions.startRequest(origin.request);
           this.discussion.host.querySelector('header button')?.focus();
           return;
         }

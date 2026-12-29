@@ -1,3 +1,29 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
+import {offerMapFile} from './map-file-ui.mjs';
 import {roots} from './data.mjs';
 import {RELATION_TYPES} from './model.mjs';
 import {outlineMap} from './outline-projection.mjs';
@@ -102,7 +128,12 @@ export function openGuestExport(map){
     <div class="guest-export-actions">
       <button type="button" id="guest-export-download" class="primary">Download text</button>
       <button type="button" id="guest-export-print">Print or save PDF</button>
+    </div>
+    <div class="map-file-option">
+      <p>Want to edit this map again? The map file includes all notes and sources.</p>
+      <button type="button" id="guest-map-file">Export map file</button>
     </div>`;
+  dialog.querySelector('#guest-map-file').onclick=()=>offerMapFile(map,map.ownerId);
   const notes=dialog.querySelector('#guest-export-notes');
   let preview=outline(map,false);
   dialog.append(preview.article);

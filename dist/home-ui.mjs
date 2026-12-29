@@ -23,6 +23,7 @@ Exhibit B attribution: Based on Harmonious by Tyler DeVere
 https://projectharmonious.app/
 For previously released MIT material, see LICENSES/MIT.txt.
 */
+import {openMapImport} from './map-file-ui.mjs';
 import {GuestWorkspace} from './guest-workspace.mjs';
 import {openHomeStory} from './home-story.mjs';
 import {libraryMapOrder} from './library-summary.mjs';
@@ -152,6 +153,7 @@ export class HomeUI{
           ${guest?'<button type="button" id="chooser-guest-blank" aria-describedby="chooser-warning chooser-temporary">Try a blank map without an account</button>':''}
           <button type="button" id="chooser-blank" aria-describedby="chooser-warning">${guest?'Sign in or register for a blank map':'Continue with a blank map'}</button>
         </details>
+        ${guest?'<button type="button" class="text-button" id="chooser-import">Import map file</button>':''}
       </div>`;
     const proceed=choice=>{
       picker.close();
@@ -220,7 +222,13 @@ export class HomeUI{
       picker.querySelector('#chooser-scratch').open=false;
       options.querySelector('h3').focus();
     };
-    if(guest)picker.querySelector('#chooser-guest-blank').onclick=()=>tryMap(null);
+    if(guest){
+      picker.querySelector('#chooser-guest-blank').onclick=()=>tryMap(null);
+      picker.querySelector('#chooser-import').onclick=()=>openMapImport(this.account,{onGuest:({workspace,map})=>{
+        picker.close();
+        new GuestWorkspace(this.account).openTemporary(workspace,map);
+      }});
+    }
     picker.querySelector('#chooser-close').onclick=()=>picker.close();
     picker.querySelector('#chooser-blank').onclick=()=>proceed('blank');
     picker.onclose=()=>picker.remove();

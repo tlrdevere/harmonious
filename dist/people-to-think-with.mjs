@@ -1,6 +1,32 @@
-import {PILOT_VERSION,LOCAL_VERSION,findQuestionnaire} from './questionnaire-catalog.mjs';
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
+import {PILOT_VERSION,LOCAL_VERSION,findQuestionnaire,questionnaireTitle} from './questionnaire-catalog.mjs';
 import {questionnaireAnswers,scoreQuestionnaire,questionnaireRatingLabel} from './questionnaire-model.mjs';
 import {compassPlot} from './compass-ui.mjs';
+import {libraryMapOrder} from './library-summary.mjs';
 
 // These fictional responses are fixed. A visitor's choices never alter another
 // person's answers, and a new version must supply its own examples.
@@ -142,11 +168,21 @@ function plotPeople(section,people,choices,definition){
   }
 }
 
-function contrast(person,definition,onOpen){
+function contrast(person,definition,onOpen,feed=false){
   const {item,mine,theirs,marked}=person.difference;
   const card=el('article','','thinking-contrast');
   const heading=el('div',item.topic+' · '+frames[item.frame],'thinking-topic');
-  if(marked)heading.append(el('strong','Important to you'));
+  if(marked)heading.append(el('strong',feed?'Priority issue':'Important to you'));
+  if(feed){
+    const header=el('div','','thinking-byline');
+    header.dataset.color=person.color;
+    const badge=el('span',person.initial,'thinking-initial');
+    badge.setAttribute('aria-hidden','true');
+    const names=el('div');
+    names.append(el('h3',person.name),el('small',person.map.name));
+    header.append(badge,names);
+    card.append(header);
+  }
   const labels=el('dl');
   for(const [name,rating] of [['You',mine],[person.name,theirs]]){
     const pair=el('div');
@@ -160,7 +196,7 @@ function contrast(person,definition,onOpen){
     const map=person.map;
     const node=(item.frame==='philosophy'?map.philosophyNodes:map.nodes).find(n=>n.questionnaireItem===item.id);
     if(node){
-      const open=el('button','Open this idea','thinking-open');
+      const open=el('button',feed?'View '+person.name+'’s idea':'Open this idea','thinking-open');
       open.type='button';
       open.onclick=()=>onOpen(map,node);
       card.append(open);
@@ -171,10 +207,7 @@ function contrast(person,definition,onOpen){
 
 // null means a guest. An empty member projection must stay empty.
 // The caller checks current access again before navigating to any node.
-export function peopleToThinkWith({map,maps,nameFor,important=new Set(),onOpen}){
-  const section=el('section','','people-to-think-with');
-  const definition=findQuestionnaire(map?.questionnaire?.version);
-  if(!definition||map.questionnaire.status!=='submitted'||map.unavailable||map.deletedAt)return section;
+function compareAnswers({map,maps,nameFor,important=new Set()},definition){
   const {version}=definition,guest=maps===null,own=questionnaireAnswers(map);
   const self={self:true,name:'You',initial:'You',color:'you',score:scoreQuestionnaire(own,version)};
   const people=guest?(examples[version]||[]).map(([name,ratings])=>({
@@ -193,9 +226,17 @@ export function peopleToThinkWith({map,maps,nameFor,important=new Set(),onOpen})
     person.initial=Array.from(person.name.trim())[0]?.toUpperCase()||'·';
     person.color=['clay','iris','blue'][i];
   });
+  return {self,people,choices,guest,rated:Object.values(own).some(answer=>answer.rating!=null)};
+}
+
+export function peopleToThinkWith(options){
+  const {map,onOpen}=options;
+  const section=el('section','','people-to-think-with');
+  const definition=findQuestionnaire(map?.questionnaire?.version);
+  if(!definition||map.questionnaire.status!=='submitted'||map.unavailable||map.deletedAt)return section;
+  const {self,people,choices,guest,rated}=compareAnswers(options,definition);
   section.append(el('h3','People to think with'));
   const lead=guest?'These people and their maps are fictional examples.':'These suggestions use shared maps you can read.';
-  const rated=Object.values(own).some(answer=>answer.rating!=null);
   const help=choices.length?'Choose a name to compare one answer.':!rated?'Rate a statement to compare your answer.':'You haven’t rated any of the same statements differently yet.';
   section.append(el('p',people.length?lead+' '+help:'No other maps from this questionnaire are available yet.','thinking-intro'));
   if(definition.scoring&&!self.score.plottable&&people.some(p=>p.score.plottable))
@@ -232,4 +273,136 @@ export function peopleToThinkWith({map,maps,nameFor,important=new Set(),onOpen})
   }
   selected(choices[0]);
   return section;
+}
+
+// A fresh, read-only view of the same matches shown after submission. Neither
+// the selected map nor the suggestions are written to the account or browser.
+export class PeopleFeed{
+  constructor(questionnaire){
+    this.q=questionnaire;
+    this.c=questionnaire.c;
+    this.trigger=el('button','People to think with');
+    this.trigger.id='library-people';this.trigger.type='button';
+    this.trigger.dataset.returnKey='people';
+    this.trigger.setAttribute('aria-haspopup','dialog');
+    this.trigger.onclick=()=>this.open();
+    this.dialog=el('dialog','','questionnaire-dialog');
+    this.dialog.id='people-feed';this.dialog.setAttribute('aria-labelledby','people-feed-title');
+    this.dialog.oncancel=event=>{event.preventDefault();this.close();};
+    document.body.append(this.dialog);
+    window.addEventListener('pagehide',()=>this.close());
+    document.addEventListener('visibilitychange',()=>{
+      if(!this.session)return;
+      if(document.hidden){
+        // Invalidate an in-flight click, including one that has already
+        // fetched a shared idea. Only a new foreground read can reopen it.
+        const {actor,mapId}=this.session;
+        this.session={actor,mapId};
+        this.cards.replaceChildren();
+      }else this.check();
+    });
+  }
+  actor(){
+    const c=this.c,a=c.account;
+    return c.ready&&c.mode==='library'&&c.library.section==='maps'&&!c.library.browsing&&
+      !c.guest&&!a?.community&&!a?.facilitator?.context&&!a?.spaces?.leaving&&!a?.blocked&&a?.actor?.id;
+  }
+  usable(map){
+    return map.mapType==='personal'&&map.questionnaire?.status==='submitted'&&findQuestionnaire(map.questionnaire.version);
+  }
+  open(mapId=this.c.activeMapId){
+    const actor=this.actor();
+    if(!actor||this.session)return;
+    this.session={actor,mapId};
+    const header=el('div','','questionnaire-header'),close=el('button','Close');
+    close.type='button';close.onclick=()=>this.close();
+    this.title=el('h2','People to think with');this.title.id='people-feed-title';this.title.tabIndex=-1;
+    header.append(this.title,close);
+    const body=el('div','','questionnaire-content'),tools=el('div','','thinking-tools');
+    this.select=el('select');this.select.id='people-feed-map';
+    const label=el('label','Your map');label.htmlFor=this.select.id;
+    this.select.onchange=()=>{this.session.mapId=this.select.value;this.check();};
+    this.reload=el('button','Refresh');this.reload.type='button';this.reload.onclick=()=>this.check();
+    tools.append(label,this.select,this.reload);
+    this.notice=el('p','','thinking-intro');this.notice.setAttribute('role','status');
+    this.cards=el('div','','people-to-think-with');
+    body.append(tools,this.notice,this.cards);
+    this.dialog.replaceChildren(header,body);
+    this.dialog.showModal();this.title.focus();
+    this.check();
+  }
+  close(){
+    if(!this.session)return;
+    this.session=null;this.dialog.close();this.dialog.replaceChildren();
+    this.title=this.select=this.reload=this.notice=this.cards=null;
+    this.trigger.focus({preventScroll:true});
+  }
+  async check(openIdea){
+    const s=this.session,a=this.c.account;
+    if(!s||s.busy||document.hidden)return;
+    if(s.actor!==this.actor())return this.close();
+    s.busy=true;
+    const focus=document.activeElement;
+    this.notice.textContent='Checking shared maps…';
+    this.cards.replaceChildren();
+    this.reload.disabled=this.select.disabled=true;
+    // Allow a concurrent poll to finish, then read again as of this click.
+    // Never trigger an autosave or commit an unfinished edit from this view.
+    if(a.refreshRequest)await a.refreshRequest.catch(()=>{});
+    if(this.session!==s)return;
+    const ok=s.actor===this.actor()&&await a.refresh();
+    if(this.session!==s)return;
+    if(!ok||s.actor!==this.actor()){
+      this.close();this.c.message('Could not check shared maps. Finish any pending edits and try again.');return;
+    }
+    if(openIdea){this.close();openIdea();return;}
+    this.reload.disabled=this.select.disabled=false;
+    s.busy=false;
+    this.sync(true);
+    if(this.session===s&&(focus===this.select||focus===this.reload)&&document.activeElement===document.body)focus.focus();
+  }
+  // Reconcile cards on the ordinary account poll as well. Leave focus and
+  // reading position alone when no matching map or display name changed.
+  sync(force=false){
+    const s=this.session;
+    if(!s)return;
+    if(s.actor!==this.actor())return this.close();
+    if(s.busy||document.hidden)return;
+    const maps=libraryMapOrder(this.c.library.ownedMaps().filter(map=>this.usable(map)));
+    if(!maps.length)return this.close();
+    const map=maps.find(m=>m.id===s.mapId)||maps[0],shared=this.q.relatedMaps(map);
+    const key=JSON.stringify([maps.map(m=>[m.id,m.name,m.updatedAt]),this.q.suggestionSources([map,...shared])]);
+    if(!force&&key===s.key)return;
+    const focused=this.cards.contains(document.activeElement);
+    s.key=key;s.mapId=map.id;
+    const totals=new Map(),seen=new Map();
+    for(const m of maps)totals.set(m.name,(totals.get(m.name)||0)+1);
+    this.select.replaceChildren(...maps.map(m=>{
+      if(totals.get(m.name)===1)return new Option(m.name,m.id);
+      const number=(seen.get(m.name)||0)+1;
+      seen.set(m.name,number);
+      const title=questionnaireTitle(findQuestionnaire(m.questionnaire.version));
+      return new Option(m.name+' ('+number+') · '+title+' · '+new Date(m.updatedAt).toLocaleDateString(),m.id);
+    }));
+    this.select.value=map.id;
+    const definition=findQuestionnaire(map.questionnaire.version);
+    const {choices,rated}=compareAnswers({map,maps:shared,nameFor:m=>this.c.library.name(m),
+      important:this.q.important(map.id,definition.version)},definition);
+    this.cards.replaceChildren();
+    if(choices.length){
+      this.notice.textContent='You rated these statements differently. Opening a shared idea won’t send a message or share your map.';
+      const visit=(other,node)=>this.check(()=>this.q.followSuggestion(map,other,node,{
+        from:{...this.c.library.captureLocation(),feedMap:map.id}
+      }));
+      for(const person of choices)this.cards.append(contrast(person,definition,visit,true));
+    }else{
+      this.notice.textContent=!rated?'Rate a statement to see how someone else answered it.':
+        !shared.length?'No one else has shared a map from this questionnaire with you yet. Check back after someone shares one.':
+          'You haven’t rated any of the same statements differently yet. Try answering more questions or using another map.';
+      const review=el('button','Review my answers');review.type='button';
+      review.onclick=()=>{this.close();if(this.c.library.openMap(map.id))this.q.open(map.id);};
+      this.cards.append(review);
+    }
+    if(focused)this.title.focus();
+  }
 }

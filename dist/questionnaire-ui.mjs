@@ -23,8 +23,8 @@ Exhibit B attribution: Based on Harmonious by Tyler DeVere
 https://projectharmonious.app/
 For previously released MIT material, see LICENSES/MIT.txt.
 */
-import {stableJSON} from './account-model.mjs';
-import {peopleToThinkWith} from './people-to-think-with.mjs';
+import {accountKey,stableJSON} from './account-model.mjs';
+import {peopleToThinkWith,PeopleFeed} from './people-to-think-with.mjs';
 import {synchronizeIdeas} from './adoption.mjs';
 import {validateWorkspace} from './workspace.mjs';
 import {PILOT_VERSION,findQuestionnaire,offeredQuestionnaires,questionnaireTitle} from './questionnaire-catalog.mjs';
@@ -86,6 +86,7 @@ export class QuestionnaireUI{
     // Importance is an optional preference for this tab. Never serialize it
     // into answers, map nodes, scores or a participant's shared profile.
     this.priorities=new Map();
+    if(globalThis.HARMONIOUS_ACCOUNTS===true)this.feed=new PeopleFeed(this);
     const button=(where,id,label,run)=>{
       const b=qButton(label,run,id);b.hidden=true;qById(where).before(b);return b;
     };
@@ -138,28 +139,38 @@ export class QuestionnaireUI{
   }
   suggestionKey(map){
     if(!this.personal()||this.c.guest)return '';
-    return JSON.stringify(this.relatedMaps(map).map(other=>[other.id,other.revision,this.c.library.name(other)]));
+    return JSON.stringify(this.suggestionSources(this.relatedMaps(map)));
+  }
+  suggestionSources(maps){
+    return maps.map(m=>[m.id,m.revision,this.c.account.revisions[accountKey('map',m.id)],this.c.library.name(m)]);
   }
   async openSuggestion(other,node){
-    const c=this.c,a=c.account,actor=a?.actor?.id,mapId=this.session?.mapId;
-    if(!actor||!mapId||!this.personal()||this.session.busy)return;
+    const c=this.c,a=c.account,original=this.map();
+    if(!a?.actor||!original||!this.personal()||this.session.busy)return;
     this.close();
-    const refreshed=await a.refreshForNavigation();
-    const map=c.workspace.maps.find(m=>m.id===mapId&&m.ownerId===actor);
-    const current=refreshed&&map?.questionnaire?.status==='submitted'&&a.actor?.id===actor&&
+    if(!await a.refreshForNavigation())return c.message('Could not check shared maps. Please try again.');
+    this.followSuggestion(original,other,node);
+  }
+  // Always called after a fresh workspace read. Both ends of the suggestion
+  // must still describe the answers the reader saw before opening the idea.
+  followSuggestion(original,other,node,origin){
+    const c=this.c,a=c.account;
+    const map=c.workspace.maps.find(m=>m.id===original.id&&m.ownerId===a.actor?.id);
+    const current=map?.questionnaire?.status==='submitted'&&this.editable(map)&&
       !a.community&&!a.facilitator?.context&&this.relatedMaps(map).find(m=>m.id===other.id);
-    if(!current||current.revision!==other.revision){
-      c.message('This suggestion changed or is no longer available. Open your results to see current suggestions.');
+    if(!current||stableJSON(map)!==stableJSON(original)||stableJSON(current)!==stableJSON(other)){
+      c.message('This suggestion changed or is no longer available. Reopen People to think with to see current suggestions.');
       return;
     }
     const philosophy=current.philosophyNodes?.some(n=>n.id===node.id);
-    if(!c.library.openSource(current.id,philosophy?null:node.id)||!philosophy)return;
+    if(!c.library.openSource(current.id,philosophy?null:node.id,origin)||!philosophy)return;
     this.open(current.id,'philosophy',true);
     const card=this.content.querySelector('[data-philosophy-node="'+CSS.escape(node.id)+'"]');
     if(card){card.tabIndex=-1;card.focus();card.scrollIntoView({block:'center'});}
   }
   refresh(){
     const c=this.c,map=c.activeMap(),source=c.participation.source(),draft=map?.questionnaire?.status==='draft';
+    this.feed?.sync();
     const space=c.account?.community;
     this.start.hidden=!this.editable(map)||!(map?.questionnaire||canStartQuestionnaire(map)&&(space?communityQuestionnaireOffered(space):offeredQuestionnaires().length));
     this.start.textContent=draft?'Resume questionnaire':map?.questionnaire?'Questionnaire results':'Start questionnaire';

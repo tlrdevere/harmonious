@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import {conversationAnchor} from './conversation-tree.mjs';
 import {discussionSource,discussionSourceSnapshot} from './discussion.mjs';
 import {interactionReferenceChoices} from './interaction-grammar.mjs';
@@ -140,30 +165,37 @@ export function messageAudience(d){
   return 'Only you and '+name+' can read messages in this comparison.';
 }
 
-// A reference is optional and is never the interaction target. No map is
-// changed until the enclosing form commits the message and any new node.
+// A two-view question requires an existing second node from the same map.
+// All other references remain optional. The first node is always the target.
 export class InteractionNodesUI{
-  constructor(d,form,oldReference,onCreationChange){
+  constructor(d,form,oldReference,onCreationChange,request=null){
     this.d=d;this.onCreationChange=onCreationChange;
+    this.request=request;
+    this.pair=request?.kind==='pair'?request:null;
     this.host=el('section','','interaction-reference');this.host.setAttribute('aria-label','Node reference');
     this.visibility=stableJSON(comparisonVisibility(d,d.c.workspace));
     const actions=el('div','','interaction-node-actions');
     this.use=button('Use an existing node',()=>this.find());
     this.create=button('Create a node in my map',()=>this.choose('new'));
-    actions.append(this.use,this.create);
+    actions.append(this.use);
+    if(!request)actions.append(this.create);
     this.preview=el('div');this.remove=button('Remove reference',()=>this.choose(null));
     this.remove.className='discussion-text-action';
-    this.buildSearch();this.buildCreation();
-    this.host.append(el('strong','Node reference (optional)'),actions,this.searchPanel,this.preview,this.creation,this.remove);
+    this.buildSearch();
+    if(!request)this.buildCreation();
+    this.host.append(el('strong',this.pair?'Second view':'Node reference (optional)'),actions,this.searchPanel,this.preview);
+    if(!request)this.host.append(this.creation,this.remove);
+    this.host.hidden=request?.kind==='source';
     this.audience=el('div','','interaction-audience');this.audience.id='interaction-audience';this.audience.setAttribute('aria-live','polite');
-    this.title.setAttribute('aria-describedby',this.audience.id);
+    this.title?.setAttribute('aria-describedby',this.audience.id);
     form.append(this.host);
     this.choose(oldReference||null,false);
+    if(this.pair)this.find(false);
   }
   buildSearch(){
     const panel=this.searchPanel=el('div','','interaction-node-search');panel.hidden=true;
-    const search=this.search=el('input');search.type='search';search.placeholder='Node, map, branch or author';
-    field(panel,'Find a node',search,'interaction-node-search');
+    const search=this.search=el('input');search.type='search';search.placeholder=this.pair?'Search this map':'Node, map, branch or author';
+    field(panel,this.pair?'Choose another view on this map':'Find a node',search,'interaction-node-search');
     const mine=this.mine=el('input');mine.type='checkbox';mine.id='interaction-mine';
     const label=el('label','','interaction-mine');label.append(mine,'My nodes only');
     this.count=el('small');this.count.setAttribute('role','status');
@@ -173,7 +205,8 @@ export class InteractionNodesUI{
       this.results.children[first]?.focus();
     });
     const dismiss=()=>{this.closeSearch();this.use.focus();this.d.positionPopover();};
-    panel.append(label,this.count,this.results,this.more,button('Close search',dismiss));
+    if(!this.pair)panel.append(label);
+    panel.append(this.count,this.results,this.more,button('Close search',dismiss));
     panel.onkeydown=e=>{
       if(e.key!=='Escape'||e.isComposing||e.defaultPrevented)return;
       e.preventDefault();e.stopPropagation();dismiss();
@@ -184,12 +217,19 @@ export class InteractionNodesUI{
   }
   closeSearch(){
     this.choices=[];this.results.replaceChildren();this.searchPanel.hidden=true;
+    if(this.pair)this.use.hidden=false;
     this.use.setAttribute('aria-expanded','false');
   }
-  find(){
+  available(ws){
+    const choices=pickerChoices(this.d,ws);
+    if(!this.pair)return choices;
+    return choices.filter(c=>c.mapId===this.pair.mapId&&c.ownerId===this.pair.owner&&c.target.nodeId!==this.pair.nodeId);
+  }
+  find(focus=true){
     this.limit=20;this.searchPanel.hidden=false;this.use.setAttribute('aria-expanded','true');
+    if(this.pair)this.use.hidden=true;
     const d=this.d,ws=d.c.workspace,maps=new Map(ws.maps.map(m=>[m.id,m])),indexes=new Map();
-    this.choices=pickerChoices(d).map(choice=>{
+    this.choices=this.available(ws).map(choice=>{
       const map=maps.get(choice.mapId);
       if(!indexes.has(map.id))indexes.set(map.id,mapIndex(map));
       const nodes=indexes.get(map.id),item=nodes.get(choice.target.nodeId);
@@ -197,7 +237,7 @@ export class InteractionNodesUI{
       const summary=questionnaireNodeSummary(item);
       return {...choice,context,summary,search:[item.title,context,summary].join(' ').toLocaleLowerCase()};
     });
-    this.renderResults();this.search.focus();
+    this.renderResults();if(focus)this.search.focus();
   }
   renderResults(){
     const words=this.search.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
@@ -209,7 +249,7 @@ export class InteractionNodesUI{
       if(choice.summary)row.append(el('span',choice.summary));
       this.results.append(row);
     }
-    this.count.textContent=matches.length?matches.length+' accessible '+(matches.length===1?'node':'nodes'):'No matching nodes on maps both people can access.';
+    this.count.textContent=matches.length?matches.length+' accessible '+(matches.length===1?'node':'nodes'):this.pair?'No other views match this search.':'No matching nodes on maps both people can access.';
     this.more.hidden=matches.length<=this.limit;this.d.positionPopover();
   }
   buildCreation(){
@@ -235,19 +275,23 @@ export class InteractionNodesUI{
   }
   choose(value,changed=true){
     this.value=value;this.closeSearch();
-    if(!value&&changed)this.title.value='';
+    if(this.title&&!value&&changed)this.title.value='';
     const creating=value==='new';
     this.onCreationChange(creating);
-    if(creating)this.titleLabel.before(this.audience);else this.host.after(this.audience);
-    this.create.setAttribute('aria-pressed',String(creating));this.creation.hidden=!creating;
-    this.title.required=this.map.required=creating;this.remove.hidden=!value;
+    if(creating)this.titleLabel.before(this.audience);else if(!this.pair||!changed)this.host.after(this.audience);
+    if(this.pair)this.use.textContent=value?'Change second view':'Choose second view';
+    if(this.creation){
+      this.create.setAttribute('aria-pressed',String(creating));this.creation.hidden=!creating;
+      this.title.required=this.map.required=creating;this.remove.hidden=!value;
+    }
     this.preview.replaceChildren();this.reviewed=null;
     if(value&&!creating){
       const ws=this.d.c.workspace;
-      const accessible=pickerChoices(this.d).some(c=>sameNode(c.target,value));
+      const accessible=this.available(ws).some(c=>sameNode(c.target,value));
       if(accessible){
         this.reviewed=this.review(ws);
         this.preview.append(referencePreview(this.d,value));
+        if(this.pair)this.host.querySelector('[role=alert]')?.remove();
       }else this.preview.append(el('p','Reference unavailable. Remove it or choose another.','interaction-reference-preview review-warning'));
     }
     this.preview.hidden=!this.preview.childElementCount;this.updateAudience();
@@ -261,6 +305,7 @@ export class InteractionNodesUI{
   updateAudience(){
     const d=this.d,local=!d.c.accountMode;
     this.audience.replaceChildren(el('p',messageAudience(d)));
+    if(this.request&&hasPrivateSource(d))this.audience.append(el('p','Saving this question sends no alert. To send a new question, use a shared map. You can review sharing in Map settings.'));
     if(this.value==='new'){
       const where=this.map.value?' under '+frames[this.frame.value]+' on '+this.map.selectedOptions[0].text:'';
       const audience=d.c.account?.community?.name||'the beta';
@@ -268,6 +313,7 @@ export class InteractionNodesUI{
     }else if(this.reviewed)this.audience.append(el('p','This links the existing node. Neither map changes.'));
     if(d.c.account?.facilitator?.context)this.audience.append(el('p','Facilitator contributions go through review before publication.'));
   }
+  needsSecondView(){return this.pair&&(!this.reviewed||!this.searchPanel.hidden);}
   read(){
     if(!this.searchPanel.hidden)throw Error('Choose a node or close the search before sending.');
     if(this.value==='new'){
@@ -282,9 +328,9 @@ export class InteractionNodesUI{
     return source&&stableJSON([discussionSourceSnapshot(ws,this.value),referenceLocation(this.d,source.map,source.item)]);
   }
   checkReference(ws){
-    if(this.reviewed&&!pickerChoices(this.d,ws).some(c=>sameNode(c.target,this.value))){
+    if(this.reviewed&&!this.available(ws).some(c=>sameNode(c.target,this.value))){
       this.reviewed=null;this.closeSearch();
-      this.preview.replaceChildren(el('p','Reference unavailable. Remove it or choose another.','interaction-reference-preview review-warning'));
+      this.preview.replaceChildren(el('p',this.pair?'Second view unavailable. Choose another.':'Reference unavailable. Remove it or choose another.','interaction-reference-preview review-warning'));
       this.updateAudience();
       throw Error('The referenced node is no longer available. Your draft is still here.');
     }

@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 .people-to-think-with {
   container-type:inline-size;
   margin-block:1rem;
@@ -17,10 +42,10 @@
 }
 .thinking-overview .compass-grid-lines {background-image:linear-gradient(90deg,#b6c7bf70 1px,transparent 1px),linear-gradient(#b6c7bf70 1px,transparent 1px)}
 .thinking-overview .compass-axis {font-size:.8rem;color:var(--muted)}
-.thinking-overview [data-color=you] {--pin:var(--accent);--wash:var(--accent-soft)}
-.thinking-overview [data-color=clay] {--pin:#933e29;--wash:#fbe9df}
-.thinking-overview [data-color=iris] {--pin:#604280;--wash:#eee6f4}
-.thinking-overview [data-color=blue] {--pin:#275688;--wash:#e0eefb}
+.people-to-think-with [data-color=you] {--pin:var(--accent);--wash:var(--accent-soft)}
+.people-to-think-with [data-color=clay] {--pin:#933e29;--wash:#fbe9df}
+.people-to-think-with [data-color=iris] {--pin:#604280;--wash:#eee6f4}
+.people-to-think-with [data-color=blue] {--pin:#275688;--wash:#e0eefb}
 .thinking-overview .compass-point,.thinking-initial {
   background:var(--pin);
   color:white;
@@ -72,4 +97,21 @@
     grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:1rem;
   }
   .thinking-overview:not(:has(.compass-chart)) .thinking-list {grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr))}
+}
+#people-feed .questionnaire-header {display:flex}
+#people-feed .questionnaire-header h2 {flex:1;min-width:0;margin:0}
+#people-feed .thinking-contrast:first-child {margin-top:0}
+#people-feed .thinking-tools {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.35rem .75rem;
+  margin:1rem 0 .85rem;
+}
+#people-feed .thinking-tools label {grid-column:1/-1;color:var(--muted);font-weight:600;margin:0}
+#people-feed .thinking-tools :is(select,button) {min-height:44px;min-width:0;margin:0}
+#people-feed .thinking-byline {display:flex;align-items:center;gap:.65rem;margin-bottom:.85rem}
+#people-feed .thinking-byline .thinking-initial {flex:none}
+#people-feed .thinking-byline h3 {margin:0;font:650 1.1rem/1.3 var(--sans)}
+#people-feed .thinking-byline small {font-size:.875rem;color:var(--muted)}
+#people-feed .thinking-open {white-space:normal;overflow-wrap:anywhere}
+@container (max-width:18rem){
+  #people-feed .thinking-tools {grid-template-columns:minmax(0,1fr)}
 }

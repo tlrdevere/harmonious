@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 /* A guest can still export if the account read fails after verification. */
 body.accounts.account-locked > #guest-export[open] {display:block!important}
 #guest-export {
@@ -46,4 +71,44 @@ body.accounts.account-locked > #guest-export[open] {display:block!important}
   .guest-outline h4 {margin-top:.8em}
   .guest-outline p {color:inherit}
   .guest-outline p.eyebrow {letter-spacing:.05em}
+}
+
+/* The complete editable file always includes notes, independently of the
+   text/PDF checkbox above it. Keep the two download choices distinct. */
+#guest-export .map-file-option {
+  display:flex;align-items:center;gap:.6rem 1rem;flex-wrap:wrap;
+  padding:1rem 0 0;border-top:1px solid var(--line);margin-top:1.1rem;
+}
+#guest-export .map-file-option p {flex:1 1 14rem;margin:0;line-height:1.45;font-size:.92rem;color:var(--muted)}
+#guest-export .map-file-option button {flex:1 1 10rem}
+#questionnaire-chooser #chooser-import {margin:.65rem 0 0;padding:.45rem 0;min-height:44px;text-decoration:underline}
+body.accounts.account-locked > .map-file-dialog[open] {display:block!important}
+dialog.map-file-dialog {
+  width:min(29rem,100% - 24px);max-width:none;max-height:calc(100dvh - 24px);
+  padding:clamp(16px,4vw,28px);overflow:auto;overscroll-behavior:contain;
+  background:var(--surface);color:var(--ink);overflow-wrap:anywhere;
+}
+.map-file-dialog h2 {font:550 clamp(1.65rem,4vw,2.1rem)/1.15 var(--serif);letter-spacing:-.03em;margin:0}
+.map-file-dialog p {line-height:1.5;font-size:.95rem;margin:.8rem 0;color:var(--muted)}
+.map-file-dialog input {display:block;max-width:100%;padding:.6rem;box-sizing:border-box}
+.map-file-dialog .map-file-preview {margin:1rem 0;padding:1rem;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper)}
+.map-file-preview h3 {font:600 1.1rem/1.3 var(--sans);margin:0;color:var(--accent)}
+.map-file-preview p {margin:.25rem 0 .6rem}
+.map-file-preview ul {padding:0;margin:0;display:flex;flex-wrap:wrap;gap:.25rem .8rem;list-style:none;font-size:.92rem}
+.map-file-status:empty {display:none}
+.map-file-dialog .dialog-actions {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:1rem}
+.map-file-dialog button {margin:0;min-height:44px;border-radius:24px;white-space:normal;line-height:1.3}
+/* Keep one visible title and one backdrop when entering from another dialog.
+   Native modal focus returns to the initiating button on cancellation. */
+body:has(.map-file-dialog[open]) :is(#questionnaire-chooser,#guest-export)[open] {visibility:hidden}
+body:has(.map-file-dialog[open]) :is(#questionnaire-chooser,#guest-export)::backdrop {background:transparent}
+.map-file-dialog input::file-selector-button {
+  appearance:none;border:1px solid var(--line);border-radius:1.5rem;
+  padding:.5rem .8rem;margin-right:.6rem;background:var(--paper);color:var(--accent);
+  font:600 .9rem/1.3 var(--sans);cursor:pointer;
+}
+.map-file-dialog input::file-selector-button:hover {background:var(--surface)}
+.map-file-dialog .dialog-actions .primary {width:auto;margin:0}
+@media(max-width:26rem){
+  .map-file-dialog .dialog-actions button {flex:1 1 100%}
 }

@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import {DELETED_SOURCE_NAME} from './account-model.mjs';
 import {communityMapAudience} from './community-sharing-ui.mjs';
 import {ComparisonCanvas} from './compare-canvas.mjs';
@@ -78,10 +103,17 @@ export class ParticipationUI{
     if(!this.controller.library.backToConversation.hidden){
       host.querySelector('h2').after(adEl('p',referenceLocation(this.controller.discussion,map,node),'citation-location'));
     }
-    // Outline and Canvas share this inspector. Keep one action on the
-    // selected node, even when the map has thousands of visible rows.
+    // Outline and Canvas share this inspector. Offer questions on the
+    // selected node only, including when arriving from a suggestion.
     if(!root){
-      const philosophy=adEl('button','Philosophy');philosophy.type='button';philosophy.onclick=()=>this.controller.library.definitions.read({type:'node',mapId:map.id,nodeId:node.id});host.append(philosophy);
+      const c=this.controller,row=adEl('div','','reference-action-row');
+      row.setAttribute('role','group');row.setAttribute('aria-label','Selected node actions');
+      if(c.account?.actor&&!(c.account.community&&!c.library.backToConversation.hidden)){
+        const questions=c.discussion.interactions.requestButtons(map,node,request=>c.library.compareWithMine(map.id,request));
+        for(const button of questions)button.dataset.returnKey='question:'+button.textContent;
+        row.append(...questions);
+      }
+      const philosophy=adEl('button','Philosophy');philosophy.type='button';philosophy.onclick=()=>c.library.definitions.read({type:'node',mapId:map.id,nodeId:node.id});row.append(philosophy);host.append(row);
     }
     if(map.ownerId!==this.actorId)this.controller.account?.safety?.add(host,{kind:'node',mapId:map.id,nodeId:node.id},map);
     if(root){supporters.textContent='A frame organizes the map. Select content nodes to record a co-sign.';return;}
