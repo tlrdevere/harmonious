@@ -1,3 +1,28 @@
+/*
+The contents of this file are subject to the Common Public Attribution License Version
+1.0 (the “License”); you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+https://github.com/tlrdevere/harmonious/blob/main/LICENSE.md. The License is based on
+the Mozilla Public License Version 1.1 but Sections 14 and 15 have been added to cover
+use of software over a computer network and provide for limited attribution for the
+Original Developer. In addition, Exhibit A has been modified to be consistent with
+Exhibit B.
+
+Software distributed under the License is distributed on an “AS IS” basis, WITHOUT
+WARRANTY OF ANY KIND, either express or implied. See the License for the specific
+language governing rights and limitations under the License.
+
+The Original Code is Harmonious.
+
+The Original Developer is the Initial Developer.
+
+The Initial Developer of the Original Code is Tyler DeVere. All portions of the code
+written by Tyler DeVere are Copyright (c) 2026 Tyler DeVere. All Rights Reserved.
+
+Exhibit B attribution: Based on Harmonious by Tyler DeVere
+https://projectharmonious.app/
+For previously released MIT material, see LICENSES/MIT.txt.
+*/
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {clientAssets} from '../scripts/client-assets.mjs';
@@ -53,6 +78,13 @@ async function settings(page){
 async function escape(page,opener){
   await page.keyboard.press('Escape');await dialog(page).waitFor({state:'hidden'});
   assert(await opener.evaluate(el=>el===document.activeElement));
+}
+async function enlargeSafetyDialog(page){
+  await page.setViewportSize({width:320,height:430});
+  await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+  // Wait for ResizeObserver to unpin the enlarged header before Chromium
+  // computes the scroll position for the first keyboard navigation.
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#member-safety-dialog header')).position==='static');
 }
 // A button can have focus and still be hidden behind a pinned heading.
 async function tabTo(page,selector,reverse=false){
@@ -129,8 +161,7 @@ try{
   await visit(reader,source('outline'),'outline');
   await enter(reader,nodeAction);
   assert.match(await nodeAction.getAttribute('aria-label'),/Node by Alice/);
-  await reader.setViewportSize({width:320,height:430});
-  await reader.evaluate(()=>document.documentElement.style.fontSize='200%');
+  await enlargeSafetyDialog(reader);
   await reader.locator('#safety-report').press('Enter');
   await tabTo(reader,'#safety-close');
   await tabTo(reader,'#safety-reason');
@@ -291,8 +322,7 @@ try{
     assert.match(await reader.locator('#safety-retention').innerText(),/30 days.*until the next cleanup/);
     assert.equal(count('report'),1);
     if(cancel){
-      await reader.setViewportSize({width:320,height:430});
-      await reader.evaluate(()=>document.documentElement.style.fontSize='200%');
+      await enlargeSafetyDialog(reader);
       await tabTo(reader,'#safety-close');
       await tabTo(reader,'#member-safety-dialog .safety-actions button:first-child');
       await tabTo(reader,'#safety-block');
