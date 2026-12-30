@@ -67,6 +67,17 @@ Run `python3 scripts/export-standalone.py` (or `python scripts/export-standalone
 
 For a browser inside a cloud workspace, serve the exported files on loopback with `python3 -m http.server 8000 --bind 127.0.0.1 --directory review` and open `http://127.0.0.1:8000/Harmonious-questionnaire.html` there.
 
+### Test both sides of a conversation
+
+Run `node scripts/build-fictional-spaces.mjs` to build two standalone exercises in `review/`. Open either file locally or use the loopback server above.
+
+- `Harmonious-oak-street.html` covers local decisions such as bus fares and neighborhood budgets.
+- `Harmonious-civic-forum.html` covers fair taxes, health care and money in politics. **Discussion questions** gives starting points for the existing U.S. pilot statements. The questions leave Compass scoring unchanged.
+
+Each file contains its own 24 fictional members. Open **Activity**, respond to a question, then use **View as** to read the reply from the other side. Switching members requires temporary browser tab storage. **Reset demo** or an ordinary reload restores the original exercise.
+
+Use fictional data only. Anyone with the file can switch to any member. The exercises simulate signed-in accounts locally and never connect to the beta. They do not test authentication or enforce privacy between real clients.
+
 ## Framework and design
 
 - [Original framework and process design](docs/framework.md)

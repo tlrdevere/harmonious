@@ -1,8 +1,8 @@
 import {activityEventForChange} from '../worker/activity-events.mjs';
 import {AccountError} from '../worker/account-policy.mjs';
 
-export function withMemoryActivity(store){
- const commit=store.commit.bind(store),events=[],mutes=new Map();let sequence=0;
+export function withMemoryActivity(store,{events=[],mutes=new Map()}={}){
+ const commit=store.commit.bind(store);let sequence=events.length;
  store.commit=async(actor,generation,changes)=>{
   const before=await store.snapshot(),result=await commit(actor,generation,changes),after=await store.snapshot();
   for(const change of changes){
