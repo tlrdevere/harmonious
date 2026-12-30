@@ -67,7 +67,13 @@ Run `python3 scripts/export-standalone.py` (or `python scripts/export-standalone
 
 For a browser inside a cloud workspace, serve the exported files on loopback with `python3 -m http.server 8000 --bind 127.0.0.1 --directory review` and open `http://127.0.0.1:8000/Harmonious-questionnaire.html` there.
 
-### Test both sides of a conversation
+### Practice spaces
+
+Open `/practice` on the beta site or choose **Practice spaces** in the account menu. This public test page works without signing in. Sam Rivera belongs to both Civic Forum and Oak Street. Each space has 24 other fictional members. Open **Activity** for a question from Elena about campaign donors. Switch **Space** to Oak Street for Maya’s question about bus fares. Return to Civic Forum to continue with Elena.
+
+**View as** switches fictional members within the current space. Select Sam again to change spaces. Each switch keeps edits, conversations and Activity separate in this tab. **Reset demo** or an ordinary refresh clears both practice spaces. Use fictional material only. The demo has no access to live account APIs. Anyone using the tab can switch roles, so it cannot provide confidential client workspaces.
+
+### Standalone exercises
 
 Run `node scripts/build-fictional-spaces.mjs` to build two standalone exercises in `review/`. Open either file locally or use the loopback server above.
 

@@ -200,7 +200,7 @@ export class ParticipationUI{
       if(p.mode==='copy')transferNodes(this.workspace,{sourceMapId:p.sourceMapId,targetMapId,nodeIds:ids,mode:'copy',parentId:adUI('adoption-parent-group').hidden?null:adUI('adoption-parent').value||null});
       else endorseNodes(this.workspace,{participantId:p.actorId,sourceMapId:p.sourceMapId,nodeIds:ids,scope:all.length===ids.length?scope:'selection',anchorId:p.anchorId,targetMapId:adUI('adoption-add').checked?targetMapId:null,parentId:adUI('adoption-parent-group').hidden?null:adUI('adoption-parent').value||null,replaceId:p.replaceId});
       this.controller.loadMap(this.controller.activeMapId);this.controller.populateMaps();this.controller.markDirty();adUI('adoption-dialog').close();this.pending=null;
-      this.feedback(p.mode==='copy'?`${ids.length} nodes copied. Open the destination map to adapt them.`:`${ids.length} co-signs recorded for ${this.personName(p.actorId)}. ${this.controller.accountMode?'Saving to your account…':'Save the workspace to keep them.'}`);this.renderExplore();
+      this.feedback(p.mode==='copy'?`${ids.length} nodes copied. Open the destination map to adapt them.`:`${ids.length} co-signs recorded for ${this.personName(p.actorId)}. ${this.controller.account?.practice?'Saved in this tab.':this.controller.accountMode?'Saving to your account…':'Save the workspace to keep them.'}`);this.renderExplore();
     }catch(error){adUI('adoption-error').textContent=error.message;}
   }
   renderHistory(){

@@ -21,7 +21,7 @@ export class InteractionApplicationUI{
     const source=preview.source.item,edge=preview.origin.target.type==='edge',reason=preview.operation==='reason';
     const cited=reason&&preview.reference?.map.id===map.id?preview.reference.item:null;
     if(['propose_alternative','dispute','offer_reason'].includes(preview.origin.action)&&!(reason&&preview.reference))form.append(applicationEl('p','Use your own words. The other person’s message stays in the conversation.','field-help'));
-    if(this.c.accountMode&&map.visibility==='shared')form.append(applicationEl('p','All signed-in beta participants can see changes to this shared map, including people who join later.','field-help'));
+    if(this.c.accountMode&&map.visibility==='shared')form.append(applicationEl('p',this.c.account?.sharingSpace?'Members of '+this.c.account.sharingSpace.name+' can see changes to this shared map.':'All signed-in beta participants can see changes to this shared map, including people who join later.','field-help'));
     const effect=applicationEl('p','','field-help');effect.id='application-preview';effect.setAttribute('role','status');form.append(effect);
     const field=(text,input,name)=>{input.id='application-'+name;const l=applicationEl('label',text);l.htmlFor=input.id;form.append(l,input);return input;};
     const mode=applicationEl('select');mode.append(new Option(reason&&preview.reference?'Create an independent copy':'Create a node','copy'),new Option('Use an existing node','existing'));

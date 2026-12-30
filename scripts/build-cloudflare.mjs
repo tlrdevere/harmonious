@@ -1,3 +1,4 @@
+import {practiceAssets} from './fictional-spaces/render.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import {build} from 'esbuild';
@@ -6,6 +7,7 @@ import {clientAssets} from './client-assets.mjs';
 export async function cloudflareBundle({strictSaves=false}={}){
   if(typeof strictSaves!=='boolean')throw Error('Choose a boolean save mode.');
   const assets=await clientAssets();
+  Object.assign(assets,await practiceAssets(assets));
   // Serialize binary icons compactly. Decode only a requested icon, never
   // a workspace response, and skip decoding entirely on HEAD.
   for(const asset of Object.values(assets)){

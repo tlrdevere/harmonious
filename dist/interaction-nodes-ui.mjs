@@ -308,7 +308,7 @@ export class InteractionNodesUI{
     if(this.request&&hasPrivateSource(d))this.audience.append(el('p','Saving this question sends no alert. To send a new question, use a shared map. You can review sharing in Map settings.'));
     if(this.value==='new'){
       const where=this.map.value?' under '+frames[this.frame.value]+' on '+this.map.selectedOptions[0].text:'';
-      const audience=d.c.account?.community?.name||'the beta';
+      const audience=d.c.account?.sharingSpace?.name||'the beta';
       this.audience.append(el('p',local?'The new node'+where+' stays in this workspace.':'Everyone in '+audience+' can see the new shared node'+where+'.'));
     }else if(this.reviewed)this.audience.append(el('p','This links the existing node. Neither map changes.'));
     if(d.c.account?.facilitator?.context)this.audience.append(el('p','Facilitator contributions go through review before publication.'));

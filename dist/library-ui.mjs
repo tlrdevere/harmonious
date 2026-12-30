@@ -388,8 +388,8 @@ export class LibraryUI{
     const kind=map.mapType==='reference'?'Reference map':draft?'Questionnaire draft · '+formName:
       map.questionnaire?formName:'Personal worldview';
     const updated=map.updatedAt?' · Updated '+new Date(map.updatedAt).toLocaleDateString():'';
-    const community=c.account?.community;
-    const visibility=community?(map.visibility==='shared'?'Shared with '+community.name:'Only me'):
+    const community=c.account?.community,audience=c.account?.sharingSpace;
+    const visibility=audience?(map.visibility==='shared'?'Shared with '+audience.name:'Only me'):
       map.visibility==='shared'?(c.fileMode?'Shared in this file':'Shared with beta participants'):'Private';
     const last=map.id===c.activeMapId?' · Last opened':'';
     const card=this.card(map.name,`${this.name(map)} · ${kind}${updated}${last}`,()=>this.openMap(map.id),'Open map','map:'+map.id);
@@ -530,7 +530,7 @@ export class LibraryUI{
       (owned.length===0||owned.length===1&&canStartQuestionnaire(owned[0]));
     const intro=section.querySelector('.library-heading p');
     intro.hidden=!suggest;
-    intro.textContent=suggest?'Choose a questionnaire to turn your answers into an editable map. You can save a private draft and come back later. If you share your map, everyone in the beta can read its nodes, including ones you add in replies. Conversations stay between map owners.':'';
+    intro.textContent=suggest&&this.c.account?.practice?'Create a practice map in '+this.c.account.practice.name+'. Changes last until you reload.':suggest?'Choose a questionnaire to turn your answers into an editable map. You can save a private draft and come back later. If you share your map, everyone in the beta can read its nodes, including ones you add in replies. Conversations stay between map owners.':'';
     this.createMapButton.classList.toggle('primary',!suggest);
     // The signed-out homepage has no Explore control. Keep navigation and
     // these entry points independent from questionnaire eligibility.

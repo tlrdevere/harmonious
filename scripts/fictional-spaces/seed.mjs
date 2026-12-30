@@ -33,7 +33,10 @@ import {makeDiscussion} from '../../dist/discussion.mjs';
 // A fresh, fictional personal workspace. The snapshot stays inside the local
 // account store. Only pass a viewer's projected workspace and Activity to the UI.
 export function seedWorld(members,prompts=[]){
-  const actors=members.map(({name})=>({id:crypto.randomUUID(),name:name.trim()}));
+  // The same fictional account can enter several independent exercises.
+  const actors=members.map(({name,actorId=crypto.randomUUID()})=>({id:actorId,name:name.trim()}));
+  if(new Set(actors.map(a=>a.id)).size!==actors.length)
+    throw Error('Each fictional account can join a space only once.');
   if(actors.some(a=>!a.name)||new Set(actors.map(a=>a.name)).size!==actors.length)
     throw Error('Give every fictional person a distinct name.');
   const snapshot={revision:1,records:[]},events=[];

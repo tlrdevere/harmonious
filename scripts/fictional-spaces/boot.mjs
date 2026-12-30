@@ -23,27 +23,43 @@ Exhibit B attribution: Based on Harmonious by Tyler DeVere
 https://projectharmonious.app/
 For previously released MIT material, see LICENSES/MIT.txt.
 */
-// This module is bundled into a standalone exercise only. The two files
-// have separate fictional rosters and no account provider or network access.
+// Only the standalone exercises and /practice use this entry. Each document
+// binds its Worker adapter to a single fictional membership for its lifetime.
 import {handleAccountAPI} from '../../worker/account-api.mjs';
 import {AccountError} from '../../worker/account-policy.mjs';
 import {accountKey} from '../../dist/account-model.mjs';
 import {withMemoryActivity} from '../../tests/activity-memory-store.mjs';
 import {seedWorld} from './seed.mjs';
 
-export function openSpace({members,prompts,title,topics=[]}){
-  const handoff='fictional-space:'+title+':'+location.pathname;
-  // Only a deliberate switch carries work across a reload. A normal refresh
-  // starts a fresh exercise. Consume the handoff before loading the editor.
+export function openSpace(sample){
+  openExercise(()=>({
+    worlds:[{title:sample.title,topics:sample.topics,...seedWorld(sample.members,sample.prompts)}],
+    world:0,index:0
+  }),()=>[{world:0}]);
+}
+
+export function openExercise(create,memberships){
+  // One handoff per tab and document. Never reuse a beta identifier, cookie,
+  // snapshot or browser preference. Reload without a switch resets the demo.
+  const handoff='fictional-space:v2:'+location.pathname;
   let saved;
   try{
-    const raw=sessionStorage.getItem(handoff);
-    sessionStorage.removeItem(handoff);
+    const raw=window.sessionStorage.getItem(handoff);
+    window.sessionStorage.removeItem(handoff);
     if(raw)saved=JSON.parse(raw);
-  }catch{/* Unavailable storage still allows a single-person walkthrough. */}
-  const {snapshot,events,actors,index=0}=saved||seedWorld(members,prompts);
-  const mutes=new Map((saved?.mutes||[]).map(([k,ids])=>[k,new Set(ids)]));
+  }catch{/* With storage disabled a fresh exercise still works. */}
+  const {worlds,world,index}=saved||create();
+  const current=worlds[world];
+  const {title,topics=[],snapshot,events,actors}=current;
   const actor=actors[index];
+  const spaces=memberships(worlds,actor.id);
+  const mutes=new Map((current.mutes||[]).map(([k,ids])=>[k,new Set(ids)]));
+  const settings=new Map();
+  globalThis.practiceStorage={
+    getItem:key=>settings.get(key)??null,
+    setItem:(key,value)=>settings.set(key,String(value)),
+    removeItem:key=>settings.delete(key)
+  };
   const store=withMemoryActivity({
     async snapshot(){return structuredClone(snapshot);},
     async commit(ownerId,revision,changes){
@@ -66,6 +82,7 @@ export function openSpace({members,prompts,title,topics=[]}){
     SUPABASE_PUBLISHABLE_KEY:'fictional',SUPABASE_SECRET_KEY:'fictional',SIGNUP_MODE:'public'};
   const auth={identify:async()=>({actor,cookies:[]})};
   globalThis.HARMONIOUS_ACCOUNTS=true;
+  globalThis.HARMONIOUS_PRACTICE=Object.freeze({name:title});
   // Route only the operations needed for this exercise to the actual Worker
   // handler. All unsupported operations fail closed. CSP also forbids fetch.
   globalThis.offlineRequest=async(path,options={})=>{
@@ -85,7 +102,19 @@ export function openSpace({members,prompts,title,topics=[]}){
     choose.add(new Option(profile.value.name,String(i)));
   }
   choose.value=String(index);
-  document.getElementById('demo-space').textContent=title+' · Fictional demo';
+  const space=document.getElementById('demo-space');
+  for(const entry of spaces)space.add(new Option(worlds[entry.world].title,String(entry.world)));
+  space.value=String(world);
+  space.disabled=spaces.length===1;
+  if(worlds.length===1){
+    space.parentElement.hidden=true;
+    document.getElementById('demo-title').textContent=title+' · Fictional demo';
+  }else if(space.disabled){
+    const back=document.getElementById('demo-return');
+    back.hidden=false;
+    back.textContent='View as '+actors[0].name+' to switch spaces';
+    back.onclick=()=>change(world,0);
+  }
   const questions=document.getElementById('demo-topics');
   questions.hidden=!topics.length;
   for(const {item,question} of topics){
@@ -93,29 +122,40 @@ export function openSpace({members,prompts,title,topics=[]}){
     li.textContent=question+' (Q'+item+')';
     questions.querySelector('ul').append(li);
   }
-  document.title=title+' · Harmonious offline demo';
+  document.title=title+' · Harmonious practice';
   history.replaceState(null,'','#library=maps&home=1');
-  function change(next){
+  function change(destination,next){
     choose.value=String(index);
-    if(next===index)return;
+    space.value=String(world);
+    if(destination===world&&index===next)return;
+    if(destination!==null){
+      if(destination===world){
+        if(!actors[next])return;
+      }else if(!spaces.some(m=>m.world===destination&&m.index===next))return;
+    }
     const busy=document.querySelector('#storage-status[data-state="dirty"],dialog[open]');
     // Ask the editor's own draft guards before staging any handoff.
     if(busy||!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))){
       alert('Finish editing or close the open window before switching.');return;
     }
-    if(next===null&&!confirm('Reset this fictional space? All changes in this demo will be lost.'))return;
-    if(next===null){
-      try{sessionStorage.removeItem(handoff);}catch{/* No handoff to clear. */}
+    if(destination===null&&!confirm('Reset the demo? This discards your changes in all practice spaces.'))return;
+    if(destination===null){
+      try{window.sessionStorage.removeItem(handoff);}catch{/* No handoff to clear. */}
     }else{
       try{
-        sessionStorage.setItem(handoff,JSON.stringify({snapshot,actors,events,index:next,
-          mutes:[...mutes].map(([k,ids])=>[k,[...ids]])}));
+        current.mutes=[...mutes].map(([k,ids])=>[k,[...ids]]);
+        window.sessionStorage.setItem(handoff,JSON.stringify({worlds,world:destination,index:next}));
       }catch{
         alert('Switching members requires temporary tab storage. Your current exercise is still open.');return;
       }
     }
     location.reload();
   }
-  choose.onchange=()=>change(Number(choose.value));
-  document.getElementById('demo-reset').onclick=()=>change(null);
+  choose.onchange=()=>change(world,Number(choose.value));
+  space.onchange=()=>{
+    const target=spaces.find(m=>String(m.world)===space.value);
+    if(target)change(target.world,target.index);
+    else space.value=String(world);
+  };
+  document.getElementById('demo-reset').onclick=()=>change(null,null);
 }

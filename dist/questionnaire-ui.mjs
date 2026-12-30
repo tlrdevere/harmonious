@@ -441,7 +441,7 @@ export class QuestionnaireUI{
     this.actions.append(qButton(this.c.guest?'Pause in this tab':'Save draft',session.pause,'questionnaire-save-draft'),primary);
   }
   audience(map){
-    const space=this.c.account?.community;
+    const space=this.c.account?.sharingSpace;
     const changes=this.session.definition?.scoring?'answers, notes and any Compass changes':'answers and notes';
     const text=space?(map.visibility==='shared'?'Members of '+space.name+' can see your '+changes+' as soon as you save.':'Only you can see these answers in '+space.name+'.'):
       this.c.fileMode?'Anyone with the downloaded file can read your answers and notes.':
@@ -480,7 +480,7 @@ export class QuestionnaireUI{
     const first=map.nodes.find(node=>node.questionnaireItem);
     const philosophy=map.philosophyNodes.some(node=>node.questionnaireItem);
     const next=qEl('section','','questionnaire-next');
-    const space=this.c.account?.community;
+    const space=this.c.account?.sharingSpace;
     const state=this.c.guest?'Your map is only in this tab. Save or export it before you leave.':space?(map.visibility==='shared'?'Your map is shared with '+space.name+'.':'Your answers and results are private.'):
       this.c.fileMode?'Keep the downloaded workspace file safe. Anyone with it can read your answers.':map.visibility==='shared'?'Your map is shared with beta participants.':this.c.accountMode?'Your map is private. To share it later, open Map settings.':'Your map is private. You can share it later.';
     const edit=first?'Open a node to edit it.'+(philosophy?' Your Philosophy answers are in a separate section.':''):'Your answers are in Philosophy. Edit them there or add ideas to your map.';
@@ -606,7 +606,9 @@ export class QuestionnaireUI{
       const privacy=qEl('section','','questionnaire-privacy');
       const local=this.c.fileMode;
       const explanation=qEl('div');explanation.id='questionnaire-share-details';
-      if(local)explanation.append(qEl('p',(scoring?'Sharing lists this map on the compass inside this file when it has both scores. ':'Sharing lists this map inside this file. ')+'Anyone with the workspace file can read its contents.'));
+      const practice=this.c.account?.practice;
+      if(practice)explanation.append(qEl('p','Sharing makes your map, ratings and notes visible to the fictional members of '+practice.name+'. Changes last until you reload.'));
+      else if(local)explanation.append(qEl('p',(scoring?'Sharing lists this map on the compass inside this file when it has both scores. ':'Sharing lists this map inside this file. ')+'Anyone with the workspace file can read its contents.'));
       else{
         const signup=betaSignupNotice(this.c.account?.signup);
         const audience=(shared?'Current':'If you share, current')+' and future beta members can see your map, ratings'+(scoring?', notes and any Compass point.':' and notes.');
@@ -614,7 +616,7 @@ export class QuestionnaireUI{
         explanation.append(qEl('p',[signup,audience].filter(Boolean).join(' '),'questionnaire-intro'),qEl('p',shared?'Making the map private removes it from shared views. '+copies:copies,'questionnaire-intro'));
         if(!shared)explanation.append(qEl('p','When both maps are shared, only you and the other owner can read earlier messages.','questionnaire-intro'));
       }
-      privacy.append(qEl('h3',local?(shared?'Shared in this file':'Private in this file'):(shared?'Shared with beta participants':'Private')),explanation);
+      privacy.append(qEl('h3',local?(shared?'Shared in this file':'Private in this file'):(shared?(practice?'Shared with '+practice.name:'Shared with beta participants'):'Private')),explanation);
       const shareLabel=local?(shared?'Make private in this file':'Share map and answers in this file'):(shared?'Make map and answers private':'Share map and questionnaire answers');
       const share=qButton(shareLabel,()=>this.write(['visibility',!shared],candidate=>{candidate.visibility=shared?'private':'shared';},()=>this.navigate('results')),'questionnaire-share');
       share.setAttribute('aria-describedby',explanation.id);privacy.append(share);

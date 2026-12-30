@@ -60,7 +60,9 @@ export function installSharingReview(account,menu){
       const own=maps.filter(m=>m.ownerId===actorId&&!m.deletedAt&&!m.unavailable);
       const shared=libraryMapOrder(own.filter(m=>m.visibility==='shared'));
       const total=element('h3',shared.length?count(shared.length,'shared map'):'No shared maps');
-      const audience=element('p',[betaSignupNotice(account.signup),'Everyone in the beta, including people who join later, can read and copy shared nodes. Your conversations stay between the map owners.'].filter(Boolean).join(' '));
+      const audience=element('p',account.practice?
+        'Everyone in '+account.practice.name+' can read and copy shared nodes. Practice changes stay in this tab. You can switch members to see another person’s view.':
+        [betaSignupNotice(account.signup),'Everyone in the beta, including people who join later, can read and copy shared nodes. Your conversations stay between the map owners.'].filter(Boolean).join(' '));
       content.replaceChildren(total,audience);
       const list=element('ul');list.setAttribute('role','list');
       for(const map of shared){

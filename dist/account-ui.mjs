@@ -56,6 +56,9 @@ export class AccountWorkspace{
   constructor(controller){
     this.controller=controller;this.actor=null;this.baseline=new Map();this.revisions={};this.ownedKeys=[];this.timer=null;this.draftTimer=null;this.saving=false;this.blocked=false;this.loading=false;
     this.authIntent='signin';this.authEpoch=0;this.pendingCode=null;this.codeCooldowns=new Map();this.verifyCooldowns=new Map();this.sending=false;this.verifying=false;
+    // A practice label only changes audience copy. The fictional entry
+    // point supplies its own isolated store and never uses a beta session.
+    this.practice=globalThis.HARMONIOUS_PRACTICE||null;
     this.community=null;this.communityBusy=false;this.spaces=new WorkspaceSpaces(this);
     this.mount();this.install();this.facilitator=new FacilitatorUI(this);this.activity=new ActivityUI(this);
   }
@@ -124,7 +127,7 @@ export class AccountWorkspace{
     backup.title='Keep the file private. Anyone with it can read the maps and conversations it contains.';
     backup.setAttribute('aria-description',backup.title);
     document.querySelector('#editor-main .workspace-header').append(document.querySelector('.map-switcher'));
-    document.querySelector('.prototype').textContent='Beta';document.querySelector('.participant-control').hidden=true;
+    document.querySelector('.prototype').textContent=this.practice?'Practice':'Beta';document.querySelector('.participant-control').hidden=true;
     document.querySelector('.participation-subnav > span').textContent='Your co-signs are recorded under your account';
     accountUI('map-settings').textContent='Map settings';accountUI('map-settings').setAttribute('aria-label','Map settings, name and sharing');
     accountUI('map-dialog').setAttribute('aria-labelledby','map-dialog-title');
@@ -180,6 +183,7 @@ export class AccountWorkspace{
     const load=c.loadMap.bind(c);c.loadMap=id=>{if(this.facilitator?.context&&c.workspaceDirty&&id!==c.activeMapId){c.message('Review this facilitator contribution before opening another map.');return;}const map=c.workspace.maps.find(m=>m.id===id);if(!map||map.unavailable||this.actor&&map.ownerId!==this.actor.id)return;load(id);this.renderAccountName();};
     const populate=c.populateMaps.bind(c);c.populateMaps=()=>{populate();const picker=accountUI('map-select');picker.replaceChildren(accountOption('','Choose a map…'),...c.workspace.maps.filter(m=>m.ownerId===this.actor?.id&&!m.unavailable).map(m=>accountOption(m.id,m.name)));picker.value=c.activeMapId||'';};
     const sharing=accountUI('map-visibility'),sharingHelp=accountUI('map-audience'),confirmMap=accountUI('confirm-map');
+    if(this.practice)sharing.querySelector('[value="shared"]').textContent='Everyone in '+this.practice.name;
     const setSharingOptions=()=>{
       const existing=c.renameMap?c.activeMap():null;
       const status=existing?existing.questionnaire?.status:c.startingQuestionnaire()?'draft':null;
@@ -192,7 +196,10 @@ export class AccountWorkspace{
         accountUI('map-dialog-title').textContent='Map name and sharing';
         confirmMap.textContent=shared===wasShared?'Save changes':shared?'Share map':'Make map private';
       }else if(status!=='draft')confirmMap.textContent=shared?'Create shared map':'Create map';
-      if(status==='draft'){
+      if(this.practice){
+        sharingHelp.textContent=(shared?'Everyone in '+this.practice.name+' can read and copy your nodes, ratings and notes. ':'Only this fictional member can see the map. ')+
+          'Practice stays in this tab. Anyone using the demo can switch members.';
+      }else if(status==='draft'){
         sharingHelp.textContent='Your draft is private. If you share the finished map, everyone in the beta can read its nodes, answers and notes. Conversations stay between map owners.';
       }else if(shared){
         const answers=status!=='submitted'?'':findQuestionnaire(existing.questionnaire.version)?.scoring?
@@ -235,8 +242,8 @@ export class AccountWorkspace{
         c.loadMap(c.activeMapId);c.markDirty();
       }
     };
-    const action=c.participation.refreshAction.bind(c.participation);c.participation.refreshAction=()=>{action();if(c.participation.pending?.mode!=='copy')accountUI('adoption-meaning').textContent+=this.community?' Your display name and co-sign are visible to members of '+this.community.name+' who can view this source. A private destination map stays private.':' Your display name and co-sign are visible to beta participants who can view this source. A private destination map stays private.';};
-    const record=c.record.bind(c);c.record=async()=>{await record();if(accountUI('comparison-error').dataset.state==='success')accountUI('comparison-error').textContent='Judgment recorded. Saving to your account…';};
+    const action=c.participation.refreshAction.bind(c.participation);c.participation.refreshAction=()=>{action();if(c.participation.pending?.mode!=='copy')accountUI('adoption-meaning').textContent+=this.sharingSpace?' Your display name and co-sign are visible to members of '+this.sharingSpace.name+' who can view this source. A private destination map stays private.':' Your display name and co-sign are visible to beta participants who can view this source. A private destination map stays private.';};
+    const record=c.record.bind(c);c.record=async()=>{await record();if(accountUI('comparison-error').dataset.state==='success')accountUI('comparison-error').textContent=this.practice?'Judgment recorded in this tab.':'Judgment recorded. Saving to your account…';};
   }
   async request(path,body,method='POST'){
     if(this.controller.guest)throw Error('Guest maps stay in this tab.');
@@ -297,9 +304,10 @@ export class AccountWorkspace{
       return d.revealInteraction(route.entry);
     }finally{this.loading=false;this.status();if(c.workspaceDirty&&!this.blocked)this.schedule();}
   }
+  get sharingSpace(){return this.community||this.practice;}
   renderAccountName(){
     if(!this.actor)return;const c=this.controller,person=c.workspace.participants.find(p=>p.id===this.actor.id);if(person)this.actor={...this.actor,name:person.name};accountUI('account-display').textContent=this.actor.name;
-    const map=c.activeMap();if(map)accountUI('map-person').textContent=`${c.workspace.participants.find(p=>p.id===map.ownerId)?.name||map.person} · ${map.mapType==='reference'?'Reference map':'Personal worldview'} · ${this.community?(map.visibility==='shared'?'Shared with '+this.community.name:'Only me'):map.visibility==='shared'?'Shared with beta participants':'Only you'}`;
+    const map=c.activeMap();if(map)accountUI('map-person').textContent=`${c.workspace.participants.find(p=>p.id===map.ownerId)?.name||map.person} · ${map.mapType==='reference'?'Reference map':'Personal worldview'} · ${this.sharingSpace?(map.visibility==='shared'?'Shared with '+this.sharingSpace.name:'Only me'):map.visibility==='shared'?'Shared with beta participants':'Only you'}`;
   }
   async saveDisplayName(){
     const c=this.controller,name=accountUI('display-name-value').value.trim(),error=accountUI('display-name-error');
@@ -545,7 +553,7 @@ export class AccountWorkspace{
     }
     if(busy&&!this.saving&&!message)message='Community busy · Changes not saved yet';
     accountUI('storage-status').dataset.state=c.workspaceDirty?'dirty':'saved';
-    const text=message||(!this.actor?'Sign in to open your maps':this.saving?'Saving…':this.blocked?'Save needs attention':c.workspaceDirty?'Changes waiting to save':c.editor.hasChildDraft?.()?'Child node draft · Add child node to save':c.editor.hasDraft()?'Node changes waiting to save':c.discussion?.dirty?(this.community?'Unsaved conversation draft':'Conversation draft · Add to map to save'):c.argument?.dirty?'Argument draft - Save the form':c.comparisonDirty?'Comparison draft · Record to save':'All changes saved');
+    const text=message||(!this.actor?'Sign in to open your maps':this.saving?'Saving…':this.blocked?'Save needs attention':c.workspaceDirty?'Changes waiting to save':c.editor.hasChildDraft?.()?'Child node draft · Add child node to save':c.editor.hasDraft()?'Node changes waiting to save':c.discussion?.dirty?(this.community?'Unsaved conversation draft':'Conversation draft · Add to map to save'):c.argument?.dirty?'Argument draft - Save the form':c.comparisonDirty?'Comparison draft · Record to save':this.practice?'Saved in this tab':'All changes saved');
     accountText('storage-status',text);
   }
   schedule(){if(this.facilitator?.context){this.status('Facilitator changes waiting for review');return;}clearTimeout(this.timer);if(this.actor&&!this.blocked&&!this.loading)this.timer=setTimeout(()=>this.save(false),900);}
