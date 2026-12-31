@@ -39,7 +39,7 @@ export function installCommunities(account,menu){
     }else if(!trigger.isConnected)menu.prepend(trigger);
   }
   function session(info){
-    enabledFor=info.communities===true&&!info.testAccount?info.actor?.id:null;
+    enabledFor=info.communities===true&&!info.testSpaces&&!info.testAccount?info.actor?.id:null;
     sync(account.actor?.id);
   }
   function open(){

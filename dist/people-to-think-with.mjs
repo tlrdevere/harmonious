@@ -305,7 +305,7 @@ export class PeopleFeed{
   actor(){
     const c=this.c,a=c.account;
     return c.ready&&c.mode==='library'&&c.library.section==='maps'&&!c.library.browsing&&
-      !c.guest&&!a?.community&&!a?.facilitator?.context&&!a?.spaces?.leaving&&!a?.blocked&&a?.actor?.id;
+      !c.guest&&this.q.canSuggest()&&!a.spaces?.leaving&&!a.blocked&&a.actor.id;
   }
   usable(map){
     return map.mapType==='personal'&&map.questionnaire?.status==='submitted'&&findQuestionnaire(map.questionnaire.version);
@@ -390,7 +390,8 @@ export class PeopleFeed{
       important:this.q.important(map.id,definition.version)},definition);
     this.cards.replaceChildren();
     if(choices.length){
-      this.notice.textContent='You rated these statements differently. Opening a shared idea won’t send a message or share your map.';
+      this.notice.textContent=(this.c.account.community?'These are fictional members of '+this.c.account.community.name+'. ':'')+
+        'You rated these statements differently. Opening a shared idea won’t send a message or share your map.';
       const visit=(other,node)=>this.check(()=>this.q.followSuggestion(map,other,node,{
         from:{...this.c.library.captureLocation(),feedMap:map.id}
       }));

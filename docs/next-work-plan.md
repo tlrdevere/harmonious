@@ -4,9 +4,15 @@
 
 **Live testing, December 31, 2026.** [Worker 79](deployment-status.md#worker-79-live-for-testing) is live on [projectharmonious.app](https://projectharmonious.app) for testing. Continue feature development and small, tested deployments. Marketing has not started. The live site already allows public signup, so preserve privacy, ownership and authorization on every release.
 
-1. Check sign-in, a private edit, reload and access with approved test accounts. The deployment verified signed-out access. The beta database is verified through migration 40.
+1. Check sign-in, a private edit, reload and access with approved test accounts. The deployment verified signed-out access. The beta database is verified through [migration 41](post-roadmap/migration-review.md#signed-in-test-spaces).
 2. Review the [first visit](#public-site-and-first-visit) on the live beta. Try the new guest entry, public header and **Priority issue** on a real phone. Keep the Status Quo experiment separate.
 3. Follow the [testing release sequence](post-roadmap-readiness.md#release-sequence) for each change. Revisit backups, wider monitoring, device coverage and launch policies during development, well before marketing or general use.
+
+## Signed-in test spaces
+
+The owner wants to use one account to test two spaces and keep progress between visits. On the [signed-in build](../README.md#signed-in-test-spaces), start in Harmonious and switch to Civic Forum. Create a private map and save a question about a fictional member's view. Start a separate draft in Oak Street. Sign out, sign back in and check that your question, draft and personal maps each stayed in the right place.
+
+**Review decision.** Check whether the current space and the audience are clear before sharing a map or saving a question. Fictional members cannot reply. Use the separate temporary demo to play both sides. Keep invitations and general community access off.
 
 ## Practice spaces
 
@@ -16,7 +22,7 @@ Open [Practice spaces](https://projectharmonious.app/practice) without signing i
 2. Close the conversation and switch **Space** to **Oak Street**. Look for Maya Chen's question about bus fares. Check whether the map and Activity make it clear which space you are in.
 3. Return to **Civic Forum**. Choose **View as → Elena Park** to read Sam's reply. Switch back to Sam to change spaces again.
 
-**Review decision.** Is the current space and audience clear enough when you switch maps or reply? Keep [real community access](phase-5-communities.md) disabled during this exercise.
+The [community design](phase-5-communities.md) covers future groups of real members. The temporary demo has no access to saved work.
 
 ## First conversations and map files · Live testing
 

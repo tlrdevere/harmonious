@@ -67,6 +67,16 @@ Run `python3 scripts/export-standalone.py` (or `python scripts/export-standalone
 
 For a browser inside a cloud workspace, serve the exported files on loopback with `python3 -m http.server 8000 --bind 127.0.0.1 --directory review` and open `http://127.0.0.1:8000/Harmonious-questionnaire.html` there.
 
+### Signed-in test spaces
+
+Sign in with the designated account and use **Space** to switch between **Harmonious**, **Civic Forum** and **Oak Street**. Harmonious keeps your existing personal maps. Each test space starts with 24 fictional members and an empty collection for your own maps. You can return to your drafts, maps and comparisons after signing out or changing devices.
+
+- In Civic Forum, choose **Explore maps → Compass** to see the fictional members' positions. Their answers cover fair taxes, health care and money in politics. Oak Street covers local issues such as bus fares.
+- Choose **Start questionnaire** for a private map of your own. Use **People to think with** to find differing views in this space. Priority marks guide suggestions until you reload or switch spaces.
+- Try **Request a source** or **Ask about two views** on a shared idea. You can save a question and revisit it, but fictional members cannot sign in or reply. Sharing a map in a test space keeps it in that space. Invitations are disabled.
+
+See the [database review](docs/post-roadmap/migration-review.md#signed-in-test-spaces) for the membership rules. No test member has an Auth account or a profile in the main workspace.
+
 ### Practice spaces
 
 Open `/practice` on the beta site or choose **Practice spaces** in the account menu. This public test page works without signing in. Sam Rivera belongs to both Civic Forum and Oak Street. Each space has 24 other fictional members. Open **Activity** for a question from Elena about campaign donors. Switch **Space** to Oak Street for Maya’s question about bus fares. Return to Civic Forum to continue with Elena.

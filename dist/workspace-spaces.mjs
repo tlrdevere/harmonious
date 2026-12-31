@@ -11,6 +11,7 @@ export class WorkspaceSpaces{
     this.focus=()=>{if(!document.hidden)this.check();};
   }
   get id(){return this.a.community?.id||'';}
+  get personalName(){return this.testSpaces?'Harmonious':'Harmonious beta';}
   get scope(){
     const {membershipId,permissionRevision}=this.a.community;
     return {membershipId,permissionRevision};
@@ -19,6 +20,7 @@ export class WorkspaceSpaces{
   async start(session){
     const hash=new URLSearchParams(location.hash.slice(1));
     const target=hash.get('space');
+    this.testSpaces=session.communities===true&&session.testSpaces===true&&!session.testAccount;
     if(!session.communities){
       if(hash.has('space'))return this.unavailable();
       return true;
@@ -30,6 +32,13 @@ export class WorkspaceSpaces{
       if(target||this.id)throw error;
       // A disabled or unavailable community service must not lock an
       // existing beta account out of its personal maps.
+      if(this.testSpaces){
+        if(!this.select)this.mount();
+        this.select.replaceChildren(new Option(this.personalName,''));
+        this.select.disabled=true;
+        this.notice.textContent='Couldn’t load your test spaces.';
+        this.retry.hidden=false;
+      }
       return true;
     }
     if(list.actorId!==this.operator)return this.unavailable();
@@ -42,6 +51,8 @@ export class WorkspaceSpaces{
       this.a.facilitator.menu.hidden=true;
       this.a.testAccounts.manage.hidden=true;
       this.a.communities.session({});
+      // These fictional members have no personal accounts to block.
+      if(this.testSpaces)this.a.safety.session({});
       for(const id of ['open-workspace','download-workspace','workspace-file','reload-workspace']){
         const field=document.getElementById(id);field.hidden=true;field.disabled=true;
       }
@@ -74,7 +85,14 @@ export class WorkspaceSpaces{
     this.retry=document.createElement('button');this.retry.type='button';
     this.retry.textContent='Retry';this.retry.hidden=true;
     this.retry.onclick=()=>this.check();
-    bar.append(label,this.select,this.notice,this.retry);
+    bar.append(label,this.select);
+    if(this.testSpaces){
+      this.help=document.createElement('span');
+      this.help.id='space-help';
+      this.select.setAttribute('aria-describedby',this.help.id);
+      bar.append(this.help);
+    }
+    bar.append(this.notice,this.retry);
     // The account menu is closed during editing and phone layouts hide
     // the top bar status. Keep failed autosaves actionable in every view.
     if(this.id){
@@ -98,14 +116,14 @@ export class WorkspaceSpaces{
       current.permissionRevision!==this.a.community.permissionRevision))return this.unavailable(!!current);
     // Use the same short reference as the membership list when two
     // audiences would otherwise have the same name, including in dialogs.
-    const seen=new Set(['Harmonious beta']),duplicates=new Set();
+    const seen=new Set([this.personalName]),duplicates=new Set();
     for(const {name} of communities){
       if(seen.has(name))duplicates.add(name);
       seen.add(name);
     }
     const groups=communities.map(g=>duplicates.has(g.name)?{...g,name:g.name+' #'+g.id.slice(0,8).toUpperCase()}:g);
     // Leave native keyboard selection undisturbed on an unchanged poll.
-    if(this.select.options.length&&JSON.stringify(groups)===JSON.stringify(this.groups))return;
+    if(this.select.options.length&&(!this.help||this.help.textContent)&&JSON.stringify(groups)===JSON.stringify(this.groups))return;
     this.groups=groups;
     if(this.id){
       this.a.community.name=this.groups.find(g=>g.id===this.id).name;
@@ -116,9 +134,11 @@ export class WorkspaceSpaces{
       item.value=value;item.textContent=label;
       return item;
     };
-    this.select.replaceChildren(option('','Harmonious beta'),...this.groups.map(({id,name})=>option(id,name)));
+    this.select.replaceChildren(option('',this.personalName),...this.groups.map(({id,name})=>option(id,name)));
     this.select.value=this.id;
     this.select.disabled=!communities.length;
+    if(this.help)this.help.textContent=this.id?'Work saves to your account. Fictional members can’t reply.':
+      communities.length?'Switch spaces to explore fictional maps.':'No test spaces available.';
     this.clearPositions(new Set(['beta',...communities.map(g=>g.membershipId)].map(id=>this.prefix+actorId+':'+id)));
   }
   forgetGroups(){
@@ -128,6 +148,8 @@ export class WorkspaceSpaces{
     if(this.id||!this.select)return;
     document.querySelector('#member-safety-dialog[data-community-review]')?.close();
     this.groups=[];
+    this.help?.remove();
+    this.select.removeAttribute('aria-describedby');
     this.select.replaceChildren(new Option('Harmonious beta',''));
     this.select.disabled=true;
     this.clearPositions();
@@ -152,6 +174,10 @@ export class WorkspaceSpaces{
       if(this.leaving)return;
       if([401,403,404].includes(error.status))return this.id?this.unavailable():this.forgetGroups();
       if(this.id)this.offline();
+      else if(this.testSpaces){
+        this.notice.textContent='Couldn’t load your test spaces.';
+        this.retry.hidden=false;
+      }
     }finally{this.rechecking=false;}
   }
   // Store navigation only in this tab. Never store a workspace or form
@@ -209,6 +235,7 @@ export class WorkspaceSpaces{
   navigate(id,route){
     this.remember();
     const dest=route||new URLSearchParams({library:'maps'});
+    if(!route&&id&&this.testSpaces)dest.set('home','1');
     if(id)dest.set('space',id);else dest.delete('space');
     this.leaving=true;
     clearTimeout(this.a.timer);clearTimeout(this.a.draftTimer);
@@ -229,9 +256,9 @@ export class WorkspaceSpaces{
     dialog.id='workspace-switch-dialog';dialog.className='account-settings-dialog';
     dialog.setAttribute('aria-labelledby','workspace-switch-title');
     const title=document.createElement('h2');
-    title.id='workspace-switch-title';title.textContent='Switch to '+(group?.name||'Harmonious beta')+'?';
+    title.id='workspace-switch-title';title.textContent='Switch to '+(group?.name||this.personalName)+'?';
     const info=document.createElement('p');info.setAttribute('role','status');
-    info.textContent=this.pending()?'These changes belong to '+(a.community?.name||'Harmonious beta')+'. You can finish editing here before switching.':'Open this link in the selected space?';
+    info.textContent=this.pending()?'These changes belong to '+(a.community?.name||this.personalName)+'. You can finish editing here before switching.':'Open this link in the selected space?';
     const actions=document.createElement('div');actions.className='community-actions';
     const choice=(name,click,style='')=>{
       const button=document.createElement('button');
@@ -387,9 +414,9 @@ export class WorkspaceSpaces{
     title.textContent=canReload?'Your community permissions changed':'This workspace is unavailable';
     const info=document.createElement('p');
     info.textContent=dirty?'Your unsaved changes could not be kept. Nothing was moved to another space.':'Check your membership or return to your personal maps.';
-    if(!canReload&&this.operator)info.textContent+=' If your membership ended, check Communities → Past work in your personal workspace.';
+    if(!canReload&&this.operator&&!this.testSpaces)info.textContent+=' If your membership ended, check Communities → Past work in your personal workspace.';
     const back=document.createElement('button');
-    back.textContent='Return to Harmonious beta';
+    back.textContent='Return to '+this.personalName;
     back.onclick=()=>{history.replaceState(null,'','#library=maps');location.reload();};
     main.append(title,info,back);
     if(canReload){

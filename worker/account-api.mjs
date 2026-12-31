@@ -28,7 +28,7 @@ import {requireInquirySupport} from './inquiry-compatibility.mjs';
 import {PILOT_VERSION,QUESTIONNAIRE_CATALOG_CAPABILITY} from '../dist/questionnaire-catalog.mjs';
 import {handleSafety,safetySettings} from './member-safety.mjs';
 import {handleCommunityMaps} from './community-api.mjs';
-import {handleMembership,membershipEnabled} from './community-membership.mjs';
+import {handleMembership,membershipEnabled,testSpacesEnabled} from './community-membership.mjs';
 import {handleCommunityWorkspace} from './community-workspace.mjs';
 import {handleCommunityContacts} from './community-contacts.mjs';
 import {handleCommunityModeration} from './community-moderation.mjs';
@@ -238,7 +238,7 @@ export async function handleAccountAPI(request,env,dependencies={}){
       return accountResponse({
         actor:actor?{id:actor.id,name:actor.name}:null,...(actor?.testAccount?{testAccount:true}:{}),
         ...(actor&&store.block&&store.report?{safety:safetySettings(env,actor)}:{}),
-        ...(membershipEnabled(env,actor)?{communities:true}:{}),
+        ...(testSpacesEnabled(env,actor)?{communities:true,testSpaces:true}:membershipEnabled(env,actor)?{communities:true}:{}),
         canManageTestAccounts:canManageTestAccounts(env,actor),configured:true,signup:accountSignupConfiguration(env)
       },200,cookies);
     }

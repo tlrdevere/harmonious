@@ -44,6 +44,7 @@
 #unsent-conversation textarea {display:block;width:100%;min-width:0;max-width:100%;margin-bottom:1rem;font-size:1rem}
 #unsent-conversation .sharing-body button {margin-right:.5rem}
 .is-community .library-card .community-withdrawal {font-size:.85rem;padding:0}
+.is-community #library-create:empty {display:none}
 .is-community .library-visibility {white-space:normal;overflow-wrap:anywhere}
 body[data-community] :is(.adoption-dialog,.definitions-dialog,#reference-credit) {overflow-wrap:anywhere}
 body[data-community] :is(.adoption-dialog,.definitions-dialog) :is(input,select,textarea,button) {max-width:100%}
@@ -58,6 +59,7 @@ body[data-community] .adoption-node-list {background:var(--paper);border-color:v
   .is-community .library-sections button {padding:.4rem .2rem;font-size:.88rem}
   .is-community .library-heading .library-actions {align-items:stretch;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
   .is-community .library-heading .library-actions button {font-size:.9rem}
+  .is-community .library-heading #library-people {grid-column:1/-1}
   .is-community .library-card .library-actions {gap:.3rem .6rem}
   .is-community .library-card .library-actions .text-button {padding-inline:.2rem}
   .community-panel-dialog .primary {width:100%}

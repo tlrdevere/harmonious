@@ -160,6 +160,8 @@ export function messageAudience(d){
   if(!maps.every(Boolean)||other&&other.visibility!=='shared')return 'Access to this comparison depends on both maps.';
   if(!other)return 'Only you can read this comparison.';
   const name=d.name(other.ownerId);
+  if(d.c.account?.community&&d.c.account.spaces?.testSpaces)
+    return 'This conversation stays in '+d.c.account.community.name+'. '+name+' is fictional and can’t reply.';
   if(hasPrivateSource(d,maps))return 'Only you can read this comparison while your map is private. If you share it later, '+name+' can read earlier messages too.'+
     (d.c.account?.community?' Saving privately sends no alert.':'');
   return 'Only you and '+name+' can read messages in this comparison.';

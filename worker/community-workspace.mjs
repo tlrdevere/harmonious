@@ -4,7 +4,8 @@ import {handleCommunityConversations,prepareCommunityEvents,requireConversations
 import {AccountError} from './account-policy.mjs';
 import {accountBody} from './account-auth.mjs';
 import {fields,revision,uuid,text} from './community-api.mjs';
-import {membershipConfigured,membershipEnabled} from './community-membership.mjs';
+import {membershipConfigured,membershipEnabled,testSpacesEnabled} from './community-membership.mjs';
+import {isTestSpace} from './test-spaces.mjs';
 import {communityScope,validateCommunityChanges,projectCommunityWorkspace} from './community-policy.mjs';
 import {accountKey,mapFingerprint,stableJSON} from '../dist/account-model.mjs';
 import {QUESTIONNAIRE_CATALOG_CAPABILITY,PILOT_VERSION,findQuestionnaire,questionnaireOffered} from '../dist/questionnaire-catalog.mjs';
@@ -81,11 +82,13 @@ function sharingChange(snapshot,memberId,{mapId,visibility,expectedRevision}){
 }
 
 export async function handleCommunityWorkspace(request,env,actor,store,declared){
-  if(!membershipConfigured(env))throw unavailable();
-  if(!membershipEnabled(env,actor)||request.headers.has('X-Harmonious-Participant')||request.headers.has('X-Harmonious-Grant-Version'))
+  const {pathname,searchParams}=new URL(request.url),[, , ,communityId,part,action]=pathname.split('/');
+  const pilot=isTestSpace(communityId);
+  if(pilot?(!testSpacesEnabled(env,actor)||!['workspace','sharing','comparisons','activity'].includes(part))
+    :!membershipConfigured(env))throw unavailable();
+  if(!pilot&&!membershipEnabled(env,actor)||request.headers.has('X-Harmonious-Participant')||request.headers.has('X-Harmonious-Grant-Version'))
     throw new AccountError('Use your own verified account to open a community.',403);
   if(!declared.includes('community-workspace-v1'))throw new AccountError('Refresh Harmonious to use community maps.',409);
-  const {pathname,searchParams}=new URL(request.url),[, , ,communityId,part,action]=pathname.split('/');
   const reading=request.method==='GET',sharing=part==='sharing',settings=part==='questionnaire';
   const capable=declared.includes('community-questionnaire-v1'),catalog=declared.includes(QUESTIONNAIRE_CATALOG_CAPABILITY);
   if(!uuid(communityId))throw unavailable();

@@ -13,7 +13,7 @@ export function installMemberSafety(account,menu){
   trigger.setAttribute('aria-haspopup','dialog');trigger.hidden=true;menu.prepend(trigger);
   let settings,communities=false;
   function session(info){
-    settings=info.safety;trigger.hidden=!settings;communities=info.communities===true;
+    settings=info.safety;trigger.hidden=!settings;communities=info.communities===true&&!info.testSpaces;
   }
   function add(host,target,source){
     if(!settings||account.facilitator?.context||!account.actor)return;

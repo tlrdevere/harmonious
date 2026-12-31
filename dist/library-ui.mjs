@@ -573,7 +573,7 @@ export class LibraryUI{
   }
   communityQuestionnaireSettings(){
     const account=this.c.account,space=account.community;
-    if(!['owner','facilitator'].includes(space?.role)||!space.questionnaireSetting)return;
+    if(account.spaces?.testSpaces||!['owner','facilitator'].includes(space?.role)||!space.questionnaireSetting)return;
     const {enabled,revision,version}=space.questionnaireSetting;
     const current=findQuestionnaire(version),available=offeredQuestionnaires();
     if(!current||!available.length)return;
@@ -668,7 +668,7 @@ export class LibraryUI{
   renderCommunityPilot(){
     const space=this.c.account.community,{questionnaireSetting:setting,role}=space;
     const definition=findQuestionnaire(setting?.version),available=communityQuestionnaireOffered(space);
-    const manager=role==='owner'||role==='facilitator';
+    const manager=!this.c.account.spaces?.testSpaces&&(role==='owner'||role==='facilitator');
     if(this.browsing||this.section!=='maps'||!definition||(!available&&(!manager||!offeredQuestionnaires().length))){
       this.communityPilot?.remove();return;
     }
@@ -696,13 +696,22 @@ export class LibraryUI{
     const account=this.c.account,philosophy=this.section==='definitions'&&!this.browsing;
     const comparisons=this.communityPairs();
     const label=section.querySelector('label[for="library-search"]'),search=libUI('library-search');
-    // Keep beta suggestions and comparison actions out of the
-    // community even when a refresh restores the original Library home route.
+    // Only use suggestions from the current membership, even if a refresh
+    // restores the original Library home route.
     section.classList.remove('is-home','is-chooser','is-exploring');
     this.sections.remove();
-    section.querySelector('.library-heading h1').textContent=comparisons?'Comparisons':'Map Library';
+    const pilot=account.spaces?.testSpaces;
+    section.querySelector('.library-heading h1').textContent=comparisons?'Comparisons':
+      pilot&&philosophy?'Philosophy':pilot&&!this.home&&!this.browsing?'My maps':'Map Library';
     const intro=section.querySelector('.library-heading p');
-    intro.hidden=true;intro.textContent='';
+    const owned=this.section==='maps'&&!this.browsing?this.ownedMaps():null;
+    const first=pilot===true&&owned?.length===0&&!this.query;
+    intro.hidden=!first;intro.textContent='';
+    if(first){
+      const count=this.c.workspace.maps.filter(m=>m.visibility==='shared'&&this.eligibleMap(m)).length;
+      intro.textContent='Take the questionnaire to compare your answers, or choose Explore maps to browse '+
+        (count===1?'one fictional map':count+' fictional maps')+' in '+account.community.name+'.';
+    }
     if(!this.communityNav){
       this.communityNav=libEl('nav','','library-sections');
       this.communityNav.setAttribute('aria-label','Community library');
@@ -717,9 +726,12 @@ export class LibraryUI{
     this.renderCommunityPilot();
     const current=this.browsing?'browse':this.section;
     for(const button of this.communityNav.children)button.setAttribute('aria-current',String(button.className==='library-section-'+current));
-    this.createMapButton.classList.add('primary');
-    actions.replaceChildren(comparisons?this.createComparisonButton:this.createMapButton,this.reviewCommunity);
-    label.hidden=search.hidden=false;
+    this.createMapButton.classList.toggle('primary',!first);
+    actions.replaceChildren();
+    if(!first)actions.append(comparisons?this.createComparisonButton:this.createMapButton,this.reviewCommunity);
+    const feed=this.c.questionnaire?.feed;
+    if(owned&&feed?.actor()&&owned.some(map=>feed.usable(map)))actions.append(feed.trigger);
+    label.hidden=search.hidden=first;
     label.textContent=philosophy?'Find an idea':comparisons?'Search comparisons':this.browsing?'Search shared maps':'Search my maps';
     search.placeholder=philosophy?'Search by title or wording':this.browsing||comparisons?'Search by map or owner name':'Search by map name';
     host.replaceChildren();
@@ -731,7 +743,7 @@ export class LibraryUI{
     }
     const maps=this.browsing?this.c.workspace.maps.filter(map=>map.visibility==='shared'&&!map.unavailable&&!map.deletedAt&&
       map.questionnaire?.status!=='draft').sort((a,b)=>a.name.localeCompare(b.name)||this.name(a).localeCompare(this.name(b))||a.id.localeCompare(b.id)):
-      libraryMapOrder(this.ownedMaps());
+      libraryMapOrder(owned);
     if(this.browsing){
       const {questionnaireSetting:setting,name}=account.community;
       // Disabling new starts preserves any maps that are still shared. The
@@ -756,6 +768,13 @@ export class LibraryUI{
       if(host.childElementCount)return;
     }
     const empty=libEl('div','','library-empty');
+    if(first){
+      empty.append(libEl('h2','Prefer a blank map?'),
+        libEl('p','You can add your own ideas from scratch. Only questionnaire answers place you on the Compass.'),
+        this.createMapButton);
+      host.append(empty);
+      return;
+    }
     const heading=this.query?'No matching maps':this.browsing?'No shared maps yet':'Your first map here';
     const note=this.query?'Try another name or clear the search.':this.browsing?
       'Maps shared with this community will appear here.':'Create a map with three empty frames, or explore what others have shared. Your map starts private.';

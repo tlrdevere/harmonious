@@ -117,9 +117,13 @@ export class QuestionnaireUI{
   }
   editable(map){return this.c.canEditMap(map)&&!this.c.account?.facilitator?.context;}
   readable(map){return !!map&&!map.deletedAt&&!map.unavailable&&(!this.c.accountMode||this.c.guest&&this.c.canEditMap(map)||this.c.account?.actor&&(map.ownerId===this.c.account.actor.id||map.visibility==='shared'));}
+  canSuggest(){
+    const a=this.c.account;
+    return !!a?.actor&&!a.facilitator?.context&&(!a.community||
+      a.spaces?.testSpaces&&a.community.membershipId===a.actor.id);
+  }
   personal(){
-    const {account,guest}=this.c;
-    return !this.session.readOnly&&(guest||account?.actor&&!account.community&&!account.facilitator?.context);
+    return !this.session.readOnly&&(this.c.guest||this.canSuggest());
   }
   important(id=this.session.mapId,version=this.session.definition.version){
     const key=JSON.stringify([id,version]);
@@ -157,7 +161,7 @@ export class QuestionnaireUI{
     const c=this.c,a=c.account;
     const map=c.workspace.maps.find(m=>m.id===original.id&&m.ownerId===a.actor?.id);
     const current=map?.questionnaire?.status==='submitted'&&this.editable(map)&&
-      !a.community&&!a.facilitator?.context&&this.relatedMaps(map).find(m=>m.id===other.id);
+      this.canSuggest()&&!a.spaces?.leaving&&this.relatedMaps(map).find(m=>m.id===other.id);
     if(!current||stableJSON(map)!==stableJSON(original)||stableJSON(current)!==stableJSON(other)){
       c.message('This suggestion changed or is no longer available. Reopen People to think with to see current suggestions.');
       return;
@@ -335,7 +339,7 @@ export class QuestionnaireUI{
       check.onchange=()=>check.checked?important.add(item.id):important.delete(item.id);
       label.append(check,priorityLabel);row.append(label);
       if(explainImportance){
-        const help=qEl('p','These private marks guide suggestions in this tab.'+
+        const help=qEl('p',(this.c.account?.community?'These private marks guide suggestions until you reload or switch spaces.':'These private marks guide suggestions in this tab.')+
           (this.session.definition.scoring?' They don’t affect your score.':''),'field-help');
         help.id='questionnaire-importance-help';row.append(help);
       }

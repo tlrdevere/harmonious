@@ -19,6 +19,13 @@ const communityCurrent=(account,space)=>!!space&&account.controller.ready&&!acco
   account.community?.permissionRevision===space.permissionRevision&&account.actor?.id===space.membershipId;
 const communityNotice='Current and future members can read, copy and co-sign your nodes. They can see attached Philosophy entries and later edits. A site administrator may inspect shared content for safety, even across a block.';
 const communityWithdrawal='Making a map private ends other members’ access. People keep independent copies. Changing its audience never makes past conversations public.';
+const testSpaceNotice='Shared maps appear in Explore maps only in this test space. Its other members are fictional.';
+const testSpaceWithdrawal='Make a map private to remove it from Explore maps and the Compass. Your conversations stay in this space.';
+function sharingNotice(account,map){
+  if(account.spaces?.testSpaces)return testSpaceNotice+(map.questionnaire?
+    ' This includes your questionnaire answers, notes and any Compass point.':'');
+  return communityNotice+(map.questionnaire?' '+communityAnswerNotice(map):'');
+}
 function communityAnswerNotice(map){
   const scored=questionnaireDefinition(map.questionnaire.version).scoring;
   const content=scored?'answers, notes and any point on this community’s Compass':'answers and notes';
@@ -118,8 +125,11 @@ export function communityMapDialog(account,rename=false,{type='personal',fromMap
   }else if(draft){
     context.append(communityEl('p','Your questionnaire draft is private. Finish it before sharing.'));
   }else if(rename){
-    context.append(communityEl('p',shared?communityWithdrawal:'Your map stays private until you choose to share it.'));
-    if(shared&&source.questionnaire)context.append(communityEl('p',communityAnswerNotice(source)));
+    if(shared&&account.spaces?.testSpaces)context.append(communityEl('p',sharingNotice(account,source)));
+    else{
+      context.append(communityEl('p',shared?communityWithdrawal:'Your map stays private until you choose to share it.'));
+      if(shared&&source.questionnaire)context.append(communityEl('p',communityAnswerNotice(source)));
+    }
   }else{
     context.append(communityEl('p',source?'Your independent copy starts private. Editing it won’t change the original or record a co-sign.':
       'Your map starts private with three empty frames. You can share it with this community later.'));
@@ -211,8 +221,8 @@ export function communityShareAction(account,map,{panel=null,revision=communityM
       const confirm=communityPanel(account,'community-share-dialog','Share this map?');
       const context=communityEl('section','','community-audience');
       context.append(communityEl('h3',map.name),communityEl('p','Only me → '+space.name));
-      const effect=communityEl('p',communityNotice+(map.questionnaire?' '+communityAnswerNotice(map):''));effect.id='community-share-effect';
-      const prior=communityEl('p','Members can keep independent copies. Each conversation stays between you and your comparison partner. Sharing can let that partner read earlier messages you saved for yourself.');
+      const effect=communityEl('p',sharingNotice(account,map));effect.id='community-share-effect';
+      const prior=communityEl('p',account.spaces?.testSpaces?testSpaceWithdrawal:'Members can keep independent copies. Each conversation stays between you and your comparison partner. Sharing can let that partner read earlier messages you saved for yourself.');
       prior.id='community-share-history';
       const publish=communityButton('Share with '+space.name,()=>confirm.run(async()=>{
         await account.setCommunityVisibility(map.id,'shared',revision);
@@ -253,7 +263,8 @@ export function communitySharingReview(account){
   body.append(content);
   function show(workspace,revisions){
     const maps=libraryMapOrder(workspace.maps.filter(m=>m.ownerId===space.membershipId&&m.visibility==='shared'&&!m.deletedAt&&!m.unavailable));
-    content.replaceChildren(communityEl('h3',space.name),communityEl('p',communityNotice),communityEl('p',communityWithdrawal),
+    content.replaceChildren(communityEl('h3',space.name),communityEl('p',account.spaces?.testSpaces?testSpaceNotice:communityNotice),
+      communityEl('p',account.spaces?.testSpaces?testSpaceWithdrawal:communityWithdrawal),
       communityEl('h3',maps.length===0?'No shared maps':maps.length===1?'1 shared map':maps.length+' shared maps'));
     const list=communityEl('ul');list.setAttribute('role','list');
     for(const map of maps){

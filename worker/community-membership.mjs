@@ -1,6 +1,7 @@
 import {AccountError} from './account-policy.mjs';
 import {accountBody} from './account-auth.mjs';
-import {TEST_ACCOUNT_DOMAIN} from './test-accounts.mjs';
+import {TEST_ACCOUNT_DOMAIN,canManageTestAccounts} from './test-accounts.mjs';
+import {isTestSpace,testSpaces} from './test-spaces.mjs';
 import {uuid,revision,text,fields} from './community-api.mjs';
 
 export const membershipConfigured=env=>env.COMMUNITY_MAPS==='enabled'&&typeof env.COMMUNITY_INVITE_KEY==='string'
@@ -10,6 +11,12 @@ const validEmail=value=>text(value,254)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value
 // AccountAuth already requires a confirmed email and applies beta admission.
 // Never use profile metadata, a submitted address or an invitation as login.
 export const membershipEnabled=(env,actor)=>membershipConfigured(env)&&!!actor&&!actor.testAccount&&validEmail(actor.email);
+// This beta pilot grants no invitation, management or moderation capability.
+// Both designated accounts must still agree. Explicit community configuration
+// (including "disabled") takes precedence over this limited release.
+export const testSpacesEnabled=(env,actor)=>env.COMMUNITY_MAPS===undefined&&
+  env.COMMUNITY_INVITE_KEY===undefined&&env.COMMUNITY_CREATOR_IDS===undefined&&
+  canManageTestAccounts(env,actor)&&actor.id===env.MODERATION_ADMIN_ID&&validEmail(actor.email);
 
 const scope=['communityId','membershipId','permissionRevision'];
 const target=[...scope,'targetId','targetRevision'];
@@ -72,8 +79,9 @@ function validResult(command,data,input){
 export async function handleMembership(request,env,actor,store,declared){
   const {pathname,search}=new URL(request.url);
   const listing=pathname==='/api/communities',command=listing?'list':pathname.split('/').at(-1);
-  if(!membershipConfigured(env)||!listing&&!Object.hasOwn(commands,command))throw new AccountError('Not found.',404);
-  if(!membershipEnabled(env,actor)||request.headers.has('X-Harmonious-Participant')||request.headers.has('X-Harmonious-Grant-Version'))
+  const pilot=testSpacesEnabled(env,actor);
+  if(!(membershipConfigured(env)||pilot&&listing)||!listing&&!Object.hasOwn(commands,command))throw new AccountError('Not found.',404);
+  if(!(membershipEnabled(env,actor)||pilot)||request.headers.has('X-Harmonious-Participant')||request.headers.has('X-Harmonious-Grant-Version'))
     throw new AccountError('Use your own verified account to open Communities.',403);
   if(!declared.includes('community-membership-v1'))throw new AccountError('Refresh Harmonious to use Communities.',409);
   if(request.method!==(listing?'GET':'POST'))throw new AccountError('Method not allowed.',405);
@@ -84,6 +92,7 @@ export async function handleMembership(request,env,actor,store,declared){
     const body=await accountBody(request,4096);
     validate(command,body,actor);
     const {actorId,...params}=body;
+    if(isTestSpace(params.communityId))throw new AccountError('Not found.',404);
     input=params;
     if(command==='create'){
       if(!canCreate)throw new AccountError('Community creation is limited to selected accounts.',403);
@@ -110,6 +119,11 @@ export async function handleMembership(request,env,actor,store,declared){
     case 'limit':throw new AccountError('Too many attempts. Please wait before trying again.',429);
   }
   if(!validResult(command,result,input))throw new AccountError('Could not confirm the community response. Reopen Communities.',503);
-  if(listing)return {...result,actorId:actor.id,canCreate};
+  if(listing){
+    const communities=result.communities.filter(row=>pilot
+      ?row.role==='owner'&&testSpaces.some(space=>space.id===row.id&&space.name===row.name)
+      :!isTestSpace(row.id));
+    return {communities,actorId:actor.id,canCreate:!pilot&&canCreate};
+  }
   return command==='invite'?{...result,code}:result;
 }
