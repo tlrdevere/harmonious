@@ -2,11 +2,21 @@
 
 ## Live testing priority
 
-**Live testing, December 29, 2026.** [Worker 78](deployment-status.md#worker-78-live-for-testing) is live on [projectharmonious.app](https://projectharmonious.app) for testing. Continue feature development and small, tested deployments. Marketing has not started. The live site already allows public signup, so preserve privacy, ownership and authorization on every release.
+**Live testing, December 31, 2026.** [Worker 79](deployment-status.md#worker-79-live-for-testing) is live on [projectharmonious.app](https://projectharmonious.app) for testing. Continue feature development and small, tested deployments. Marketing has not started. The live site already allows public signup, so preserve privacy, ownership and authorization on every release.
 
 1. Check sign-in, a private edit, reload and access with approved test accounts. The deployment verified signed-out access. The beta database is verified through migration 40.
 2. Review the [first visit](#public-site-and-first-visit) on the live beta. Try the new guest entry, public header and **Priority issue** on a real phone. Keep the Status Quo experiment separate.
 3. Follow the [testing release sequence](post-roadmap-readiness.md#release-sequence) for each change. Revisit backups, wider monitoring, device coverage and launch policies during development, well before marketing or general use.
+
+## Practice spaces
+
+Open [Practice spaces](https://projectharmonious.app/practice) without signing in. Use fictional material only. Anyone using the tab can play any role. A refresh or **Reset demo** clears both spaces.
+
+1. As Sam Rivera in **Civic Forum**, open **Activity** and answer Elena Park's question about campaign donors. **Discussion questions** also covers fair taxes and health care.
+2. Close the conversation and switch **Space** to **Oak Street**. Look for Maya Chen's question about bus fares. Check whether the map and Activity make it clear which space you are in.
+3. Return to **Civic Forum**. Choose **View as → Elena Park** to read Sam's reply. Switch back to Sam to change spaces again.
+
+**Review decision.** Is the current space and audience clear enough when you switch maps or reply? Keep [real community access](phase-5-communities.md) disabled during this exercise.
 
 ## First conversations and map files · Live testing
 

@@ -1,6 +1,24 @@
 # Deployment status
 
-Updated December 29, 2026 (America/New_York).
+Updated December 31, 2026 (America/New_York).
+
+## Worker 79 live for testing
+
+On December 31 the owner deployed [`fe6fd35`](https://github.com/tlrdevere/harmonious/commit/fe6fd3528dac23b84f6efe3fb67eff0c6f50eb1e) from `main`. The release from `feature/fictional-test-spaces` adds [Practice spaces](https://projectharmonious.app/practice). Sam Rivera belongs to Civic Forum and Oak Street, each with 24 other fictional members. The exercise runs in the browser. Real community access and invitations remain disabled.
+
+| Release record | Verified value |
+| --- | --- |
+| Worker version | `d98fb6ab-a476-4285-91bd-981ac6b120a7` |
+| Deployment | `84b8c514-a498-4127-b2b5-b87d14db1e2c` |
+| Live primary SHA-256 | `a80510b5206a98d83f88167d2838ec274a29ebc6c3bbcf4ecbd13c63b015d440` |
+| Tested strict fallback SHA-256 | `798250e3448ace2ccc839b9a22be17b0b976ed9bfeb0c5b4541183d8d2e44544` |
+| Database | [40 reviewed migrations](post-roadmap/migration-review.md#hosted-verification), unchanged |
+
+**Release checks.** All 181 local checks and six preview layouts passed. Both Worker builds matched the local release rehearsal. GitHub Actions delayed the runs on December 30. The workspace could not read the run summaries. Cloudflare reads before and after the walkthrough confirmed the latest version, revision, runtime settings, bindings and exact tested bytes serving 100% of traffic.
+
+**Live walkthrough.** Signed-out routing, access denial for the private workspace and both www redirects passed. All 126 standard asset paths plus `/practice` and `/practice.mjs` matched the build. At 390 and 1,366 px, Chromium showed three people to think with and 25 Civic Forum Compass points. Sam's reply to Elena appeared in her Activity in Civic Forum and stayed out of Oak Street, where Maya asked about bus fares. The practice session made no requests to account APIs.
+
+**Next.** [Try both spaces](next-work-plan.md#practice-spaces) before deciding how the switcher should work for real members.
 
 ## Worker 78 live for testing
 
