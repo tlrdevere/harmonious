@@ -20,7 +20,7 @@ const browserRoles="(values ('anon'::name),('authenticated'::name)) roles(who)";
 const retained='harmonious_community_retained(uuid,text,jsonb)';
 const privateHelpers=['harmonious_community_erase_work(uuid,uuid,boolean)','harmonious_community_fresh_alert()'];
 
-// Operator queries must distinguish the two schemas and detect excess access.
+// Operator queries must distinguish the reviewed schemas and detect excess access.
 const compareSchema=await readFile(new URL('../docs/post-roadmap/schema-comparison.sql',import.meta.url),'utf8');
 const compareGrants=await readFile(new URL('../docs/post-roadmap/permission-comparison.sql',import.meta.url),'utf8');
 async function grantDrift(){
@@ -29,8 +29,7 @@ async function grantDrift(){
   return result.filter(row=>!row.browser_denied||!row.service_matches||!row.columns_match).map(row=>row.name);
 }
 
-// The nine Phase 4 upgrades, community migrations and questionnaire
-// versions migration are schema-only.
+// These upgrades must change only the schema. Fictional members are provisioned separately.
 // Catch even an accidental write that matches zero rows.
 // These triggers exist in the disposable test database during DDL only.
 async function checkSchemaOnlyUpgrade(migration,first){
@@ -52,7 +51,8 @@ async function checkSchemaOnlyUpgrade(migration,first){
     }
     // Compare the original columns of both populated 5A communities across
     // each subsequent community migration.
-    const priorData=`select c.id,c.name,c.status,c.revision,to_jsonb(m)-'last_deleted_event' as member,to_jsonb(a) as map
+    const priorData=`select c.id,c.name,c.status,c.revision,
+        to_jsonb(m)-'last_deleted_event'-'fictional_name' as member,to_jsonb(a) as map
       from harmonious_communities c join harmonious_community_memberships m on m.community_id=c.id
       left join harmonious_community_maps a on a.membership_id=m.id order by c.id,m.id,a.id`;
     const before=tableRights.community_maps?await rows(priorData):null;
@@ -60,6 +60,9 @@ async function checkSchemaOnlyUpgrade(migration,first){
     if(before)assert.deepEqual(await rows(priorData),before,migration.name);
     if(migration.name==='community_safety'){
       assert.deepEqual(await rows('select id from harmonious_community_memberships where last_deleted_event is not null'),[]);
+    }
+    if(migration.name==='community_test_members'){
+      assert.deepEqual(await rows('select id from harmonious_community_memberships where fictional_name is not null'),[]);
     }
     const [guards]=await rows("select count(*)::int as n from pg_trigger where tgname='fixture_no_write' and tgenabled='O'");
     assert.equal(guards.n,protectedTables.length,migration.name);
@@ -182,6 +185,9 @@ try{
   assert.equal(inquiries,versions+1);
   const privateSaves=schema.findIndex(m=>m.name==='community_private_saves');
   assert.equal(privateSaves,inquiries+1);
+  const testMembers=schema.findIndex(m=>m.name==='community_test_members');
+  assert.equal(testMembers,privateSaves+1);
+  const reviewed=[start,privateSaves,testMembers];
   for(const [index,m] of schema.entries()){
     if(m.name==='member_blocks'){
       // New safety tables should also be private when a host grants wide
@@ -209,7 +215,7 @@ try{
     if(index===safety){
       await db.exec('alter default privileges in schema public grant execute on functions to anon,authenticated,service_role');
     }
-    if(index>start && index<=privateSaves)await checkSchemaOnlyUpgrade(m,index===start+1);
+    if(index>start && index<=testMembers)await checkSchemaOnlyUpgrade(m,index===start+1);
     else await db.exec(m.sql);
     if(m.name==='member_blocks')tableRights.blocks='DELETE INSERT SELECT';
     if(m.name==='member_reports')tableRights.reports='DELETE INSERT SELECT';
@@ -229,14 +235,15 @@ try{
     }
     if(index===safety)tableRights.community_cutoffs='DELETE INSERT SELECT';
     if(index>=start)functions=await checkPermissions(m.name);
-    if(index===start||index===end||m.name==='sequence_permissions'||index===privateSaves)assert.deepEqual(await grantDrift(),[]);
-    if(index===start||index===privateSaves){
+    if(reviewed.includes(index)||index===end||m.name==='sequence_permissions')assert.deepEqual(await grantDrift(),[]);
+    if(reviewed.includes(index)){
       const catalog=await rows(compareSchema);
       assert.equal(catalog.length,8);
-      assert(catalog.every(group=>group['matches_'+(index+1)]));
-      assert(!catalog.every(group=>group[index===start?'matches_40':'matches_22']));
+      for(const stage of reviewed){
+        assert.equal(catalog.every(group=>group['matches_'+(stage+1)]),stage===index,m.name);
+      }
     }
-    if(index===privateSaves){
+    if(index===privateSaves||index===testMembers){
       // Both migrations correct direct grants. Membership in another role
       // can still supply privileges, including on just one column.
       await db.exec(`begin;
@@ -250,7 +257,7 @@ try{
       assert.deepEqual(await grantDrift(),['activity_recipients','facilitation_audit_id_seq','records']);
       // Detect changes to existing definitions even when counts match.
       await db.exec('alter table public.harmonious_records disable row level security');
-      assert.deepEqual((await rows(compareSchema)).filter(group=>!group.matches_40).map(group=>group.kind),['tables']);
+      assert.deepEqual((await rows(compareSchema)).filter(group=>!group['matches_'+(index+1)]).map(group=>group.kind),['tables']);
       await db.exec('rollback');
       assert.deepEqual(await grantDrift(),[]);
     }

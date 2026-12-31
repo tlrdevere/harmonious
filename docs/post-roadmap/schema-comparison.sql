@@ -1,7 +1,6 @@
--- One catalog read. Require all eight matches_22 before the upgrade,
--- all eight matches_40 after it. Never mix the two columns.
--- Reference digests at questionnaire_consent and community_private_saves
--- in a disposable database (PGlite 0.5.8).
+-- Require all eight matches in the same column for the intended migration.
+-- Reference digests at questionnaire_consent (22), community_private_saves
+-- (40) and community_test_members (41) in a disposable database (PGlite 0.5.8).
 -- No application rows, sequence positions, grants or Auth data are included.
 -- PostgreSQL may render identical definitions differently across versions.
 -- Investigate any mismatch before considering a change to these baselines.
@@ -59,6 +58,12 @@ with objects as (
   ('sequences', 3, '3bd47a006342736693f02ff17170bce45099dbe69d23606b7299934cd6c12a9b'),
   ('tables', 22, '0f1f7254c24e83b5c8eab54375c84bf4ff235fab588f78226ce98153a7b2d1e2'),
   ('triggers', 23, '8a5074b7a59df961927e5941d348b4682307d5298eeb31b24d88f318b89c8eb7')
+), pilot(kind, n, digest) as (
+  select * from candidate where kind not in ('columns','constraints','functions')
+  union all values
+    ('columns', 140, '9d848cc9f39bac956f6aadcc3edcc63a21eb78f5dcc70e84b1920fb26275bc44'),
+    ('constraints', 116, '13639f8d445ba535532ee996cc0707322a4803f254d24c9a42660ec77e91b6e6'),
+    ('functions', 81, 'ef620d6d75e280af7a1282883d5d148463282bfda9017fb22d604150894ec824')
 ), actual as (
   select e.kind, count(d.descriptor)::int as n,
     encode(sha256(convert_to(coalesce(string_agg(d.descriptor::text, chr(10)
@@ -68,6 +73,7 @@ with objects as (
 )
 select a.kind, a.n as observed,
   a.n = e.n and a.digest = e.digest as matches_22,
-  a.n = c.n and a.digest = c.digest as matches_40
-from actual a join expected e using(kind) join candidate c using(kind)
+  a.n = c.n and a.digest = c.digest as matches_40,
+  a.n = p.n and a.digest = p.digest as matches_41
+from actual a join expected e using(kind) join candidate c using(kind) join pilot p using(kind)
 order by a.kind collate "C";
