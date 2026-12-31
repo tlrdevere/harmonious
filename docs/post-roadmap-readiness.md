@@ -151,9 +151,9 @@ node scripts/availability-alerts.mjs
 
 ## Release sequence
 
-**Current goal · live testing.** Each live change needs the owner's approval. The owner has deferred backups during testing. There is no verified recovery point. Preserve existing signup settings and data access boundaries. Keep report submission and communities off.
+**Current goal · live testing.** Each live change needs the owner's approval. The owner has deferred backups during testing. There is no verified recovery point. Preserve existing signup settings and data access boundaries. Keep report submission, invitations and general community access off. The owner approved two isolated [test spaces](../README.md#signed-in-test-spaces) with fictional members.
 
-1. **Database complete.** [Steps 23–40](post-roadmap/migration-review.md) and the permission corrections were applied and verified. Do not replay them.
+1. **Database complete.** [Steps 23–41](post-roadmap/migration-review.md) and the permission corrections were applied and verified. Do not replay them.
 2. **Release revision.** The migration guard was updated after hosted verification. For each release, check the protected owner designation, outstanding jobs, exact revision and both artifacts. Account for GitHub Preview on `main`. Keep spending and publication under owner control.
 3. **Worker.** The [manual owner workflow](cloud-deployment.md) deployed Worker 75 from `13a64c0`. For future releases require the provider-backed check, deploy the tested primary build and verify the served version and public routes. Use the matching strict fallback only if independent saves fail. Never revert to Worker 74 once blocks are possible.
 4. **Resume feature work.** Check sign-in, private edits, reload and access with approved test accounts. Record the deployed IDs and any issues. Branch from the released revision for the next feature and repeat focused tests and release checks.

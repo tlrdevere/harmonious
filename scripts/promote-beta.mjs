@@ -10,7 +10,7 @@ const providerCheckPassed = 'Release checks passed. Cloudflare runtime, bindings
 const release73 = 'e0c9edb060f97d4c084350148f6ab625a194429c';
 const worker73 = 'b5d9f156-4830-46e3-a472-2398f85ba194';
 // Change only after separate database review, migration and verification.
-export const reviewedMigrations = 'b90eb2f262b6ad84d9340a55e8f535f74316ced3';
+export const reviewedMigrations = '62e9dada32035545cf5d4e3e47f40ede12f48368';
 const inherited = [
   'APP_ORIGIN', 'SIGNUP_MODE', 'SUPABASE_CAPTCHA_ENABLED', 'SUPABASE_PUBLISHABLE_KEY',
   'SUPABASE_SECRET_KEY', 'SUPABASE_URL', 'TEST_ACCOUNT_ADMIN_ID', 'TURNSTILE_SECRET_KEY', 'TURNSTILE_SITE_KEY'

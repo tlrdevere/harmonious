@@ -16,7 +16,7 @@ assert(!config.vars, 'Keep account identifiers and live bindings in the dashboar
 const bytes = Buffer.from('verified fixture');
 const strictBytes = Buffer.from('verified strict fixture');
 const owner = randomUUID();
-const checkout = {head: 'a'.repeat(40), migrations: 'b90eb2f262b6ad84d9340a55e8f535f74316ced3'};
+const checkout = {head: 'a'.repeat(40), migrations: '62e9dada32035545cf5d4e3e47f40ede12f48368'};
 assert.equal(reviewedMigrations,checkout.migrations);
 
 // One-file tree ID from git hash-object. No Git history, hosting credentials

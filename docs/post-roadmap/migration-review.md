@@ -1,5 +1,17 @@
 # Beta database upgrade review
 
+## Signed-in test spaces
+
+On December 31, 2026, [step 41](../../supabase/migrations/20261231151349_community_test_members.sql) from `518b689` was applied to Harmonious beta as `20261231151831`. The reviewed SQL tree is `62e9dada32035545cf5d4e3e47f40ede12f48368`. The recorded SQL digest matched the checked-in file. Do not replay it under the local timestamp.
+
+The application still requires an authenticated account for every ordinary membership. Each reserved space allows one active real owner and fictional members with a space-specific name and no login. Names appear only in an authorized workspace. Existing membership checks, map visibility, conversations, row security and grants remain in effect. This migration does not enroll anyone.
+
+All eight [catalog groups](schema-comparison.sql) matched step 40 before and step 41 after the change. The 22 application tables retained row security. The 11 [permission checks](permission-comparison.sql) passed, and the additional 1,512 effective permissions matched the disposable PostgreSQL fixture. Auth, identity and personal record counts were unchanged. The Supabase security advisor reported the same categories before and after the migration. Worker 79 remained active.
+
+The [local account test](../../tests/signed-spaces.test.mjs) checks the [separate provisioning transaction](../../scripts/fictional-spaces/provision.mjs). Only use the confirmed owner's account identifier in a private operator session. Never log generated SQL. The transaction checks each fictional roster on retry and rejects conflicting or incomplete installations. Do not reset either space to repair access.
+
+## Original upgrade
+
 December 18, 2026 · `feature/post-roadmap-readiness` · [Release assessment](../post-roadmap-readiness.md#release-sequence)
 
 **Applied to Harmonious beta and verified.** The owner approved the 18 changes from the [22-migration baseline](../post-roadmap-readiness.md#hosted-database-checks-read-only) to [step 40](../../supabase/migrations). Worker 74 remained active. Never replay steps 23–40 because their provider timestamps differ from Git. No Worker deployment, backup or staging change was part of the database operation.
@@ -37,6 +49,7 @@ The counts are cumulative application tables, sequences and functions in the loc
 | 38 | `20261218154739` | `questionnaire_versions` | 22 / 3 / 79 | Existing questionnaires keep their version and consent. |
 | 39 | `20261218154744` | `inquiry_checks` | 22 / 3 / 80 | Earlier interaction formats remain valid. |
 | 40 | `20261218154750` | `community_private_saves` | 22 / 3 / 81 | Require a complete single-page view and recheck membership. |
+| 41 | `20261231151831` | `community_test_members` | 22 / 3 / 81 | Keep fictional members confined to two reserved spaces. |
 
 ## Local evidence and failure cases
 
@@ -47,7 +60,7 @@ The counts are cumulative application tables, sequences and functions in the loc
 
 ## Read-only checks for the operator
 
-- Run the [schema comparison](schema-comparison.sql) against the intended database. For a step 22 database require all eight groups to pass `matches_22`. After step 40 require all eight to pass `matches_40`. A mix of matches is insufficient. Investigate any mismatch, including differences in how PostgreSQL versions render the same definition.
+- Run the [schema comparison](schema-comparison.sql) against the intended database. Require all eight groups in the applicable column, `matches_22`, `matches_40` or `matches_41`. A mix of matches is insufficient. Investigate any mismatch, including differences in how PostgreSQL versions render the same definition.
 - Use the [permission comparison](permission-comparison.sql) to check the objects targeted by steps 28 and 31. It reads only the catalog and computes effective rights for `anon`, `authenticated` and `service_role`. Save the initial exceptions. After step 28 require both counter rows to pass. After step 31 and again at step 40 require 11 rows with all three checks true. Treat any missing object, missing role, query error or null result as unresolved. Trace excess rights to public grants, individual grants and group memberships before proposing a fix.
 - These two queries omit records, counter positions, Auth configuration and role membership details. Check the additional tables, functions and new community counter separately against the [full permission contract](../../tests/security-database.test.mjs). Neither query applies SQL changes or updates the promotion guard.
 
